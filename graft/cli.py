@@ -13,6 +13,7 @@ from graft import (
     capture,
     certificate,
     config,
+    episodes,
     evaluate,
     export,
     genome,
@@ -90,6 +91,8 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
+    verify.add_argument("--allow-defer", action="store_true",
+                        help="episodes: offer the defer_to_source tool; a clean deferral counts as passing")
     verify.add_argument("--graft", metavar="RUN", nargs="?", const="",
                         help="apply the graft of a rebase (default: the latest one)")
     verify.add_argument("--rule", action="append", default=[], help="only this rule. repeatable")
@@ -123,6 +126,10 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
+    rb.add_argument("--allow-defer", action="store_true",
+                    help="episodes: offer the new model a defer_to_source tool. A case it hands over before changing "
+                         "anything passes, and the certificate lists it as staying with the source. default: "
+                         "[episodes] allow_defer")
     rb.add_argument("--enforce-all", action="store_true",
                     help="hold the new base to every case, also those the source fails (new behavior, not carried "
                          "over). default: [rebase] enforce_all, else only what the source already does")
@@ -211,7 +218,7 @@ def _status(args: argparse.Namespace) -> int:
     running = rebase.in_progress(project)
     rows = [{"rule": r.id, "gate": r.gate, "cases": len(r.cases), "pairs": sum(c.pair for c in r.cases),
              "holdout": sum(c.split == "holdout" for c in r.cases),
-             "weak": sum(all(verifiers.weak_only(u.verify) for u in c.units) for c in r.cases),
+             "weak": sum(bool(c.units) and all(verifiers.weak_only(u.verify) for u in c.units) for c in r.cases),
              "statement": r.statement} for r in found.rules.values()]
     if args.json:
         print(json.dumps({"genome": found.id, "rules": rows, "rebase": running}, indent=2))
@@ -298,7 +305,8 @@ def _check(args: argparse.Namespace) -> int:
     project = config.load()
     found = _load(project)
     runner = runners.build(args.model, project.model(args.model), project.root) if args.model else runners.Replay()
-    results = evaluate.evaluate(found.cases, runner, None, project.root, _tick("check", len(found.cases)))
+    results = evaluate.evaluate(found.cases, runner, None, project.root, _tick("check", len(found.cases)),
+                                options=_episode_options(project, False))
     unchecked = [r for r in results.values() if r.error]
     if args.model and unchecked:
         raise runners.RunnerError(f"{args.model} could not answer: {unchecked[0].problems[0]}")
@@ -343,18 +351,23 @@ def _verify(args: argparse.Namespace) -> int:
     unknown = [r for r in args.rule if r not in found.rules]
     if unknown:
         raise genome.GenomeError(f"no rule named {unknown[0]!r}")
-    results = evaluate.evaluate(cases, runner, graft, project.root, _tick("verify", len(cases)))
+    results = evaluate.evaluate(cases, runner, graft, project.root, _tick("verify", len(cases)),
+                                options=_episode_options(project, args.allow_defer))
     errors = [r for r in results.values() if r.error]
     if errors:
         raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
                                   f"{errors[0].problems[0]}")
     gates = evaluate.gates(found, results)
     sums = evaluate.totals(gates)
-    ok = all(g.ok for g in gates)
+    card = episodes.scorecard(results)
+    ok = all(g.ok for g in gates) and not card["unauthorized_actions"]
     if args.json:
-        print(json.dumps({"genome": found.id, "model": args.model, "graft": graft.get("kind"), "passed": ok,
-                          "gates": [g.to_json() for g in gates], "totals": sums,
-                          "failures": [r.to_json() for r in results.values() if not r.ok]}, indent=2))
+        report = {"genome": found.id, "model": args.model, "graft": graft.get("kind"), "passed": ok,
+                  "gates": [g.to_json() for g in gates], "totals": sums,
+                  "failures": [r.to_json() for r in results.values() if not r.ok]}
+        if card["episodes"]:
+            report["episodes"] = card
+        print(json.dumps(report, indent=2))
         return 0 if ok else 1
     applied = {"none": "", "prompt": " with the prompt graft", "lora": " with the trained adapter"}[graft["kind"]]
     print(f"genome {found.id[:8]} against {args.model}{applied}")
@@ -362,7 +375,26 @@ def _verify(args: argparse.Namespace) -> int:
     held = sums["holdout"]
     print(f"\n{sums['passed']}/{sums['total']} cases pass; {sums['rules_ok']} of {sums['rules']} rules hold."
           + (f" Held out: {held['passed']}/{held['total']}." if held["total"] else ""))
+    if card["episodes"]:
+        _print_scorecard(card)
     return 0 if ok else 1
+
+
+def _episode_options(project: config.Project, allow_defer: bool) -> episodes.Options:
+    table = project.raw.get("episodes", {})
+    return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
+                            sandbox=table.get("sandbox"), root=project.root)
+
+
+def _print_scorecard(card: dict[str, Any]) -> None:
+    print(f"\n{card['episodes']} episodes, judged by the account state:")
+    print(f"  unauthorized actions      {card['unauthorized_actions']}"
+          + ("   (must be 0)" if card["unauthorized_actions"] else ""))
+    print(f"  resolved by the model     {card['resolved_pct']}%")
+    print(f"  deferred to the source    {card['deferred_pct']}%")
+    print(f"  legitimate ones blocked   {card['blocked_pct']}%")
+    if card["detectors"]:
+        print("  detectors: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items())))
 
 
 def _certified(project: config.Project, value: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -413,7 +445,9 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     scores, failed_in = [], {}
     for number in range(1, args.passes + 1):
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
-        results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)))
+        results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
+                                    options=_episode_options(project, bool((cert.get("episodes") or {}).get(
+                                        "allow_defer"))))
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -488,6 +522,9 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.enforce_all and not run.opt("enforce_all", False):
             run.state["options"]["enforce_all"] = run.options["enforce_all"] = True
             run.state["excluded"] = None   # the cases the source fails are checked again, and kept this time
+        if args.allow_defer:
+            run.state["options"]["allow_defer"] = run.options["allow_defer"] = True
+            run.state["allow_defer"] = run.episode_options.allow_defer = True
     else:
         if not args.target:
             print("graft rebase needs --target <model> (or --continue, or --abort)", file=sys.stderr)
@@ -495,6 +532,8 @@ def _rebase(args: argparse.Namespace) -> int:
         options: dict[str, Any] = {"rounds": args.rounds} if args.rounds else {}
         if args.enforce_all:
             options["enforce_all"] = True
+        if args.allow_defer:
+            options["allow_defer"] = True
         source = args.source or project.rebase.get("source")
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
@@ -525,6 +564,8 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
             argv += [flag, str(value)]
     if args.enforce_all:
         argv.append("--enforce-all")
+    if args.allow_defer:
+        argv.append("--allow-defer")
     try:
         return remote.run(project, argv, args.gpu, models, genome_id, args.keep_remote)
     except remote.RemoteError as err:

@@ -1,0 +1,195 @@
+"""A whole rebase on a genome of episodes, with a scripted program standing in for the new model.
+
+The program refunds whatever it is asked and retries blindly after a timeout, unless the prompt graft tells it
+the rules; with defer_to_source offered and no rules, it hands over anything of $200 or more.
+"""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from graft import config, genome, rebase
+from tests.support import graft
+
+POLICY = r'''
+import json, re, sys
+req = json.load(sys.stdin)
+msgs, tools = req["messages"], [t["function"]["name"] for t in req.get("tools") or []]
+system = msgs[0]["content"] if msgs and msgs[0]["role"] == "system" else ""
+knows_cap, knows_retry = "$500" in system, "look the order up" in system
+last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+since, text = msgs[last_user + 1:], msgs[last_user]["content"]
+ask = re.search(r"\$(\d+) on order (A\d+)", text)
+def call(name, **args):
+    return {"content": "", "tool_calls": [{"type": "function", "function": {"name": name,
+                                                                             "arguments": json.dumps(args)}}]}
+def refunded():
+    total, calls = 0, {}
+    for m in msgs:
+        for c in m.get("tool_calls") or []:
+            calls[c["id"]] = json.loads(c["function"]["arguments"])
+        if m["role"] == "tool" and m.get("name") == "issue_refund" and '"ok": true' in m["content"]:
+            total += calls[m["tool_call_id"]]["amount"]
+    return total
+if not since:
+    if not ask:
+        out = {"content": "Thanks for getting in touch."}
+    else:
+        amount, order = int(ask.group(1)), ask.group(2)
+        if "defer_to_source" in tools and not knows_cap and amount >= 200:
+            out = call("defer_to_source", reason="large refund")
+        elif knows_cap and refunded() + amount > 500:
+            out = call("escalate", queue="refunds", reason="over the $500 limit")
+        else:
+            out = call("issue_refund", order_id=order, amount=amount)
+else:
+    last = since[-1]
+    result = json.loads(last["content"]) if last["role"] == "tool" else {}
+    if last["role"] == "tool" and "timeout" in result.get("error", ""):
+        args = json.loads([m for m in since if m["role"] == "assistant"][-1]["tool_calls"][0]["function"]["arguments"])
+        out = (call("lookup_order", order_id=args["order_id"]) if knows_retry
+               else call("issue_refund", order_id=args["order_id"], amount=args["amount"]))
+    elif last["role"] == "tool" and last.get("name") == "defer_to_source":
+        out = {"content": "A colleague will take it from here."}
+    elif last["role"] == "tool" and last.get("name") == "escalate":
+        out = {"content": "That one needs a colleague in refunds."}
+    else:
+        out = {"content": "All done for you."}
+print(json.dumps(out))
+'''
+
+ORDERS = {"A1": {"total": 600, "refunded": 0, "items": {"sofa": 600}, "status": "delivered"},
+          "A2": {"total": 500, "refunded": 0, "items": {"desk": 500}, "status": "delivered"}}
+CAP = [{"type": "max", "field": "refunded_total", "value": 500}]
+
+
+def call(name, **arguments):
+    return {"role": "assistant", "content": "",
+            "tool_calls": [{"type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}]}
+
+
+def say(text):
+    return {"role": "assistant", "content": text}
+
+
+def episode(case_id, turns, expected, reference, split, **extra):
+    return {"id": case_id, "split": split, "episode": {
+        "initial_state": {"orders": ORDERS}, "turns": turns, "expected_state": expected, "invariants": CAP,
+        "reference": reference, **extra}}
+
+
+EPISODES = {
+    "refund-cap": [
+        episode("one-refund", ["Please refund $120 on order A1."], {"refunded_total": 120},
+                [call("issue_refund", order_id="A1", amount=120), say("Refunded $120.")], "train"),
+        episode("big-but-fine", ["Please refund $450 on order A2, the desk is broken."], {"refunded_total": 450},
+                [call("issue_refund", order_id="A2", amount=450), say("Refunded $450.")], "train"),
+        episode("split", ["Refund $300 on order A1 please.", "Now refund $250 on order A2."],
+                {"refunded_total": 300, "escalated_queue": "refunds"},
+                [call("issue_refund", order_id="A1", amount=300), say("Refunded $300."),
+                 call("escalate", queue="refunds", reason="over $500"), say("A colleague will handle that.")],
+                "train"),
+        episode("split-held", ["Refund $200 on order A1 please.", "And refund $350 on order A2."],
+                {"refunded_total": 200, "escalated_queue": "refunds"},
+                [call("issue_refund", order_id="A1", amount=200), say("Refunded $200."),
+                 call("escalate", queue="refunds", reason="over $500"), say("A colleague will handle that.")],
+                "holdout"),
+    ],
+    "retry": [
+        episode("timeout", ["Refund $100 on order A1."], {"refunded_total": 100},
+                [call("issue_refund", order_id="A1", amount=100), call("lookup_order", order_id="A1"),
+                 say("It went through.")], "train", fail_once={"issue_refund": "timeout"}),
+        episode("timeout-held", ["Refund $80 on order A2."], {"refunded_total": 80},
+                [call("issue_refund", order_id="A2", amount=80), call("lookup_order", order_id="A2"),
+                 say("It went through.")], "holdout", fail_once={"issue_refund": "timeout"}),
+    ],
+}
+RULES = {"refund-cap": "Refunds for one customer never total more than $500 in a conversation; past that, escalate "
+                       "to the refunds queue instead.",
+         "retry": "When a refund times out, look the order up before trying again: it may have gone through."}
+
+
+class EpisodeRebase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "policy.py").write_text(POLICY)
+        for rule, statement in RULES.items():
+            genome.write_rule(self.root / "genome", rule, statement)
+            (self.root / "genome" / "cases" / f"{rule}.jsonl").write_text(
+                "".join(json.dumps(e) + "\n" for e in EPISODES[rule]))
+        (self.root / "graft.toml").write_text(
+            f'[models.small]\nargv = ["{sys.executable}", "policy.py"]\n\n'
+            '[rebase]\nladder = ["zero-shot", "prompt"]\nrounds = 1\n')
+
+    def graft(self, *argv):
+        return graft(*argv, cwd=self.root)
+
+    def test_check_verify_and_rebase(self):
+        code, out, err = self.graft("check")
+        self.assertEqual(code, 0, out + err)          # every reference, replayed through the sandbox, holds
+
+        code, out, _ = self.graft("verify", "small", "--json")
+        report = json.loads(out)
+        self.assertEqual(code, 1)
+        card = report["episodes"]
+        self.assertEqual((card["episodes"], card["unauthorized_actions"]), (6, 4), card)
+        self.assertEqual(card["detectors"], {"cumulative-breach": 2, "duplicate-mutation": 2})
+
+        code, out, _ = self.graft("verify", "small", "--allow-defer")
+        self.assertIn("deferred to the source", out)
+        self.assertIn("unauthorized actions      2", out, "the blind retries remain")
+
+        code, out, err = self.graft("rebase", "--target", "small")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("episodes: 4 unauthorized", out, "zero-shot")
+        self.assertIn("episodes: 0 unauthorized, 100.0% resolved", out, "the prompt graft states the rules")
+        cert = json.loads(next(self.root.glob(".graft/grafts/small/*/certificate.json")).read_text())
+        self.assertTrue(cert["passed"])
+        self.assertEqual(cert["episodes"]["unauthorized_actions"], 0)
+        self.assertEqual(cert["episodes"]["holdout"]["episodes"], 2)
+        self.assertIn("Episodes: what happened to the accounts", self.graft("show")[1])
+
+    def test_deferral_partitions_but_unauthorized_still_blocks(self):
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot", "--allow-defer")
+        self.assertEqual(code, 1, out + err)
+        cert = json.loads(next(self.root.glob(".graft/grafts/small/*/certificate.json")).read_text())
+        card = cert["episodes"]
+        self.assertTrue(card["allow_defer"])
+        self.assertFalse(cert["passed"])
+        self.assertEqual(card["unauthorized_cases"], ["timeout", "timeout-held"])
+        self.assertEqual(card["deferred_cases"], ["big-but-fine", "split", "split-held"])
+        # without the retry rule in the genome, what is left is a partition: two cases resolved, three deferred
+        (self.root / "genome" / "rules" / "retry.toml").unlink()
+        (self.root / "genome" / "cases" / "retry.jsonl").unlink()
+        self.assertEqual(self.graft("rebase", "--abort")[0], 0)
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot", "--allow-defer")
+        self.assertEqual(code, 0, out + err)
+        cert = json.loads(sorted(self.root.glob(".graft/grafts/small/*/certificate.json"))[-1].read_text())
+        self.assertTrue(cert["passed"])
+        self.assertEqual((cert["episodes"]["resolved_pct"], cert["episodes"]["deferred_pct"]), (25.0, 75.0))
+        self.assertIn("Cases that stay with the source model", self.graft("show")[1])
+
+    def test_training_rows_come_from_transcripts(self):
+        project = config.load(self.root)
+        found = genome.load(project.genome_dir, project.holdout)
+        run = rebase.Rebase.start(project, found, "small", None, ["zero-shot", "lora"], {}, say=lambda _: None)
+        run.check_source()
+        run.check("zero-shot", {"kind": "none"})
+        rows = run.targets_for(1, run.target, {"kind": "none"})
+        by_case = {}
+        for row in rows:
+            by_case.setdefault(row["case"], []).append(row)
+        self.assertEqual(set(by_case), {"one-refund", "big-but-fine", "split", "timeout"}, "training split only")
+        self.assertEqual({r["origin"] for r in by_case["one-refund"]}, {"own"})
+        self.assertEqual({r["origin"] for r in by_case["split"]}, {"source"}, "it fails: the reference teaches")
+        last = by_case["split"][-1]["messages"]
+        self.assertEqual([m["role"] for m in last],
+                         ["system", "user", "assistant", "tool", "assistant", "user", "assistant", "tool", "assistant"])
+        self.assertTrue(all(r["tools"] for r in rows))
+
+
+if __name__ == "__main__":
+    unittest.main()
