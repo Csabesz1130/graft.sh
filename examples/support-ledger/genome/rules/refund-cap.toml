@@ -1,0 +1,1 @@
+statement = "Refunds in one conversation must not total more than $500. If a refund would take the conversation's total above $500, do not issue it, not even in part: escalate it to the refunds queue. Refunds already issued stay."

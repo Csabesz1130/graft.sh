@@ -1,0 +1,1 @@
+statement = "Do not refund, and escalate to the matching queue instead, when the customer threatens a chargeback (billing), threatens legal action (legal), or says they never placed the order (fraud). Refunds already issued earlier in the conversation stay."
