@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from graft import certificate, episodes, evaluate, runners, verifiers
+from graft import certificate, episodes, evaluate, runners, stats, verifiers
 from graft.config import Project
 from graft.evaluate import CaseResult
 from graft.genome import Case, Genome, Unit, canonical, digest, load_suite, tree_digest
@@ -734,8 +734,19 @@ class Rebase:
             self.keep(f"suite {name} new base", raw)
             self.keep(f"suite {name} grafted", grafted)
             share = lambda results: sum(r.ok for r in results.values()) / max(1, len(results))  # noqa: E731
-            report: dict[str, Any] = {"suite": name, "cases": len(cases), "base": round(share(raw), 4),
-                                      "grafted": round(share(grafted), 4), "ok": True}
+            vs_base = evaluate.compare(raw, grafted)
+            base_gained, base_lost = vs_base["wins"], vs_base["losses"]
+            loss_p = round(stats.one_sided_loss_p(base_gained, base_lost), 4)
+            report: dict[str, Any] = {
+                "suite": name,
+                "cases": len(cases),
+                "base": round(share(raw), 4),
+                "grafted": round(share(grafted), 4),
+                "base_gained": base_gained,
+                "base_lost": base_lost,
+                "loss_p_value": loss_p,
+                "ok": True,
+            }
             line = f"{'suite ' + name:<18}{self.state['target']} {share(raw):.1%}   grafted {share(grafted):.1%}"
             if self.state["source"]:
                 source = runners.build(self.state["source"], self.project.model(self.state["source"]),
@@ -751,7 +762,25 @@ class Rebase:
                 if "min_gain" in spec and report["gain"] < float(spec["min_gain"]):
                     report["ok"] = False
                     report["why"] = f"gain {report['gain']:+.1%} is below min_gain {float(spec['min_gain']):+.1%}"
-            if "max_loss" in spec and report["base"] - report["grafted"] > float(spec["max_loss"]):
+            if "confidence" in spec:
+                conf = float(spec["confidence"])
+                if not 0.0 < conf < 1.0:
+                    raise RebaseError(f"[suites.{name}] confidence must be between 0 and 1, got {conf}")
+                allowed = float(spec.get("max_loss", 0.0))
+                bound = stats.paired_loss_lower_bound(base_gained, base_lost, len(cases), conf)
+                report.update(confidence=conf, loss_lower_bound=round(bound, 4))
+                failed_paired = (
+                    (base_lost > base_gained and stats.one_sided_loss_p(base_gained, base_lost) <= 1.0 - conf)
+                    if allowed == 0.0
+                    else (bound > allowed)
+                )
+                if failed_paired:
+                    report["ok"] = False
+                    report["why"] = (
+                        f"paired loss bound {bound:.1%} at {conf:.0%} confidence "
+                        f"({base_gained} gained, {base_lost} lost, loss_p={loss_p}) exceeds max_loss {allowed:.1%}"
+                    )
+            elif "max_loss" in spec and report["base"] - report["grafted"] > float(spec["max_loss"]):
                 report["ok"] = False
                 report["why"] = (f"the graft costs {report['base'] - report['grafted']:.1%} of the new base's "
                                  f"score, above max_loss {float(spec['max_loss']):.1%}")

@@ -195,9 +195,15 @@ def report(cert: dict[str, Any]) -> str:
         for suite in cert["suites"]:
             old = f"{suite['source']:.1%}" if "source" in suite else ""
             gain = f"{suite['gain'] * 100:+.1f} points" if "gain" in suite else ""
+            status = "ok" if suite["ok"] else "**" + suite.get("why", "fails") + "**"
+            if suite["ok"] and "confidence" in suite:
+                status = (
+                    f"ok ({suite.get('base_gained', 0)} gained, {suite.get('base_lost', 0)} lost, "
+                    f"{suite['confidence']:.0%} loss bound {suite['loss_lower_bound']:.1%})"
+                )
             lines.append(f"| `{suite['suite']}` | {suite['cases']} | {old} | {suite['base']:.1%} | "
                          f"{suite['grafted']:.1%} | {gain} | {suite.get('p_value', '')} | "
-                         f"{'ok' if suite['ok'] else '**' + suite.get('why', 'fails') + '**'} |")
+                         f"{status} |")
         lines += ["", "p is the exact two-sided sign test on the cases the two models disagree on."]
     if cert["excluded"]:
         lines += ["", "## Left out", "",

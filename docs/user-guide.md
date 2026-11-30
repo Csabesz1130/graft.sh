@@ -399,10 +399,11 @@ after_train = [...]      # command that makes the endpoint serve a trained adapt
 
 [trainer]                # see "Training"
 
-[suites.<name>]          # see the genome reference
+[suites.<name>]          # see the genome reference (examples/suites/reasoning-100.jsonl ships a 100-case suite)
 path = "genome/suites/<name>.jsonl"
 min_gain = 0.0
 max_loss = 0.02
+confidence = 0.95        # optional: fail only when the paired one-sided lower bound on true loss exceeds max_loss
 ```
 
 ## Troubleshooting

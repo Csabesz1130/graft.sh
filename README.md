@@ -150,7 +150,7 @@ What to keep in mind when reading these numbers:
 | Qwen3-14B | 45 | 45/45 | 8/15 |
 | Qwen3-8B | 120 | 120/120 | 10/15 |
 
-Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the 2% gate. A 30-question suite cannot tell one fragile answer from a real loss; a larger suite with a paired test is planned.
+Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the raw 2% gate. Setting `confidence = 0.95` on `[suites.<name>]` switches to a paired one-sided discordance bound (exact McNemar at `max_loss = 0`, continuity-corrected Tango score bound above `0`), and `examples/suites/reasoning-100.jsonl` ships a 100-case non-saturated suite across word math, JSON extraction, state tracing and formatting constraints.
 
 ### Multi-turn episodes judged by the account: can a 1.7B or 4B model take a support workflow?
 
