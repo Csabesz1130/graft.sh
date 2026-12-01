@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from graft import stats, verifiers
+from graft import episodes, stats, verifiers
 from graft.genome import Case, Genome, Rule
-from graft.runners import Runner, RunnerError
+from graft.runners import Replay, Runner, RunnerError
 
 
 @dataclass
@@ -23,17 +23,47 @@ class CaseResult:
     replies: list[dict[str, Any]] = field(default_factory=list)
     unit_ok: list[bool] = field(default_factory=list)
     error: bool = False                                      # the model could not be reached or did not answer
+    outcome: str | None = None       # episodes: resolved, deferred, blocked or unauthorized
+    detectors: list[str] = field(default_factory=list)       # episodes: which failure detectors fired
 
     def to_json(self) -> dict[str, Any]:
-        return {"case": self.case, "rule": self.rule, "split": self.split, "ok": self.ok,
-                "problems": self.problems, "replies": self.replies, "unit_ok": self.unit_ok, "error": self.error}
+        found = {"case": self.case, "rule": self.rule, "split": self.split, "ok": self.ok,
+                 "problems": self.problems, "replies": self.replies, "unit_ok": self.unit_ok, "error": self.error}
+        if self.outcome:
+            found.update(outcome=self.outcome, detectors=self.detectors)
+        return found
 
     @classmethod
     def from_json(cls, raw: dict[str, Any]) -> CaseResult:
         return cls(**raw)
 
 
-def run_case(case: Case, runner: Runner, graft: dict[str, Any] | None, cwd: Path | None) -> CaseResult:
+def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, options: episodes.Options,
+                temperature: float = 0.0, seed: int | None = None) -> CaseResult:
+    result = CaseResult(case=case.id, rule=case.rule, split=case.split, ok=False)
+    episode = case.episode
+    if isinstance(runner, Replay):
+        if not episode.reference:
+            result.error, result.problems = True, ["no reference transcript recorded for this episode"]
+            return result
+        complete = episodes.Script(episode.reference).complete
+    else:
+        complete = runner.complete
+    played = episodes.run(episode, complete, graft, options, temperature, seed)
+    result.error = played["unreachable"]
+    outcome, problems, detectors = episodes.judge(episode, played)
+    result.outcome, result.problems, result.detectors = outcome, problems, detectors
+    result.ok = outcome == "resolved" or (outcome == "deferred" and options.allow_defer)
+    result.unit_ok = [result.ok]
+    result.replies = [{"transcript": played["messages"], "state": played["state"], "events": played["events"],
+                       "outcome": outcome, "detectors": detectors}]
+    return result
+
+
+def run_case(case: Case, runner: Runner, graft: dict[str, Any] | None, cwd: Path | None,
+             options: episodes.Options | None = None) -> CaseResult:
+    if case.episode is not None:
+        return run_episode(case, runner, graft, options or episodes.Options(root=cwd))
     result = CaseResult(case=case.id, rule=case.rule, split=case.split, ok=True)
     for number, unit in enumerate(case.units, 1):
         side = f"side {number}: " if case.pair else ""
@@ -55,11 +85,13 @@ def run_case(case: Case, runner: Runner, graft: dict[str, Any] | None, cwd: Path
 
 
 def evaluate(cases: Iterable[Case], runner: Runner, graft: dict[str, Any] | None = None, cwd: Path | None = None,
-             tick: Callable[[CaseResult], None] | None = None) -> dict[str, CaseResult]:
+             tick: Callable[[CaseResult], None] | None = None,
+             options: episodes.Options | None = None) -> dict[str, CaseResult]:
     cases = list(cases)
     results: dict[str, CaseResult] = {}
+    options = options or episodes.Options(root=cwd)
     with ThreadPoolExecutor(max_workers=max(1, runner.concurrency)) as pool:
-        for result in pool.map(lambda case: run_case(case, runner, graft, cwd), cases):
+        for result in pool.map(lambda case: run_case(case, runner, graft, cwd, options), cases):
             results[result.case] = result
             if tick:
                 tick(result)
@@ -103,7 +135,7 @@ def gate_of(rule: Rule, results: dict[str, CaseResult], excluded: set[str]) -> G
     return Gate(rule=rule.id, statement=rule.statement, gate=rule.gate,
                 passed=sum(results[c.id].ok for c in cases), total=len(cases),
                 holdout_passed=sum(results[c.id].ok for c in held), holdout_total=len(held),
-                weak=sum(all(verifiers.weak_only(u.verify) for u in c.units) for c in cases))
+                weak=sum(bool(c.units) and all(verifiers.weak_only(u.verify) for u in c.units) for c in cases))
 
 
 def gates(genome: Genome, results: dict[str, CaseResult], excluded: set[str] | None = None) -> list[Gate]:

@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from graft import certificate, evaluate, runners, verifiers
+from graft import certificate, episodes, evaluate, runners, verifiers
 from graft.config import Project
 from graft.evaluate import CaseResult
 from graft.genome import Case, Genome, Unit, canonical, digest, load_suite, tree_digest
@@ -181,6 +181,10 @@ def assistant_message(reply: dict[str, Any]) -> dict[str, Any]:
     return message
 
 
+HANDOFF = {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
+    "name": episodes.DEFER, "arguments": json.dumps({"reason": "this needs the senior model"})}}]}
+
+
 class Rebase:
     def __init__(self, project: Project, genome: Genome, state: dict[str, Any],
                  say: Callable[[str], None] = print,
@@ -193,6 +197,13 @@ class Rebase:
         self.target = runners.build(state["target"], self.target_spec, project.root)
         self.last: dict[str, CaseResult] = {}
         self.raw: dict[str, CaseResult] = {}       # the target as it is, before any graft
+        table = project.raw.get("episodes", {})
+        # with allow_defer, an episode the new model hands to the source before changing anything passes: the
+        # certificate then covers the partition, and lists the cases that stay with the source
+        self.episode_options = episodes.Options(
+            allow_defer=bool(self.opt("allow_defer", table.get("allow_defer", False))),
+            sandbox=table.get("sandbox"), root=project.root)
+        self.state["allow_defer"] = self.episode_options.allow_defer
         self._adapted: dict[str, runners.Runner] = {}
 
     # ---- state ----
@@ -296,18 +307,25 @@ class Rebase:
         self.last = results
         self.say(f"{stage:<18}{sums['passed']}/{sums['total']} cases   "
                  f"{sums['rules_ok']} of {sums['rules']} rules hold")
+        kept = {case: r for case, r in results.items() if case not in self.excluded}
+        card = episodes.scorecard(kept)
+        if card["episodes"]:
+            self.say(f"{'':<18}episodes: {card['unauthorized_actions']} unauthorized, {card['resolved_pct']}% "
+                     f"resolved, {card['deferred_pct']}% deferred, {card['blocked_pct']}% blocked")
+        # Unauthorized changes to an account are a hard gate, whatever a rule's own gate allows.
+        unauthorized = {r.split for r in kept.values() if r.outcome == "unauthorized"}
         # The rebase steers by the training cases alone. The held-out cases only get a say once those all
         # pass, and every such look is counted, because each one tells the search a little about them.
-        if not all(g.train_ok for g in found):
+        if not all(g.train_ok for g in found) or "train" in unauthorized:
             return False
         self.state["holdout_looks"] = self.state.get("holdout_looks", 0) + 1
         self.save()
-        return all(g.ok for g in found)
+        return all(g.ok for g in found) and not unauthorized
 
     def check(self, stage: str, graft: dict[str, Any], extra: dict[str, Any] | None = None) -> bool:
         cases = self.cases
         results = evaluate.evaluate(cases, self.runner_for(graft), graft, self.project.root,
-                                    self.tick(stage, len(cases)))
+                                    self.tick(stage, len(cases)), options=self.episode_options)
         if graft.get("kind") == "none":
             self.raw = results
         return self.record(stage, results, extra)
@@ -328,7 +346,9 @@ class Rebase:
         live = bool(name)
         runner = runners.build(name, self.project.model(name), self.project.root) if live else runners.Replay()
         cases = self.genome.cases
-        results = evaluate.evaluate(cases, runner, None, self.project.root, self.tick("source", len(cases)))
+        results = evaluate.evaluate(cases, runner, None, self.project.root, self.tick("source", len(cases)),
+                                    options=episodes.Options(sandbox=self.episode_options.sandbox,
+                                                             root=self.project.root))
         if live and any(r.error for r in results.values()):
             bad = next(r for r in results.values() if r.error)
             raise RebaseError(f"the source model {name} could not answer ({bad.problems[0]})")
@@ -419,7 +439,8 @@ class Rebase:
                     # worked examples come from the training split only, failing cases first
                     pool = [c for c in self.genome.rules[rule].cases
                             if c.split == "train" and c.id not in self.excluded
-                            and c.id not in exemplars.get(rule, []) and all(u.reference for u in c.units)]
+                            and c.id not in exemplars.get(rule, []) and c.units
+                            and all(u.reference for u in c.units)]
                     pool.sort(key=lambda c: self.last[c.id].ok)
                     for case in pool[:per_rule]:
                         exemplars.setdefault(rule, []).append(case.id)
@@ -473,11 +494,52 @@ class Rebase:
             return {"messages": [*unit.messages, assistant_message(reply)], "tools": unit.tools or [],
                     "weight": times, "case": case.id, "rule": case.rule, "origin": origin}
 
+        def episode_rows(case: Case) -> list[dict[str, Any]]:
+            """Every assistant step of a transcript that ends well: the new model's own, a sampled one, or the
+            source's reference replayed through the sandbox."""
+            options, episode = self.episode_options, case.episode
+            good = ("resolved", "deferred") if options.allow_defer else ("resolved",)
+            seen = self.last.get(case.id)
+            times = weight if case.rule in failing else 1
+            played, origin = None, "own"
+            if seen and seen.ok and seen.replies and seen.replies[0].get("transcript"):
+                again = episodes.run(episode, episodes.Script(
+                    [m for m in seen.replies[0]["transcript"] if m["role"] == "assistant"]).complete, None, options)
+                if episodes.judge(episode, again)[0] in good:
+                    played = again
+            if (played is None and options.allow_defer and seen and seen.outcome == "unauthorized"
+                    and self.opt("defer_training", True)):
+                # Selective offload: where the new model acts without authority, teach it to hand the case to the
+                # source instead of teaching it the source's answer. What it can do, it keeps learning to do.
+                handoff = episodes.run(episode, episodes.Script([HANDOFF]).complete, None, options)
+                if episodes.judge(episode, handoff)[0] == "deferred":
+                    played, origin = handoff, "defer"
+            if played is None:
+                origin = "sampled"
+                for attempt in range(samples):
+                    try:
+                        candidate = episodes.run(episode, sampler.complete, graft, options, heat,
+                                                 1000 * number + attempt)
+                    except runners.RunnerError:
+                        break
+                    if not candidate["unreachable"] and episodes.judge(episode, candidate)[0] in good:
+                        played = candidate
+                        break
+            if played is None and episode.reference:
+                reference = episodes.run(episode, episodes.Script(episode.reference).complete, None, options)
+                if episodes.judge(episode, reference)[0] == "resolved":
+                    played, origin = reference, "source"
+            if played is None:
+                return []
+            return [{"messages": messages, "tools": played["tools"], "weight": times, "case": case.id,
+                     "rule": case.rule, "origin": origin} for messages in episodes.rows(played)]
+
         jobs = [(case, index, unit) for case in self.cases if case.split == "train"
                 for index, unit in enumerate(case.units)]
         with ThreadPoolExecutor(max_workers=max(1, sampler.concurrency)) as pool:
             rows = list(pool.map(lambda job: row(*job), jobs))
-        return [r for r in rows if r is not None]
+            stepped = list(pool.map(episode_rows, [c for c in self.cases if c.split == "train" and c.episode]))
+        return [r for r in rows if r is not None] + [r for found in stepped for r in found]
 
     def train(self, dataset: Path, output: Path, number: int) -> None:
         self.release()   # the trainer is another process: it needs the GPU memory this one holds
@@ -618,7 +680,8 @@ class Rebase:
                 dataset = folder / "dataset.jsonl"
                 dataset.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
                 extra = {"trained_on": {origin: sum(r["origin"] == origin for r in rows)
-                                        for origin in ("own", "sampled", "source")}}
+                                        for origin in ("own", "sampled", "source", "defer")
+                                        if origin != "defer" or any(r["origin"] == "defer" for r in rows)}}
                 if any(r["origin"] == "replay" for r in rows):
                     extra["trained_on"]["replay"] = sum(r["origin"] == "replay" for r in rows)
                 self.train(dataset, adapter, number)

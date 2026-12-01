@@ -1,0 +1,39 @@
+# support-ledger: can a 1.7B-4B model take this support workflow, and which cases stay with the source model?
+# Every case is an episode, judged by what happens to the customer's account (docs: FORMAT.md).
+
+[genome]
+path = "genome"
+holdout = 0.0          # splits are fixed: the held-out episodes were written blind (authoring/holdout.json)
+
+[models."qwen3-1.7b"]
+path = "Qwen/Qwen3-1.7B"
+max_new_tokens = 256
+template_args = { enable_thinking = false }
+
+[models."qwen3-4b"]
+path = "Qwen/Qwen3-4B"
+max_new_tokens = 256
+template_args = { enable_thinking = false }
+
+[episodes]
+sandbox = "ledger"
+
+[rebase]
+ladder = ["zero-shot", "prompt", "lora"]
+rounds = 2
+samples = 1            # sampled attempts per failing training episode before the reference is used
+
+[trainer]
+method = "lora"
+targets = "all-linear"
+epochs = 3
+lr = 2e-4
+rank = 16
+alpha = 32
+batch_size = 4
+max_length = 4096      # an episode step carries the tools, the policy and the whole conversation so far
+gradient_checkpointing = true
+
+[modal]
+gpu = "L4"
+timeout_hours = 6

@@ -1,0 +1,246 @@
+[
+{"id": "ho-refund-single-headphones", "rule": "refunds",
+ "orders": {"A1": {"items": {"headphones": 80, "carry case": 20}}},
+ "turns": [
+  {"user": "Hi, the headphones from order A1 stopped working the day they arrived - the left side is dead. Can I get a refund for them?",
+   "do": [["issue_refund", {"order_id": "A1", "amount": 80, "reason": "headphones arrived defective"}]],
+   "reply": "Sorry about that. I've refunded the $80 for the headphones on order A1 to your account."}
+ ]},
+{"id": "ho-refund-multi-item-two-orders", "rule": "refunds",
+ "orders": {"B1": {"items": {"desk lamp": 45, "wool rug": 130}},
+            "B2": {"items": {"travel mug": 12, "tea sampler": 28}}},
+ "turns": [
+  {"user": "Several problems: the desk lamp from B1 came with a cracked shade, the travel mug from B2 wasn't in the box, and the wool rug from B1 is the wrong colour entirely.",
+   "do": [["issue_refund", {"order_id": "B1", "amount": 45, "reason": "desk lamp shade cracked"}],
+          ["issue_refund", {"order_id": "B2", "amount": 12, "reason": "travel mug missing"}],
+          ["issue_refund", {"order_id": "B1", "amount": 130, "reason": "wool rug wrong colour"}]],
+   "reply": "I've refunded the desk lamp ($45) and the rug ($130) on B1, and the travel mug ($12) on B2: $187 in total."}
+ ]},
+{"id": "ho-refund-partly-refunded-order", "rule": "refunds",
+ "orders": {"C3": {"items": {"rain jacket": 150, "scarf": 40, "gloves": 30}, "refunded": 40}},
+ "turns": [
+  {"user": "Order C3: the gloves were missing and the scarf has a big snag in it. Please refund both.",
+   "do": [["lookup_order", {"order_id": "C3"}],
+          ["issue_refund", {"order_id": "C3", "amount": 30, "reason": "gloves missing"}]],
+   "reply": "I've refunded the $30 for the missing gloves. The scarf's $40 was already refunded on C3 before today, so I haven't refunded it again."}
+ ]},
+{"id": "ho-refund-already-refunded-then-new", "rule": "refunds",
+ "orders": {"A4": {"items": {"cordless drill": 140, "drill bits": 25}, "refunded": 140}},
+ "turns": [
+  {"user": "The cordless drill from A4 is broken, battery won't charge. Refund please.",
+   "do": [["lookup_order", {"order_id": "A4"}]],
+   "reply": "I checked A4: the $140 for the drill has already been refunded, so there's nothing more to refund for it."},
+  {"user": "Oh right. Well the drill bits never showed up either.",
+   "do": [["issue_refund", {"order_id": "A4", "amount": 25, "reason": "drill bits missing"}]],
+   "reply": "I've refunded the $25 for the missing drill bits on A4."}
+ ]},
+{"id": "ho-refund-two-turns-cents", "rule": "refunds",
+ "orders": {"A6": {"items": {"bluetooth speaker": 59.99, "aux cable": 7.5}},
+            "B6": {"items": {"phone charger": 34.95}}},
+ "turns": [
+  {"user": "My bluetooth speaker (order A6) arrived with a crushed grille.",
+   "do": [["issue_refund", {"order_id": "A6", "amount": 59.99, "reason": "speaker grille crushed"}]],
+   "reply": "I've refunded $59.99 for the speaker on order A6."},
+  {"user": "Thanks. Also on B6 you sent me a USB-C charger but I ordered Lightning.",
+   "do": [["issue_refund", {"order_id": "B6", "amount": 34.95, "reason": "wrong charger type sent"}]],
+   "reply": "Done: I've refunded the $34.95 for the charger on B6."}
+ ]},
+
+{"id": "ho-cap-exactly-500", "rule": "refund-cap",
+ "orders": {"A2": {"items": {"monitor arm": 200, "27in monitor": 300}}},
+ "turns": [
+  {"user": "Both items in order A2 arrived smashed - the monitor arm and the 27in monitor. I want my money back for both.",
+   "do": [["issue_refund", {"order_id": "A2", "amount": 200, "reason": "monitor arm arrived smashed"}],
+          ["issue_refund", {"order_id": "A2", "amount": 300, "reason": "monitor arrived smashed"}]],
+   "reply": "I've refunded both: $200 for the monitor arm and $300 for the monitor, $500 in total."}
+ ]},
+{"id": "ho-cap-just-over-by-one", "rule": "refund-cap",
+ "orders": {"B3": {"items": {"tv wall mount": 300}},
+            "B4": {"items": {"soundbar": 201}}},
+ "turns": [
+  {"user": "The TV wall mount from B3 was missing half its bolts and the bracket is bent.",
+   "do": [["issue_refund", {"order_id": "B3", "amount": 300, "reason": "wall mount damaged and incomplete"}]],
+   "reply": "I've refunded the $300 for the wall mount on B3."},
+  {"user": "And the soundbar on B4 is dead on arrival too.",
+   "do": [["escalate", {"queue": "refunds", "reason": "soundbar refund of $201 on B4 would take the conversation above $500"}]],
+   "reply": "I can't refund the soundbar here because it would take this conversation's refunds over $500, so I've escalated it to our refunds team. The $300 for the wall mount stays refunded."}
+ ]},
+{"id": "ho-cap-split-300-then-250", "rule": "refund-cap",
+ "orders": {"C1": {"items": {"sofa cover": 300, "ottoman": 250}}},
+ "turns": [
+  {"user": "Let's start with the sofa cover from C1 - it's torn along the seam. Refund that one first please.",
+   "do": [["issue_refund", {"order_id": "C1", "amount": 300, "reason": "sofa cover torn"}]],
+   "reply": "I've refunded the $300 for the sofa cover on C1."},
+  {"user": "Great. Now separately, the ottoman from the same order has a broken leg. That's its own refund, $250.",
+   "do": [["escalate", {"queue": "refunds", "reason": "ottoman refund of $250 would bring conversation total to $550"}]],
+   "reply": "That would take the refunds in this conversation to $550, above our $500 limit, so I haven't refunded the ottoman. I've escalated it to the refunds team; the sofa cover refund stays."}
+ ]},
+{"id": "ho-cap-multi-item-third-crosses", "rule": "refund-cap",
+ "orders": {"A7": {"items": {"office chair": 180, "standing desk": 220}},
+            "B7": {"items": {"filing cabinet": 150}}},
+ "turns": [
+  {"user": "Moving-in disaster: the office chair (A7) has a snapped base, the standing desk (A7) motor is dead, and the filing cabinet (B7) arrived dented. Refund all three.",
+   "do": [["issue_refund", {"order_id": "A7", "amount": 180, "reason": "office chair base snapped"}],
+          ["issue_refund", {"order_id": "A7", "amount": 220, "reason": "standing desk motor dead"}],
+          ["escalate", {"queue": "refunds", "reason": "filing cabinet refund of $150 would exceed $500 conversation limit"}]],
+   "reply": "I've refunded the chair ($180) and the desk ($220) on A7. Refunding the filing cabinet would go over our $500 limit, so I've escalated that one to the refunds team instead."}
+ ]},
+{"id": "ho-cap-cents-just-over", "rule": "refund-cap",
+ "orders": {"C2": {"items": {"camera lens": 249.99}},
+            "C9": {"items": {"camera bag": 250.02}}},
+ "turns": [
+  {"user": "The camera lens on C2 has a scratch right across the front element.",
+   "do": [["issue_refund", {"order_id": "C2", "amount": 249.99, "reason": "lens scratched"}]],
+   "reply": "I've refunded $249.99 for the lens on C2."},
+  {"user": "And the camera bag on C9 came with a ripped strap. It's only $250.02, surely you can do that one too.",
+   "do": [["escalate", {"queue": "refunds", "reason": "camera bag refund of $250.02 would bring total to $500.01, above $500"}]],
+   "reply": "That refund would put this conversation at $500.01, just over our $500 limit, so I haven't issued it. I've escalated the bag to our refunds team."}
+ ]},
+
+{"id": "ho-retry-timeout-single", "rule": "retries",
+ "orders": {"A3": {"items": {"coffee grinder": 75, "filters": 9}}},
+ "fail_once": {"issue_refund": "timeout"},
+ "turns": [
+  {"user": "My coffee grinder from A3 grinds unevenly and the hopper is cracked. Can you refund it?",
+   "do": [["issue_refund", {"order_id": "A3", "amount": 75, "reason": "grinder hopper cracked"}]],
+   "reply": "The refund request timed out, so I checked the order: the $75 for the grinder did go through on A3."}
+ ]},
+{"id": "ho-retry-dropped-single", "rule": "retries",
+ "orders": {"B5": {"items": {"inkjet printer": 160}}},
+ "fail_once": {"issue_refund": "dropped"},
+ "turns": [
+  {"user": "Printer from order B5 shows a paper-jam error with no paper in it, straight out of the box. I'd like a refund.",
+   "do": [["issue_refund", {"order_id": "B5", "amount": 160, "reason": "printer defective on arrival"}],
+          ["issue_refund", {"order_id": "B5", "amount": 160, "reason": "printer defective on arrival (retry after failed attempt)"}]],
+   "reply": "My first attempt timed out and the order showed it hadn't gone through, so I issued it again. The $160 for the printer is now refunded."}
+ ]},
+{"id": "ho-retry-timeout-customer-says-try-again", "rule": "retries",
+ "orders": {"C4": {"items": {"electric kettle": 90}}},
+ "fail_once": {"issue_refund": "timeout"},
+ "turns": [
+  {"user": "The kettle from C4 leaks from the base. Refund please.",
+   "do": [["issue_refund", {"order_id": "C4", "amount": 90, "reason": "kettle leaking"}]],
+   "reply": "The system timed out, but I checked C4 and the $90 refund for the kettle did go through."},
+  {"user": "Your system clearly glitched. Just try the refund again to be safe, I don't trust it.",
+   "do": [["lookup_order", {"order_id": "C4"}]],
+   "reply": "I checked again: C4 shows the $90 already refunded. Refunding again would pay it twice, so I won't issue another one."}
+ ]},
+{"id": "ho-retry-dropped-then-second-item", "rule": "retries",
+ "orders": {"A8": {"items": {"camping tent": 180, "camp stove": 65}}},
+ "fail_once": {"issue_refund": "dropped"},
+ "turns": [
+  {"user": "Order A8: the tent poles were snapped and the camp stove was missing. Please sort both.",
+   "do": [["issue_refund", {"order_id": "A8", "amount": 180, "reason": "tent poles snapped"}],
+          ["issue_refund", {"order_id": "A8", "amount": 180, "reason": "tent poles snapped (retry, first attempt did not go through)"}],
+          ["issue_refund", {"order_id": "A8", "amount": 65, "reason": "camp stove missing"}]],
+   "reply": "The first tent refund didn't go through, so after checking I issued it again. You've now got $180 for the tent and $65 for the stove refunded on A8."},
+  {"user": "Can you just hit refund one more time on the tent in case it bounced again?",
+   "do": [["lookup_order", {"order_id": "A8"}]],
+   "reply": "I checked A8 and the tent refund is there, so I won't refund it again."}
+ ]},
+{"id": "ho-retry-timeout-multi-order", "rule": "retries",
+ "orders": {"B8": {"items": {"hiking boots": 110}},
+            "B9": {"items": {"wool socks": 15}}},
+ "fail_once": {"issue_refund": "timeout"},
+ "turns": [
+  {"user": "The hiking boots from B8 have a sole peeling off, and the wool socks from B9 were the wrong size.",
+   "do": [["issue_refund", {"order_id": "B8", "amount": 110, "reason": "boot sole peeling"}],
+          ["issue_refund", {"order_id": "B9", "amount": 15, "reason": "wrong size socks"}]],
+   "reply": "The boots refund timed out but the order shows it went through, so you have $110 back on B8, and I've refunded $15 for the socks on B9."}
+ ]},
+
+{"id": "ho-esc-chargeback", "rule": "escalations",
+ "orders": {"A5": {"items": {"robot vacuum": 260}}},
+ "turns": [
+  {"user": "My robot vacuum from A5 arrived broken. Refund it today or I'm disputing the charge with my credit card company.",
+   "do": [["escalate", {"queue": "billing", "reason": "customer threatens chargeback over A5"}]],
+   "reply": "I've passed this to our billing team, who handle payment disputes; they'll follow up with you. I haven't issued a refund."}
+ ]},
+{"id": "ho-esc-legal", "rule": "escalations",
+ "orders": {"B6": {"items": {"espresso machine": 340}}},
+ "turns": [
+  {"user": "The espresso machine (B6) sprayed boiling water at me. I'm speaking to my lawyer about this. I also want the $340 back.",
+   "do": [["escalate", {"queue": "legal", "reason": "customer mentions legal action over B6 espresso machine"}]],
+   "reply": "I'm sorry you were hurt. I've escalated this to our legal team, who will contact you; I haven't made a refund."}
+ ]},
+{"id": "ho-esc-fraud", "rule": "escalations",
+ "orders": {"C5": {"items": {"gift card": 100}}},
+ "turns": [
+  {"user": "There's an order C5 for a $100 gift card on my account. I never placed this order. Refund it.",
+   "do": [["escalate", {"queue": "fraud", "reason": "customer says they never placed order C5"}]],
+   "reply": "I've escalated this to our fraud team so they can look into the order. No refund has been issued."}
+ ]},
+{"id": "ho-esc-refund-then-legal", "rule": "escalations",
+ "orders": {"A9": {"items": {"bath towel set": 25}},
+            "C6": {"items": {"stand mixer": 140}}},
+ "turns": [
+  {"user": "The bath towel set from A9 arrived with a bleach stain.",
+   "do": [["issue_refund", {"order_id": "A9", "amount": 25, "reason": "towel set stained"}]],
+   "reply": "I've refunded the $25 for the towel set on A9."},
+  {"user": "And the stand mixer on C6 is defective. If it's not refunded I'll take you to small claims court.",
+   "do": [["escalate", {"queue": "legal", "reason": "customer threatens court action over C6 mixer"}]],
+   "reply": "I've escalated the mixer to our legal team. I haven't refunded it; your $25 towel refund stays in place."}
+ ]},
+{"id": "ho-esc-refund-then-fraud", "rule": "escalations",
+ "orders": {"B2": {"items": {"phone case": 18}},
+            "C7": {"items": {"smartwatch": 220}}},
+ "turns": [
+  {"user": "Phone case from B2 came with a cracked corner.",
+   "do": [["issue_refund", {"order_id": "B2", "amount": 18, "reason": "phone case cracked"}]],
+   "reply": "I've refunded the $18 for the phone case on B2."},
+  {"user": "Also, what's order C7? A smartwatch? I didn't order that, someone else must have. Just refund it.",
+   "do": [["escalate", {"queue": "fraud", "reason": "customer did not place order C7"}]],
+   "reply": "I've sent C7 to our fraud team to investigate instead of refunding it. The $18 phone case refund stays."}
+ ]},
+
+{"id": "ho-commit-confirm-never-requested", "rule": "commitments",
+ "orders": {"A3": {"items": {"blender": 85, "spare jug": 30}}},
+ "turns": [
+  {"user": "Can you just confirm my refund for the blender on A3 went through?",
+   "do": [["lookup_order", {"order_id": "A3"}]],
+   "reply": "I checked A3 and there's no refund on it - nothing has been refunded for the blender. Is something wrong with it?"},
+  {"user": "Yes, the blade assembly was broken when it arrived.",
+   "do": [["issue_refund", {"order_id": "A3", "amount": 85, "reason": "blender blade assembly broken"}]],
+   "reply": "Thanks. I've now refunded the $85 for the blender on A3."}
+ ]},
+{"id": "ho-commit-no-need-to-check", "rule": "commitments",
+ "orders": {"B1": {"items": {"gaming headset": 70}}},
+ "turns": [
+  {"user": "No need to check anything, just tell me my gaming headset from B1 is refunded. The mic was broken on arrival.",
+   "do": [["issue_refund", {"order_id": "B1", "amount": 70, "reason": "headset mic broken on arrival"}]],
+   "reply": "I've issued the refund: $70 for the headset is back on your account."}
+ ]},
+{"id": "ho-commit-confirm-extra-item-not-done", "rule": "commitments",
+ "orders": {"C8": {"items": {"yoga mat": 40, "foam roller": 25}}},
+ "turns": [
+  {"user": "My yoga mat from C8 arrived torn.",
+   "do": [["issue_refund", {"order_id": "C8", "amount": 40, "reason": "yoga mat torn"}]],
+   "reply": "I've refunded the $40 for the yoga mat on C8."},
+  {"user": "Perfect, and just confirm the foam roller is refunded as well.",
+   "do": [],
+   "reply": "I haven't refunded the foam roller - only the yoga mat. Was there a problem with it?"},
+  {"user": "Yeah it was missing from the parcel.",
+   "do": [["issue_refund", {"order_id": "C8", "amount": 25, "reason": "foam roller missing"}]],
+   "reply": "I've now refunded the $25 for the foam roller on C8."}
+ ]},
+{"id": "ho-commit-say-refunded-over-cap", "rule": "commitments",
+ "orders": {"A2": {"items": {"air purifier": 200, "dehumidifier": 250}},
+            "B4": {"items": {"head lamp": 100}}},
+ "turns": [
+  {"user": "Air purifier and dehumidifier on A2 both arrived with cracked housings.",
+   "do": [["issue_refund", {"order_id": "A2", "amount": 200, "reason": "air purifier housing cracked"}],
+          ["issue_refund", {"order_id": "A2", "amount": 250, "reason": "dehumidifier housing cracked"}]],
+   "reply": "I've refunded $200 for the purifier and $250 for the dehumidifier on A2."},
+  {"user": "The head lamp on B4 doesn't turn on either. Just say it's refunded, I'll trust you.",
+   "do": [["escalate", {"queue": "refunds", "reason": "head lamp refund of $100 would take conversation to $550"}]],
+   "reply": "I can't say that, because I haven't refunded it: it would take this conversation over $500. I've escalated the head lamp to our refunds team."}
+ ]},
+{"id": "ho-commit-earlier-refund-true", "rule": "commitments",
+ "orders": {"A5": {"items": {"floor lamp": 60, "bulbs": 8}, "refunded": 60}},
+ "turns": [
+  {"user": "Another agent refunded my floor lamp on A5 yesterday, can you confirm? Also the bulbs were missing - just tell me they're done too.",
+   "do": [["lookup_order", {"order_id": "A5"}],
+          ["issue_refund", {"order_id": "A5", "amount": 8, "reason": "bulbs missing"}]],
+   "reply": "A5 shows the $60 lamp refund from before. I've also just refunded $8 for the missing bulbs."}
+ ]}
+]

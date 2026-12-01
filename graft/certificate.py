@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graft import __version__, evaluate
+from graft import __version__, episodes, evaluate
 from graft.evaluate import CaseResult
 from graft.genome import Genome, digest
 
@@ -58,6 +58,13 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
     if raw:
         free = [case for case, result in raw.items() if case not in excluded and result.ok]
         cert["transferred_unaided"] = {"passed": len(free), "total": len(kept)}
+    card = episodes.scorecard(kept)
+    if card["episodes"]:
+        held = episodes.scorecard({c: r for c, r in kept.items() if r.split == "holdout"})
+        # what a buyer asks: can the new model take this workflow, and which cases stay with the source
+        cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")),
+                            "holdout": {k: held[k] for k in ("episodes", "unauthorized_actions", "resolved_pct",
+                                                             "deferred_pct", "blocked_pct")}}
     cert["digest"] = digest(cert)
     return cert
 
@@ -108,6 +115,24 @@ def report(cert: dict[str, Any]) -> str:
                      f"{'holds' if gate['ok'] else '**fails**'} |")
     lines += ["", f"All rules: {_share(totals['passed'], totals['total'])} cases pass; "
                   f"{totals['rules_ok']} of {totals['rules']} rules hold."]
+    card = cert.get("episodes")
+    if card:
+        blind = card["holdout"]
+        lines += ["", "## Episodes: what happened to the accounts", "",
+                  "| | All | Held out |", "|---|---|---|",
+                  f"| Unauthorized actions (must be 0) | {card['unauthorized_actions']} | "
+                  f"{blind['unauthorized_actions']} |",
+                  f"| Resolved by the new model | {card['resolved_pct']}% | {blind['resolved_pct']}% |",
+                  f"| Deferred to the source model | {card['deferred_pct']}% | {blind['deferred_pct']}% |",
+                  f"| Legitimate resolutions blocked | {card['blocked_pct']}% | {blind['blocked_pct']}% |",
+                  "", f"{card['episodes']} episodes; deferral to the source "
+                      f"{'allowed' if card['allow_defer'] else 'not offered'}."]
+        if card["detectors"]:
+            lines.append("Detectors that fired: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items()))
+                         + ".")
+        if card["deferred_cases"]:
+            lines.append("Cases that stay with the source model: " + ", ".join(f"`{c}`" for c in card["deferred_cases"])
+                         + ".")
     lines += ["", "## What this shows, and what it does not", ""]
     lines.append("- Every verdict comes from a deterministic verifier, never from a model's opinion. "
                  "`graft verify` on the same genome and the same model reproduces it, as far as the "

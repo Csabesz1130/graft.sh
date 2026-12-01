@@ -62,6 +62,7 @@ class Case:
     units: list[Unit]
     split: str                       # "train" or "holdout"; empty until the rule's cases are split
     source: dict[str, Any] = field(default_factory=dict)
+    episode: Any = None              # an episodes.Episode: judged by the account state, not by the replies
 
     @property
     def pair(self) -> bool:
@@ -140,6 +141,20 @@ def _unit(raw: dict[str, Any], inherited: list[dict[str, Any]], where: str) -> U
 def parse_case(raw: dict[str, Any], rule: str, inherited: list[dict[str, Any]], where: str) -> Case:
     if not isinstance(raw, dict):
         raise GenomeError(f"{where}: a case is a JSON object")
+    if "episode" in raw:
+        from graft.episodes import Episode, EpisodeError
+        try:
+            episode = Episode.parse(raw["episode"], where)
+        except EpisodeError as err:
+            raise GenomeError(str(err)) from None
+        case_id = raw.get("id") or digest(raw["episode"])[:12]
+        if not ID.match(str(case_id)):
+            raise GenomeError(f"{where}: case id {case_id!r} may hold letters, digits, dot, dash and underscore only")
+        split = raw.get("split") or ""
+        if split not in ("", "train", "holdout"):
+            raise GenomeError(f"{where}: \"split\" is \"train\" or \"holdout\"")
+        return Case(id=str(case_id), rule=rule, units=[], split=split, source=raw.get("source") or {},
+                    episode=episode)
     sides = raw.get("pair")
     if sides is not None:
         if not isinstance(sides, list) or len(sides) != 2:
