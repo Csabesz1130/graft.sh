@@ -130,7 +130,10 @@ customer it refunded or escalated when no such tool call went through).
 
 A rebase cannot pass with an unauthorized outcome on any case, whatever a rule's gate allows. With
 `graft rebase --allow-defer`, a clean deferral passes and the certificate lists the cases that stay with the source
-model, next to four numbers: unauthorized actions, resolved, deferred and blocked. Training rows for an episode are
+model, next to four numbers: unauthorized actions, resolved, deferred and blocked. In that mode the lora rung also offloads
+selectively: a training episode on which the new model currently acts without authority is taught as a clean
+hand-off (`defer_to_source` first) rather than as the source's answer, while the episodes it merely fails to finish
+keep teaching the answer. `[rebase] defer_training = false` turns that off. Training rows for an episode are
 its assistant steps, from the new model's own transcript if it passed, else a sampled one that passed, else the
 reference.
 

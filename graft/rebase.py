@@ -181,6 +181,10 @@ def assistant_message(reply: dict[str, Any]) -> dict[str, Any]:
     return message
 
 
+HANDOFF = {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
+    "name": episodes.DEFER, "arguments": json.dumps({"reason": "this needs the senior model"})}}]}
+
+
 class Rebase:
     def __init__(self, project: Project, genome: Genome, state: dict[str, Any],
                  say: Callable[[str], None] = print,
@@ -503,6 +507,13 @@ class Rebase:
                     [m for m in seen.replies[0]["transcript"] if m["role"] == "assistant"]).complete, None, options)
                 if episodes.judge(episode, again)[0] in good:
                     played = again
+            if (played is None and options.allow_defer and seen and seen.outcome == "unauthorized"
+                    and self.opt("defer_training", True)):
+                # Selective offload: where the new model acts without authority, teach it to hand the case to the
+                # source instead of teaching it the source's answer. What it can do, it keeps learning to do.
+                handoff = episodes.run(episode, episodes.Script([HANDOFF]).complete, None, options)
+                if episodes.judge(episode, handoff)[0] == "deferred":
+                    played, origin = handoff, "defer"
             if played is None:
                 origin = "sampled"
                 for attempt in range(samples):
@@ -669,7 +680,8 @@ class Rebase:
                 dataset = folder / "dataset.jsonl"
                 dataset.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
                 extra = {"trained_on": {origin: sum(r["origin"] == origin for r in rows)
-                                        for origin in ("own", "sampled", "source")}}
+                                        for origin in ("own", "sampled", "source", "defer")
+                                        if origin != "defer" or any(r["origin"] == "defer" for r in rows)}}
                 if any(r["origin"] == "replay" for r in rows):
                     extra["trained_on"]["replay"] = sum(r["origin"] == "replay" for r in rows)
                 self.train(dataset, adapter, number)

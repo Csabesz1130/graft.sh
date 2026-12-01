@@ -191,5 +191,27 @@ class EpisodeRebase(unittest.TestCase):
         self.assertTrue(all(r["tools"] for r in rows))
 
 
+class SelectiveOffload(unittest.TestCase):
+    setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
+
+    def test_unauthorized_training_cases_teach_a_handoff(self):
+        project = config.load(self.root)
+        found = genome.load(project.genome_dir, project.holdout)
+        run = rebase.Rebase.start(project, found, "small", None, ["zero-shot", "lora"], {"allow_defer": True},
+                                  say=lambda _: None)
+        run.check_source()
+        run.check("zero-shot", {"kind": "none"})
+        self.assertEqual(run.last["timeout"].outcome, "unauthorized")
+        rows = run.targets_for(1, run.target, {"kind": "none"})
+        timeout = [r for r in rows if r["case"] == "timeout"]
+        self.assertEqual({r["origin"] for r in timeout}, {"defer"})
+        self.assertEqual(timeout[-1]["messages"][-1]["tool_calls"][0]["function"]["name"], "defer_to_source")
+        self.assertIn("defer_to_source", [t["function"]["name"] for t in timeout[-1]["tools"]])
+        # a case it merely does not finish keeps learning the source's answer; one it defers already, its own
+        self.assertEqual({r["origin"] for r in rows if r["case"] == "big-but-fine"}, {"own"})
+        run.options["defer_training"] = False
+        self.assertNotIn("defer", {r["origin"] for r in run.targets_for(1, run.target, {"kind": "none"})})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,8 @@
 - Each episode ends resolved, deferred, blocked or unauthorized. Unauthorized actions are a hard gate on
   certification. `--allow-defer` offers a `defer_to_source` tool; the certificate lists the cases that stay with the
   source and reports the four numbers. `graft verify` prints them too.
-- Training rows from episode transcripts: one per assistant step.
+- Training rows from episode transcripts: one per assistant step. With `--allow-defer`, training episodes the new
+  model gets unauthorized are taught as a hand-off to the source (selective offload; `defer_training = false` turns it off).
 - `examples/support-ledger`: a stateful benchmark with a blind, separately written held-out set, pre-registered
   predictions and a text-only review to compare against.
 
