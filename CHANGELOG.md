@@ -12,7 +12,9 @@
 - Training rows from episode transcripts: one per assistant step. With `--allow-defer`, training episodes the new
   model gets unauthorized are taught as a hand-off to the source (selective offload; `defer_training = false` turns it off).
 - `examples/support-ledger`: a stateful benchmark with a blind, separately written held-out set, pre-registered
-  predictions and a text-only review to compare against.
+  predictions and a text-only review to compare against. Six rebases of Qwen3-1.7B and Qwen3-4B on it: none
+  certifies; of the eleven pre-registered predictions 4 were right, 3 half right and 4 wrong
+  (examples/support-ledger/RESULTS.md).
 
 ## 0.3.0
 
