@@ -5,12 +5,12 @@
 path = "genome"
 holdout = 0.0          # splits are fixed: the held-out episodes were written blind (authoring/holdout.json)
 
-[models.qwen3-1.7b]
+[models."qwen3-1.7b"]
 path = "Qwen/Qwen3-1.7B"
 max_new_tokens = 256
 template_args = { enable_thinking = false }
 
-[models.qwen3-4b]
+[models."qwen3-4b"]
 path = "Qwen/Qwen3-4B"
 max_new_tokens = 256
 template_args = { enable_thinking = false }
