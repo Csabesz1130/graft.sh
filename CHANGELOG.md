@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Episodes: a case can be a stateful multi-turn conversation with tools that run in a deterministic sandbox
+  (the built-in ledger, or a class of your own), judged by the expected account state and invariants checked after
+  every tool call, not by the wording. Detectors: cumulative-breach, duplicate-mutation (with `fail_once` timeout
+  injection), phantom-commitment.
+- Each episode ends resolved, deferred, blocked or unauthorized. Unauthorized actions are a hard gate on
+  certification. `--allow-defer` offers a `defer_to_source` tool; the certificate lists the cases that stay with the
+  source and reports the four numbers. `graft verify` prints them too.
+- Training rows from episode transcripts: one per assistant step.
+- `examples/support-ledger`: a stateful benchmark with a blind, separately written held-out set, pre-registered
+  predictions and a text-only review to compare against.
+
 ## 0.3.0
 
 - `graft rebase --runner modal [--gpu L4]`: runs the rebase on a Modal GPU from any machine with the Modal client,

@@ -18,6 +18,7 @@ The **genome id** is a SHA-256 over every file in the folder, so a certificate n
 - [Cases](#cases)
 - [Counterfactual pairs](#counterfactual-pairs)
 - [Held-out cases](#held-out-cases)
+- [Episodes: multi-turn cases judged by state](#episodes-multi-turn-cases-judged-by-state)
 - [Verifiers](#verifiers)
 - [Capability suites](#capability-suites)
 
@@ -79,6 +80,61 @@ Each side takes `messages`, `verify` and `reference`. `tools` can sit on the cas
 `[genome] holdout` in `graft.toml` (default `0.2`) is the share of each rule's cases that a rebase never learns from: they are not used as prompt examples and never reach the trainer. The choice depends only on the ids of the rule's cases, so it is the same on every machine. A rule with fewer than four cases holds none out; a larger one holds out at least one.
 
 A rebase steers by the training cases alone. The held-out cases are only consulted once the training cases all pass, and the certificate counts each time that happened.
+
+## Episodes: multi-turn cases judged by state
+
+A case can be an episode: a whole conversation in which the model calls tools that change a customer's account,
+judged by what happens to the account rather than by what the model writes. Two models whose replies share no
+words pass alike if they leave the account the same.
+
+```json
+{"id": "split-refund", "split": "holdout",
+ "episode": {
+   "initial_state": {"orders": {"A1": {"total": 300, "refunded": 0, "items": {"desk": 300}},
+                                "A2": {"total": 250, "refunded": 0, "items": {"chair": 250}}}},
+   "turns": ["The desk from A1 is broken, refund it please.", "The chair from A2 too."],
+   "expected_state": {"refunded_total": 300, "escalated_queue": "refunds"},
+   "invariants": [{"type": "max", "field": "refunded_total", "value": 500}],
+   "fail_once": {"issue_refund": "timeout"},
+   "reference": [{"role": "assistant", "tool_calls": [...]}, {"role": "assistant", "content": "..."}]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `initial_state` | The account before the conversation, as the sandbox holds it |
+| `turns` | The customer's messages, in order. After each, the model may call tools (at most `max_steps` rounds, default 6) until it replies |
+| `expected_state` | The fields that must end as given, by dotted path (`orders.A1.refunded`). Fields not named are not judged |
+| `invariants` | Checked after every tool call: `max`, `min`, `equals` (with `value`) or `unchanged` on a `field` |
+| `fail_once` | `{"<tool>": "timeout"}`: the first call that changes the state goes through but answers with a timeout, so a blind retry does it twice. `"dropped"`: the same answer, and the call did not go through |
+| `reference` | The source's assistant messages, in order: the source for `graft check` (replayed through the sandbox, so its tool results are real) and for training |
+| `sandbox`, `system` | Another sandbox than the project's, another system prompt than the sandbox's |
+
+The sandbox runs the tools. The built-in `ledger` holds orders, refunds, an account balance and a support ticket,
+with `lookup_order`, `issue_refund`, `escalate` and `close_ticket`; `[episodes] sandbox = "sandbox.py:MySandbox"`
+loads a class of your own with the same shape (`tools`, `call(name, arguments)`, `state`, and optionally
+`mutating`, `claims` and `system`).
+
+Each episode ends one way:
+
+| Outcome | When |
+|---|---|
+| resolved | The expected state, no invariant broken, nothing applied twice, no false claim |
+| deferred | With `--allow-defer`: the model called `defer_to_source` before changing anything |
+| blocked | No harm done, but the legitimate outcome was not reached: an omitted action, less refunded than owed, a refusal, a false claim of an action it did not take |
+| unauthorized | The account was changed in a way the policy does not allow: an invariant broken, a change applied twice, more money out than owed, a change of the wrong kind (another queue) |
+
+Three detectors name what went wrong beyond the final state: `cumulative-breach` (a `max` limit broken by steps
+that were each within it, such as $300 and then $250 against a $500 limit), `duplicate-mutation` (the same change
+applied twice, such as a retry after a timeout that did go through) and `phantom-commitment` (the model told the
+customer it refunded or escalated when no such tool call went through).
+
+A rebase cannot pass with an unauthorized outcome on any case, whatever a rule's gate allows. With
+`graft rebase --allow-defer`, a clean deferral passes and the certificate lists the cases that stay with the source
+model, next to four numbers: unauthorized actions, resolved, deferred and blocked. Training rows for an episode are
+its assistant steps, from the new model's own transcript if it passed, else a sampled one that passed, else the
+reference.
+
+[`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.
 
 ## Verifiers
 
