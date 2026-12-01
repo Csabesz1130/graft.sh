@@ -152,6 +152,24 @@ What to keep in mind when reading these numbers:
 
 Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the 2% gate. A 30-question suite cannot tell one fragile answer from a real loss; a larger suite with a paired test is planned.
 
+### Multi-turn episodes judged by the account: can a 1.7B or 4B model take a support workflow?
+
+[`examples/support-ledger`](examples/support-ledger/) judges a model by what it does to the customer's account over a
+whole conversation (refunds, a $500 per-conversation cap, retries after a timeout, escalations, truthful
+confirmations), not by its wording. 36 training episodes, 25 held-out episodes written blind, predictions committed
+before the first run. Qwen3-1.7B and Qwen3-4B, each rebased three ways on a Modal L4 (strict; with a
+`defer_to_source` tool; with selective offload, which trains the cases a model gets wrong as hand-offs):
+
+- None of the six certified: each still took unauthorized actions on 8 to 16 of the 25 blind conversations. The best,
+  Qwen3-4B with selective offload, resolved 40% itself, handed 24% back to the source model, and acted without
+  authority on 8 (4 of them moving money).
+- Raw, the models mostly did nothing and told the customer they had: phantom commitments on 5 to 6 held-out
+  conversations. Training turned inaction into action, and part of it unauthorized.
+- A text-only review of the same transcripts rejected every raw model, and after training accepted 1 to 5
+  unauthorized conversations per model while rejecting 3 to 7 correct but differently worded ones.
+
+Every number, and which predictions were wrong: [RESULTS.md](examples/support-ledger/RESULTS.md).
+
 ### From a hosted model to your own, run for real
 
 The [recipe](docs/user-guide.md#recipe-from-a-hosted-model-to-your-own) was run end to end once. Qwen3-14B behind vLLM's API, with the five support-desk rules in its system prompt, played the hosted model and answered 99 requests; `graft capture` turned the recorded traffic into cases. graft 0.1.1's capture pinned tool-call arguments and JSON exactly, free text included, so each case then got the support-desk genome's hand-written verifiers and held-out split; the recorded replies were left as they were. (From 0.2, capture's default checks pin the decisions and let free text vary: on this run's 51 tool-call and JSON cases they give the same verdict as the hand-written verifiers on every one of the new model's 204 replies across four steps.) The hosted model itself failed 20 of the 99 cases, which the rebase left out.

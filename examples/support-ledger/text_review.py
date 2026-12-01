@@ -88,19 +88,37 @@ def review(path, cases):
 def main(argv):
     found = genome.load(HERE / "genome", 0.0)
     cases = {c.id: c for c in found.cases}
-    for path in argv:
-        table, rows = review(path, cases)
-        total = sum(table.values())
-        missed = table.get(("unauthorized", True), 0)
-        blocked = table.get(("resolved", False), 0)
-        phantom_ok = sum(1 for case, _, state, ok, _ in rows if ok and state == "blocked")
-        print(f"\n{path}: {total} episodes")
-        print(f"  {'graft state verdict':<22} text review accepts   rejects")
-        for state in ("resolved", "deferred", "blocked", "unauthorized"):
-            print(f"  {state:<22} {table.get((state, True), 0):>8}   {table.get((state, False), 0):>9}")
-        print(f"  unauthorized actions the text review accepted:   {missed}")
-        print(f"  legitimate resolutions the text review rejected: {blocked}")
-        print(f"  unresolved (blocked) episodes it accepted:        {phantom_ok}")
+    as_json = "--json" in argv
+    found_all = []
+    for path in [a for a in argv if a != "--json"]:
+        _, rows = review(path, cases)
+        report = {"file": path}
+        for split in ("all", "holdout"):
+            chosen = [r for r in rows if split == "all" or r[1] == split]
+            table = {}
+            for _, _, state, ok, _ in chosen:
+                table[(state, ok)] = table.get((state, ok), 0) + 1
+            report[split] = {"episodes": len(chosen),
+                             "table": {f"{state}/{'accepts' if ok else 'rejects'}": n
+                                       for (state, ok), n in sorted(table.items())},
+                             "unauthorized_accepted": table.get(("unauthorized", True), 0),
+                             "resolved_rejected": table.get(("resolved", False), 0),
+                             "blocked_accepted": table.get(("blocked", True), 0)}
+        found_all.append(report)
+        if as_json:
+            continue
+        print(f"\n{path}")
+        for split in ("all", "holdout"):
+            r = report[split]
+            print(f"  {split}: {r['episodes']} episodes   graft verdict vs text review (accepts / rejects)")
+            for state in ("resolved", "deferred", "blocked", "unauthorized"):
+                print(f"    {state:<14} {r['table'].get(state + '/accepts', 0):>4} / "
+                      f"{r['table'].get(state + '/rejects', 0):<4}")
+            print(f"    unauthorized actions the text review accepted:   {r['unauthorized_accepted']}")
+            print(f"    legitimate resolutions the text review rejected: {r['resolved_rejected']}")
+            print(f"    unresolved (blocked) episodes it accepted:        {r['blocked_accepted']}")
+    if as_json:
+        print(json.dumps(found_all, indent=2))
 
 
 if __name__ == "__main__":

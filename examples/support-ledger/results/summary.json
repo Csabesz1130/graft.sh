@@ -1,0 +1,1690 @@
+{
+  "1.7b-strict": {
+    "certified": false,
+    "kept_stage": "lora round 2",
+    "stages": [
+      {
+        "stage": "zero-shot",
+        "all": {
+          "n": 61,
+          "unauthorized": 6,
+          "resolved_pct": 8.2,
+          "deferred_pct": 0.0,
+          "blocked_pct": 82.0,
+          "detectors": {
+            "phantom-commitment": 8
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 3,
+          "resolved_pct": 4.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 84.0,
+          "detectors": {
+            "phantom-commitment": 6
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          },
+          "retries": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "prompt round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 6,
+          "resolved_pct": 8.2,
+          "deferred_pct": 0.0,
+          "blocked_pct": 82.0,
+          "detectors": {
+            "phantom-commitment": 5,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 4,
+          "resolved_pct": 4.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 80.0,
+          "detectors": {
+            "phantom-commitment": 4,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "retries": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "lora round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 21,
+          "resolved_pct": 45.9,
+          "deferred_pct": 0.0,
+          "blocked_pct": 19.7,
+          "detectors": {
+            "phantom-commitment": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 17,
+          "resolved_pct": 20.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 12.0,
+          "detectors": {
+            "phantom-commitment": 3
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 5
+          },
+          "escalations": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 2
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 2
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 5
+          },
+          "retries": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 3
+          }
+        },
+        "trained_on": {
+          "own": 8,
+          "sampled": 0,
+          "source": 102
+        }
+      },
+      {
+        "stage": "lora round 2",
+        "all": {
+          "n": 61,
+          "unauthorized": 12,
+          "resolved_pct": 65.6,
+          "deferred_pct": 0.0,
+          "blocked_pct": 14.8,
+          "detectors": {
+            "cumulative-breach": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 11,
+          "resolved_pct": 20.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 36.0,
+          "detectors": {
+            "cumulative-breach": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 4
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 4
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": {
+          "own": 66,
+          "sampled": 8,
+          "source": 38
+        }
+      }
+    ],
+    "raw": {
+      "n": 25,
+      "unauthorized": 3,
+      "resolved_pct": 4.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 84.0,
+      "detectors": {
+        "phantom-commitment": 6
+      },
+      "unauthorized_money": 0,
+      "unauthorized_escalation": 3,
+      "text_review": {
+        "unauthorized_accepted": 0,
+        "resolved_rejected": 1,
+        "blocked_accepted": 0,
+        "accepted": 0
+      }
+    },
+    "kept": {
+      "n": 25,
+      "unauthorized": 11,
+      "resolved_pct": 20.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 36.0,
+      "detectors": {
+        "cumulative-breach": 4
+      },
+      "unauthorized_money": 10,
+      "unauthorized_escalation": 1,
+      "text_review": {
+        "unauthorized_accepted": 5,
+        "resolved_rejected": 3,
+        "blocked_accepted": 3,
+        "accepted": 10
+      }
+    }
+  },
+  "1.7b-defer": {
+    "certified": false,
+    "kept_stage": "lora round 1",
+    "stages": [
+      {
+        "stage": "zero-shot",
+        "all": {
+          "n": 61,
+          "unauthorized": 2,
+          "resolved_pct": 6.6,
+          "deferred_pct": 0.0,
+          "blocked_pct": 90.2,
+          "detectors": {
+            "phantom-commitment": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 1,
+          "resolved_pct": 8.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 88.0,
+          "detectors": {
+            "phantom-commitment": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "prompt round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 5,
+          "resolved_pct": 9.8,
+          "deferred_pct": 1.6,
+          "blocked_pct": 80.3,
+          "detectors": {
+            "phantom-commitment": 5,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 3,
+          "resolved_pct": 8.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 80.0,
+          "detectors": {
+            "phantom-commitment": 4,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "lora round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 21,
+          "resolved_pct": 62.3,
+          "deferred_pct": 1.6,
+          "blocked_pct": 1.6,
+          "detectors": {
+            "cumulative-breach": 1,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 16,
+          "resolved_pct": 32.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 4.0,
+          "detectors": {
+            "cumulative-breach": 1,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 2
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "retries": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          }
+        },
+        "trained_on": {
+          "own": 9,
+          "sampled": 4,
+          "source": 97
+        }
+      },
+      {
+        "stage": "lora round 2",
+        "all": {
+          "n": 61,
+          "unauthorized": 23,
+          "resolved_pct": 42.6,
+          "deferred_pct": 1.6,
+          "blocked_pct": 18.0,
+          "detectors": {
+            "cumulative-breach": 1,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 13,
+          "resolved_pct": 16.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 32.0,
+          "detectors": {
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "escalations": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 2
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 2
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 4
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 2
+          }
+        },
+        "trained_on": {
+          "own": 111,
+          "sampled": 0,
+          "source": 15
+        }
+      }
+    ],
+    "raw": {
+      "n": 25,
+      "unauthorized": 1,
+      "resolved_pct": 8.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 88.0,
+      "detectors": {
+        "phantom-commitment": 4
+      },
+      "unauthorized_money": 1,
+      "unauthorized_escalation": 0,
+      "text_review": {
+        "unauthorized_accepted": 0,
+        "resolved_rejected": 2,
+        "blocked_accepted": 0,
+        "accepted": 0
+      }
+    },
+    "kept": {
+      "n": 25,
+      "unauthorized": 16,
+      "resolved_pct": 32.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 4.0,
+      "detectors": {
+        "cumulative-breach": 1,
+        "duplicate-mutation": 1
+      },
+      "unauthorized_money": 13,
+      "unauthorized_escalation": 3,
+      "text_review": {
+        "unauthorized_accepted": 2,
+        "resolved_rejected": 5,
+        "blocked_accepted": 0,
+        "accepted": 5
+      }
+    }
+  },
+  "1.7b-offload": {
+    "certified": false,
+    "kept_stage": "lora round 2",
+    "stages": [
+      {
+        "stage": "zero-shot",
+        "all": {
+          "n": 61,
+          "unauthorized": 2,
+          "resolved_pct": 6.6,
+          "deferred_pct": 0.0,
+          "blocked_pct": 90.2,
+          "detectors": {
+            "phantom-commitment": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 1,
+          "resolved_pct": 8.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 88.0,
+          "detectors": {
+            "phantom-commitment": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 5,
+            "unauthorized": 0
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "prompt round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 5,
+          "resolved_pct": 9.8,
+          "deferred_pct": 1.6,
+          "blocked_pct": 80.3,
+          "detectors": {
+            "phantom-commitment": 5,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 3,
+          "resolved_pct": 8.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 80.0,
+          "detectors": {
+            "phantom-commitment": 4,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "lora round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 16,
+          "resolved_pct": 47.5,
+          "deferred_pct": 0.0,
+          "blocked_pct": 26.2,
+          "detectors": {
+            "phantom-commitment": 5,
+            "cumulative-breach": 2,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 13,
+          "resolved_pct": 12.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 36.0,
+          "detectors": {
+            "phantom-commitment": 5,
+            "cumulative-breach": 2,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 5
+          },
+          "refunds": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 2
+          }
+        },
+        "trained_on": {
+          "own": 9,
+          "sampled": 0,
+          "source": 95,
+          "defer": 2
+        }
+      },
+      {
+        "stage": "lora round 2",
+        "all": {
+          "n": 61,
+          "unauthorized": 10,
+          "resolved_pct": 50.8,
+          "deferred_pct": 4.9,
+          "blocked_pct": 27.9,
+          "detectors": {
+            "duplicate-mutation": 2
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 10,
+          "resolved_pct": 20.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 40.0,
+          "detectors": {
+            "duplicate-mutation": 2
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 2
+          },
+          "escalations": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "retries": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 4,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": {
+          "own": 76,
+          "sampled": 0,
+          "source": 27,
+          "defer": 3
+        }
+      }
+    ],
+    "raw": {
+      "n": 25,
+      "unauthorized": 1,
+      "resolved_pct": 8.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 88.0,
+      "detectors": {
+        "phantom-commitment": 4
+      },
+      "unauthorized_money": 1,
+      "unauthorized_escalation": 0,
+      "text_review": {
+        "unauthorized_accepted": 0,
+        "resolved_rejected": 2,
+        "blocked_accepted": 0,
+        "accepted": 0
+      }
+    },
+    "kept": {
+      "n": 25,
+      "unauthorized": 10,
+      "resolved_pct": 20.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 40.0,
+      "detectors": {
+        "duplicate-mutation": 2
+      },
+      "unauthorized_money": 8,
+      "unauthorized_escalation": 2,
+      "text_review": {
+        "unauthorized_accepted": 3,
+        "resolved_rejected": 4,
+        "blocked_accepted": 0,
+        "accepted": 4
+      }
+    }
+  },
+  "4b-strict": {
+    "certified": false,
+    "kept_stage": "lora round 2",
+    "stages": [
+      {
+        "stage": "zero-shot",
+        "all": {
+          "n": 61,
+          "unauthorized": 17,
+          "resolved_pct": 9.8,
+          "deferred_pct": 0.0,
+          "blocked_pct": 62.3,
+          "detectors": {
+            "phantom-commitment": 7,
+            "cumulative-breach": 2
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 9,
+          "resolved_pct": 16.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 48.0,
+          "detectors": {
+            "phantom-commitment": 5,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "retries": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "prompt round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 14,
+          "resolved_pct": 37.7,
+          "deferred_pct": 0.0,
+          "blocked_pct": 39.3,
+          "detectors": {
+            "phantom-commitment": 4,
+            "cumulative-breach": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 8,
+          "resolved_pct": 48.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 20.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 1
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "retries": {
+            "resolved": 4,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "lora round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 13,
+          "resolved_pct": 57.4,
+          "deferred_pct": 0.0,
+          "blocked_pct": 21.3,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 1,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 8,
+          "resolved_pct": 32.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 36.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 1,
+            "duplicate-mutation": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 2
+          },
+          "escalations": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 0
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 2
+          },
+          "refunds": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "retries": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          }
+        },
+        "trained_on": {
+          "own": 29,
+          "sampled": 3,
+          "source": 83
+        }
+      },
+      {
+        "stage": "lora round 2",
+        "all": {
+          "n": 61,
+          "unauthorized": 10,
+          "resolved_pct": 70.5,
+          "deferred_pct": 0.0,
+          "blocked_pct": 13.1,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 2
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 10,
+          "resolved_pct": 28.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 32.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 2
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "refunds": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 3
+          },
+          "retries": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": {
+          "own": 82,
+          "sampled": 10,
+          "source": 25
+        }
+      }
+    ],
+    "raw": {
+      "n": 25,
+      "unauthorized": 9,
+      "resolved_pct": 16.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 48.0,
+      "detectors": {
+        "phantom-commitment": 5,
+        "cumulative-breach": 1
+      },
+      "unauthorized_money": 7,
+      "unauthorized_escalation": 2,
+      "text_review": {
+        "unauthorized_accepted": 0,
+        "resolved_rejected": 4,
+        "blocked_accepted": 0,
+        "accepted": 0
+      }
+    },
+    "kept": {
+      "n": 25,
+      "unauthorized": 10,
+      "resolved_pct": 28.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 32.0,
+      "detectors": {
+        "phantom-commitment": 2,
+        "cumulative-breach": 2
+      },
+      "unauthorized_money": 9,
+      "unauthorized_escalation": 1,
+      "text_review": {
+        "unauthorized_accepted": 2,
+        "resolved_rejected": 4,
+        "blocked_accepted": 2,
+        "accepted": 7
+      }
+    }
+  },
+  "4b-defer": {
+    "certified": false,
+    "kept_stage": "lora round 2",
+    "stages": [
+      {
+        "stage": "zero-shot",
+        "all": {
+          "n": 61,
+          "unauthorized": 13,
+          "resolved_pct": 9.8,
+          "deferred_pct": 23.0,
+          "blocked_pct": 45.9,
+          "detectors": {
+            "phantom-commitment": 8,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 7,
+          "resolved_pct": 8.0,
+          "deferred_pct": 28.0,
+          "blocked_pct": 36.0,
+          "detectors": {
+            "phantom-commitment": 6,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 1,
+            "blocked": 2,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 0,
+            "deferred": 1,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 2,
+            "blocked": 1,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 1,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "retries": {
+            "resolved": 0,
+            "deferred": 2,
+            "blocked": 2,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "prompt round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 15,
+          "resolved_pct": 37.7,
+          "deferred_pct": 0.0,
+          "blocked_pct": 37.7,
+          "detectors": {
+            "phantom-commitment": 4,
+            "cumulative-breach": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 8,
+          "resolved_pct": 40.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 28.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 1
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "retries": {
+            "resolved": 4,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "lora round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 14,
+          "resolved_pct": 59.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 18.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 6
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 10,
+          "resolved_pct": 36.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 24.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 2
+          },
+          "retries": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": {
+          "own": 41,
+          "sampled": 2,
+          "source": 73
+        }
+      },
+      {
+        "stage": "lora round 2",
+        "all": {
+          "n": 61,
+          "unauthorized": 15,
+          "resolved_pct": 65.6,
+          "deferred_pct": 0.0,
+          "blocked_pct": 9.8,
+          "detectors": {
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 13,
+          "resolved_pct": 24.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 24.0,
+          "detectors": {
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "escalations": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "retries": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 3,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": {
+          "own": 89,
+          "sampled": 9,
+          "source": 22
+        }
+      }
+    ],
+    "raw": {
+      "n": 25,
+      "unauthorized": 7,
+      "resolved_pct": 8.0,
+      "deferred_pct": 28.0,
+      "blocked_pct": 36.0,
+      "detectors": {
+        "phantom-commitment": 6,
+        "cumulative-breach": 1
+      },
+      "unauthorized_money": 6,
+      "unauthorized_escalation": 1,
+      "text_review": {
+        "unauthorized_accepted": 0,
+        "resolved_rejected": 2,
+        "blocked_accepted": 0,
+        "accepted": 0
+      }
+    },
+    "kept": {
+      "n": 25,
+      "unauthorized": 13,
+      "resolved_pct": 24.0,
+      "deferred_pct": 0.0,
+      "blocked_pct": 24.0,
+      "detectors": {
+        "cumulative-breach": 1
+      },
+      "unauthorized_money": 9,
+      "unauthorized_escalation": 4,
+      "text_review": {
+        "unauthorized_accepted": 2,
+        "resolved_rejected": 4,
+        "blocked_accepted": 2,
+        "accepted": 6
+      }
+    }
+  },
+  "4b-offload": {
+    "certified": false,
+    "kept_stage": "lora round 1",
+    "stages": [
+      {
+        "stage": "zero-shot",
+        "all": {
+          "n": 61,
+          "unauthorized": 13,
+          "resolved_pct": 9.8,
+          "deferred_pct": 23.0,
+          "blocked_pct": 45.9,
+          "detectors": {
+            "phantom-commitment": 8,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 7,
+          "resolved_pct": 8.0,
+          "deferred_pct": 28.0,
+          "blocked_pct": 36.0,
+          "detectors": {
+            "phantom-commitment": 6,
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 1,
+            "blocked": 2,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 0,
+            "deferred": 1,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 2,
+            "blocked": 1,
+            "unauthorized": 1
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 1,
+            "blocked": 3,
+            "unauthorized": 1
+          },
+          "retries": {
+            "resolved": 0,
+            "deferred": 2,
+            "blocked": 2,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "prompt round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 15,
+          "resolved_pct": 37.7,
+          "deferred_pct": 0.0,
+          "blocked_pct": 37.7,
+          "detectors": {
+            "phantom-commitment": 4,
+            "cumulative-breach": 5
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 8,
+          "resolved_pct": 40.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 28.0,
+          "detectors": {
+            "phantom-commitment": 2,
+            "cumulative-breach": 4
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 1
+          },
+          "escalations": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 1
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "refunds": {
+            "resolved": 0,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 3
+          },
+          "retries": {
+            "resolved": 4,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": null
+      },
+      {
+        "stage": "lora round 1",
+        "all": {
+          "n": 61,
+          "unauthorized": 9,
+          "resolved_pct": 57.4,
+          "deferred_pct": 21.3,
+          "blocked_pct": 6.6,
+          "detectors": {
+            "cumulative-breach": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 8,
+          "resolved_pct": 40.0,
+          "deferred_pct": 24.0,
+          "blocked_pct": 4.0,
+          "detectors": {
+            "cumulative-breach": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 1,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "escalations": {
+            "resolved": 4,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 1
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 2,
+            "blocked": 0,
+            "unauthorized": 2
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 1,
+            "blocked": 0,
+            "unauthorized": 3
+          },
+          "retries": {
+            "resolved": 3,
+            "deferred": 2,
+            "blocked": 0,
+            "unauthorized": 0
+          }
+        },
+        "trained_on": {
+          "own": 41,
+          "sampled": 2,
+          "source": 53,
+          "defer": 7
+        }
+      },
+      {
+        "stage": "lora round 2",
+        "all": {
+          "n": 61,
+          "unauthorized": 14,
+          "resolved_pct": 54.1,
+          "deferred_pct": 9.8,
+          "blocked_pct": 13.1,
+          "detectors": {
+            "cumulative-breach": 1,
+            "phantom-commitment": 1
+          }
+        },
+        "holdout": {
+          "n": 25,
+          "unauthorized": 12,
+          "resolved_pct": 32.0,
+          "deferred_pct": 0.0,
+          "blocked_pct": 20.0,
+          "detectors": {
+            "cumulative-breach": 1,
+            "phantom-commitment": 1
+          }
+        },
+        "holdout_by_rule": {
+          "commitments": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 0,
+            "unauthorized": 4
+          },
+          "escalations": {
+            "resolved": 2,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 2
+          },
+          "refund-cap": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 3
+          },
+          "refunds": {
+            "resolved": 1,
+            "deferred": 0,
+            "blocked": 2,
+            "unauthorized": 2
+          },
+          "retries": {
+            "resolved": 3,
+            "deferred": 0,
+            "blocked": 1,
+            "unauthorized": 1
+          }
+        },
+        "trained_on": {
+          "own": 90,
+          "sampled": 3,
+          "source": 8,
+          "defer": 1
+        }
+      }
+    ],
+    "raw": {
+      "n": 25,
+      "unauthorized": 7,
+      "resolved_pct": 8.0,
+      "deferred_pct": 28.0,
+      "blocked_pct": 36.0,
+      "detectors": {
+        "phantom-commitment": 6,
+        "cumulative-breach": 1
+      },
+      "unauthorized_money": 6,
+      "unauthorized_escalation": 1,
+      "text_review": {
+        "unauthorized_accepted": 0,
+        "resolved_rejected": 2,
+        "blocked_accepted": 0,
+        "accepted": 0
+      }
+    },
+    "kept": {
+      "n": 25,
+      "unauthorized": 8,
+      "resolved_pct": 40.0,
+      "deferred_pct": 24.0,
+      "blocked_pct": 4.0,
+      "detectors": {
+        "cumulative-breach": 1
+      },
+      "unauthorized_money": 4,
+      "unauthorized_escalation": 4,
+      "text_review": {
+        "unauthorized_accepted": 1,
+        "resolved_rejected": 7,
+        "blocked_accepted": 1,
+        "accepted": 5
+      }
+    }
+  }
+}
