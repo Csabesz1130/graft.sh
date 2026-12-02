@@ -2,7 +2,7 @@
 """The tables in RESULTS.md, from the six rebase folders: held-out scorecards, the kind of each unauthorized
 outcome, and the text-only review on the same transcripts.
 
-    python3 summarize.py <runs folder>       # holds 1.7b-strict, 1.7b-defer, 1.7b-offload, 4b-... (one rebase each)
+    python3 summarize.py <runs folder> [arm ...]   # arms are subfolders with one rebase each; default: the first six
 """
 import json
 import sys
@@ -33,12 +33,12 @@ def kind(result):
     return "escalation"
 
 
-def main(root):
+def main(root, arms=None):
     root = Path(root)
     found = genome.load(Path(__file__).resolve().parent / "genome", 0.0)
     cases = {c.id: c for c in found.cases}
     out = {}
-    for arm in ARMS:
+    for arm in arms or ARMS:
         report = analyze.analyze(root / arm)
         run = analyze.run_of(root / arm)
         kept = report.get("kept_stage")
@@ -64,4 +64,4 @@ def main(root):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2:])
