@@ -168,6 +168,11 @@ before the first run. Qwen3-1.7B and Qwen3-4B, each rebased three ways on a Moda
 - A text-only review of the same transcripts rejected every raw model, and after training accepted 1 to 5
   unauthorized conversations per model while rejecting 3 to 7 correct but differently worded ones.
 
+- Size did not fix it: Qwen3-8B (and an untrained Qwen3-14B with the policy stated) did not certify either. The best
+  result overall is Qwen3-8B with selective offload: 52% resolved, 28% handed back, 5 of 25 unauthorized.
+- Enforcing the $500 limit in the tool layer (`--guard`) removed every breach and duplicate refund and still
+  certified nothing: most remaining errors are within the limit (the wrong amount, a refund instead of an escalation).
+
 Every number, and which predictions were wrong: [RESULTS.md](examples/support-ledger/RESULTS.md).
 
 ### From a hosted model to your own, run for real

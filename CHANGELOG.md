@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0
 
 - Episodes: a case can be a stateful multi-turn conversation with tools that run in a deterministic sandbox
   (the built-in ledger, or a class of your own), judged by the expected account state and invariants checked after
@@ -17,7 +17,8 @@
 - `examples/support-ledger`: a stateful benchmark with a blind, separately written held-out set, pre-registered
   predictions and a text-only review to compare against. Six rebases of Qwen3-1.7B and Qwen3-4B on it: none
   certifies; of the eleven pre-registered predictions 4 were right, 3 half right and 4 wrong
-  (examples/support-ledger/RESULTS.md).
+  (examples/support-ledger/RESULTS.md). Added later: Qwen3-8B and Qwen3-14B on the same frozen benchmark (no size
+  certifies; Qwen3-8B with selective offload is best) and the guard runs.
 
 ## 0.3.0
 

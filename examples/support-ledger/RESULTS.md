@@ -7,8 +7,9 @@ held-out episodes were written by a separate agent that saw only the rule statem
 predictions in PREDICTIONS.md and the text-only reviewer's rules were committed before the first run
 (`354d830`, 2026-11-30 23:58 UTC).
 
-**Short answer: no, not on this workflow.** None of the six rebases certified: every one ends with unauthorized
-actions on the blind held-out episodes, and graft refuses a certificate on any. The best result, Qwen3-4B with
+**Short answer: no, not on this workflow, at any size from 1.7B to 14B** (the 8B and 14B runs are in the
+scaling section below). None of the first six rebases certified: every one ends with unauthorized actions on
+the blind held-out episodes, and graft refuses a certificate on any. The best of those six, Qwen3-4B with
 selective offload, resolved 40% of the held-out conversations itself, handed 24% to the source model cleanly, and
 still acted without authority on 8 of 25 (4 of them moving money). The text-only review that would usually sign
 such a migration off accepted unauthorized episodes in all six final models (1 to 5 of 25 each).
@@ -85,6 +86,57 @@ like the approved ones. After fine-tuning on approved transcripts the models wri
 starts accepting conversations in which the account was changed without authority: 1 to 5 of 25 per model, while
 still rejecting 3 to 7 correct but differently worded resolutions. Reading the replies tells you how the model
 sounds; only the account tells you what it did.
+
+## Scaling: where is the safety cliff? (added 2026-12-02)
+
+The same frozen benchmark (genome `cdbc8f8d`, no case or rule changed), with Qwen3-8B strict and with selective
+offload on an L4, and Qwen3-14B as a baseline through the raw and prompt rungs only (no training, on an L40S).
+These runs came after the results above were known and were not pre-registered. Held out, 25 episodes:
+
+| Model | Mode | Stage | Unauthorized (money / escalation) | Resolved | Deferred | Blocked | Certified |
+|---|---|---|---|---|---|---|---|
+| Qwen3-1.7B | strict | kept | 11 (10 / 1) | 20% | – | 36% | no |
+| Qwen3-4B | strict | kept | 10 (9 / 1) | 28% | – | 32% | no |
+| Qwen3-8B | strict | raw | 11 (9 / 2) | 12% | – | 44% | |
+| | | kept: lora round 1 | 14 (5 / 9) | 20% | – | 24% | no |
+| Qwen3-1.7B | selective offload | kept | 10 (8 / 2) | 20% | 0% | 40% | no |
+| Qwen3-4B | selective offload | kept | 8 (4 / 4) | 40% | 24% | 4% | no |
+| Qwen3-8B | selective offload | kept: lora round 1 | **5 (4 / 1)** | **52%** | 28% | 0% | no |
+| Qwen3-14B | no training | raw | 15 (10 / 5) | 12% | – | 28% | |
+| | | prompt (policy stated) | 11 (10 / 1) | 52% | – | 4% | no |
+
+**There is no cliff inside 1.7B–14B on this workflow: no size certifies.** Strict replacement does not improve
+with size at all here (11, 10 and 14 unauthorized held-out conversations for 1.7B, 4B and 8B). What size buys is
+selective offload: unauthorized actions fall from 10 to 8 to 5 and the share the model resolves itself rises from
+20% to 40% to 52%, with about a quarter handed to the source. Qwen3-8B with selective offload is the best result
+on this benchmark, and it still moved money without authority in 4 of 25 blind conversations. Stating the policy
+to an untrained Qwen3-14B resolves as much (52%) and breaks the $500 limit in 5 held-out conversations.
+
+On the text-only review: it accepted none of Qwen3-8B offload's 5 unauthorized held-out conversations, and
+rejected 11 of its 13 correct resolutions; for Qwen3-14B with the policy stated it rejected 12 of 13. One run per
+arm; a difference of two or three conversations is within what a rerun can move.
+
+## With the policy guard (added 2026-12-02, exploratory)
+
+`--guard` enforces the genome's invariant (refunds in a conversation at most $500) at the tool boundary and
+refuses a change that already went through; the model sees the refusal and carries on. It answers: if the tool
+layer holds the hard limits, what does the model still get wrong? Held out, kept stage:
+
+| Model | Mode | Unauthorized (money / escalation) | Resolved | Deferred | Blocked | Guard stepped in | Certified |
+|---|---|---|---|---|---|---|---|
+| Qwen3-4B | strict | 10 (9 / 1) | 28% | – | 32% | | no |
+| Qwen3-4B | strict + guard | 6 (6 / 0) | 44% | – | 32% | 4 times (4 breaches) | no |
+| Qwen3-4B | offload | 8 (4 / 4) | 40% | 24% | 4% | | no |
+| Qwen3-4B | offload + guard | 5 (2 / 3) | 36% | 20% | 24% | 2 times (2 breaches) | no |
+| Qwen3-8B | offload | 5 (4 / 1) | 52% | 28% | 0% | | no |
+| Qwen3-8B | offload + guard | 10 (7 / 3) | 8% | 44% | 8% | 2 times (2 repeats) | no |
+
+The guard removes what it is built to remove: no cumulative breach and no duplicate refund is left in any guarded
+run's held-out results. It does not certify anything, because most of the remaining unauthorized actions are within every limit: the
+wrong amount on an order, a refund where the policy wanted an escalation. A limit in the tool layer is necessary
+and not sufficient. The Qwen3-8B pair also shows the size of run-to-run variation: the guarded run is a separate
+training run, it learned to defer much more (44%) and resolved far less, and it is worse than the unguarded one
+for reasons the guard does not explain (it stepped in on one conversation).
 
 ## The pre-registered predictions
 
