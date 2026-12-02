@@ -15,6 +15,16 @@ path = "Qwen/Qwen3-4B"
 max_new_tokens = 256
 template_args = { enable_thinking = false }
 
+[models."qwen3-8b"]
+path = "Qwen/Qwen3-8B"
+max_new_tokens = 256
+template_args = { enable_thinking = false }
+
+[models."qwen3-14b"]                 # baseline only (zero-shot and prompt rungs); needs a 48 GB GPU: --gpu L40S
+path = "Qwen/Qwen3-14B"
+max_new_tokens = 256
+template_args = { enable_thinking = false }
+
 [episodes]
 sandbox = "ledger"
 
