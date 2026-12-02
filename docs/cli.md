@@ -133,6 +133,7 @@ Carries the genome onto a new base model. It checks the genome against the sourc
 | `--cancel` | Stop the `--runner modal` rebase started here, so its GPU is no longer billed |
 | `--keep-remote` | With `--runner modal` or `--fetch`: leave the result bundle on the Modal volume. By default it is removed once the files here match their checksums; run folders stay either way |
 | `--gpu <name>` | With `--runner modal`: `L4` (default, or `[modal] gpu`), `A10G`, `L40S`, `A100-80GB`, `H100`, ..., or `none` for a CPU container |
+| `--guard` | Episodes: check with the [policy guard](genome.md#the-policy-guard) on: tool calls that would break an invariant, or repeat a change that went through, are refused before they run. The certificate then holds only with the same guard deployed. Default: `[episodes] guard` |
 | `--allow-defer` | Episodes: offer the new model a `defer_to_source` tool. A case it hands over before changing anything passes; the certificate lists it as staying with the source. Default: `[episodes] allow_defer` |
 | `--enforce-all` | Hold the new base to every case, also those the source fails. By default those are left out: a rebase carries over behavior the source has. Default: `[rebase] enforce_all`. Can be turned on with `--continue`, which checks the source again |
 

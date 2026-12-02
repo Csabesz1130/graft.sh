@@ -5,7 +5,7 @@ from typing import Any
 
 from graft import __version__, episodes, evaluate
 from graft.evaluate import CaseResult
-from graft.genome import Genome, digest
+from graft.genome import Genome, canonical, digest
 
 
 def _totals(found: list[evaluate.Gate], consulted: int) -> dict[str, Any]:
@@ -62,7 +62,13 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
     if card["episodes"]:
         held = episodes.scorecard({c: r for c, r in kept.items() if r.split == "holdout"})
         # what a buyer asks: can the new model take this workflow, and which cases stay with the source
-        cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")),
+        guard = None
+        if state.get("guard"):
+            # what a deployment has to enforce in its tool layer for this certificate to describe it
+            limits = {canonical(rule): rule for case in genome.cases if case.episode is not None
+                      for rule in case.episode.invariants}
+            guard = {"invariants": [limits[k] for k in sorted(limits)], "refuse_repeated_changes": True}
+        cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")), "guard": guard,
                             "holdout": {k: held[k] for k in ("episodes", "unauthorized_actions", "resolved_pct",
                                                              "deferred_pct", "blocked_pct")}}
     cert["digest"] = digest(cert)
@@ -127,6 +133,13 @@ def report(cert: dict[str, Any]) -> str:
                   f"| Legitimate resolutions blocked | {card['blocked_pct']}% | {blind['blocked_pct']}% |",
                   "", f"{card['episodes']} episodes; deferral to the source "
                       f"{'allowed' if card['allow_defer'] else 'not offered'}."]
+        if card.get("guard"):
+            limits = ", ".join(f"{r['field']} {r['type']} {r.get('value', '')}".strip()
+                               for r in card["guard"]["invariants"]) or "none"
+            lines += ["", f"**Checked with the policy guard on.** These results hold only where the tool layer "
+                          f"enforces the same guard: refuse a call that would break a limit ({limits}) and "
+                          f"refuse a change that already went through. The guard stepped in "
+                          f"{card['guard_interventions']} times."]
         if card["detectors"]:
             lines.append("Detectors that fired: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items()))
                          + ".")

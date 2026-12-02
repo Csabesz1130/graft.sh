@@ -152,6 +152,28 @@ class EpisodeRebase(unittest.TestCase):
         self.assertEqual(cert["episodes"]["holdout"]["episodes"], 2)
         self.assertIn("Episodes: what happened to the accounts", self.graft("show")[1])
 
+    def test_guard_certifies_what_the_model_alone_cannot(self):
+        # zero-shot, no rules stated: alone it breaches the cap and retries blindly
+        self.assertEqual(self.graft("rebase", "--target", "small", "--ladder", "zero-shot")[0], 1)
+        self.assertEqual(self.graft("rebase", "--abort")[0], 0)
+        code, out, err = self.graft("verify", "small", "--guard")
+        self.assertIn("unauthorized actions      0", out)
+        self.assertIn("the policy guard stepped in 4 times", out)
+        self.assertEqual(code, 1, "the guard stops the breaches; the split refunds are still not escalated")
+        # with the rules in the prompt it escalates by itself, and the guard is only a backstop
+        code, out, err = self.graft("rebase", "--target", "small", "--guard")
+        self.assertEqual(code, 0, out + err)
+        cert = json.loads(sorted(self.root.glob(".graft/grafts/small/*/certificate.json"))[-1].read_text())
+        self.assertTrue(cert["passed"])
+        self.assertEqual(cert["episodes"]["guard"], {"invariants": CAP, "refuse_repeated_changes": True})
+        self.assertIn("Checked with the policy guard on", self.graft("show")[1])
+        self.assertEqual(self.graft("export", "--out", "g.zip")[0], 0)
+        import zipfile
+        with zipfile.ZipFile(self.root / "g.zip") as bundle:
+            self.assertEqual(json.loads(bundle.read("manifest.json"))["requires_guard"]["invariants"], CAP)
+        # checking a deployment against it runs with the guard too
+        self.assertEqual(self.graft("verify", "small", "--against", "small")[0], 0)
+
     def test_deferral_partitions_but_unauthorized_still_blocks(self):
         code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot", "--allow-defer")
         self.assertEqual(code, 1, out + err)

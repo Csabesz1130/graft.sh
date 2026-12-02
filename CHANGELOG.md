@@ -11,6 +11,9 @@
   source and reports the four numbers. `graft verify` prints them too.
 - Training rows from episode transcripts: one per assistant step. With `--allow-defer`, training episodes the new
   model gets unauthorized are taught as a hand-off to the source (selective offload; `defer_training = false` turns it off).
+- The policy guard (`--guard`): the genome's invariants enforced at the tool boundary and repeated changes refused,
+  so a rebase measures what a model still gets wrong when the tool layer holds the hard limits. Certificates and
+  export manifests (`requires_guard`) say what the deployment must enforce.
 - `examples/support-ledger`: a stateful benchmark with a blind, separately written held-out set, pre-registered
   predictions and a text-only review to compare against. Six rebases of Qwen3-1.7B and Qwen3-4B on it: none
   certifies; of the eleven pre-registered predictions 4 were right, 3 half right and 4 wrong

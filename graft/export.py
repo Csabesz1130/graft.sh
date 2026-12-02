@@ -66,6 +66,10 @@ def bundle(project: Project, run: str | None, output: Path, target_format: str,
                     "target": cert["target"]["name"], "graft": portable}
         if sig is not None:
             manifest["signed_by"] = sig.get("key_id")
+        guard = (cert.get("episodes") or {}).get("guard")
+        if guard:
+            # the certificate was earned with these enforced at the tool boundary; a deployment must do the same
+            manifest["requires_guard"] = guard
         # What the certificate was checked with besides the graft: the exact base, and the chat template arguments
         # (Qwen3's enable_thinking, for one). Served without them, the model is not the one that was certified.
         fingerprint = cert["target"].get("fingerprint") or {}

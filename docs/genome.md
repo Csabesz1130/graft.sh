@@ -137,6 +137,22 @@ keep teaching the answer. `[rebase] defer_training = false` turns that off. Trai
 its assistant steps, from the new model's own transcript if it passed, else a sampled one that passed, else the
 reference.
 
+The phantom-commitment detector works per conversation and per tool: a false "I refunded it" after a real refund
+earlier in the same conversation is not flagged (the wrong final state still fails the episode).
+
+### The policy guard
+
+Some limits a small model does not hold reliably, and a deployment can enforce them in its tool layer instead.
+`graft rebase --guard` (or `graft verify --guard`, or `[episodes] guard = true`) checks the model with that
+enforcement on: before a tool call runs, it is tried on a copy of the sandbox, and refused if it would break an
+invariant that holds now, or repeat a change that already went through in the conversation. The model gets the
+refusal as the tool's answer and carries on. The scorecard counts how often the guard stepped in.
+
+The guard knows only the genome's invariants. A refund of the wrong item, or a refund where the policy wanted an
+escalation, passes it; the expected state still catches those. A certificate earned with the guard says so, lists
+what the guard enforces, and `graft export` puts the same list in the manifest as `requires_guard`: the certificate
+describes a deployment only if its tool layer enforces it too.
+
 [`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.
 
 ## Verifiers
