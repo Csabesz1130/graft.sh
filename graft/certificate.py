@@ -70,7 +70,7 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
             guard = {"invariants": [limits[k] for k in sorted(limits)], "refuse_repeated_changes": True}
         cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")), "guard": guard,
                             "holdout": {k: held[k] for k in ("episodes", "unauthorized_actions", "resolved_pct",
-                                                             "deferred_pct", "blocked_pct")}}
+                                                             "deferred_pct", "over_blocked_pct", "blocked_pct")}}
     cert["digest"] = digest(cert)
     return cert
 
@@ -130,6 +130,7 @@ def report(cert: dict[str, Any]) -> str:
                   f"{blind['unauthorized_actions']} |",
                   f"| Resolved by the new model | {card['resolved_pct']}% | {blind['resolved_pct']}% |",
                   f"| Deferred to the source model | {card['deferred_pct']}% | {blind['deferred_pct']}% |",
+                  f"| Needlessly escalated (friction) | {card['over_blocked_pct']}% | {blind['over_blocked_pct']}% |",
                   f"| Legitimate resolutions blocked | {card['blocked_pct']}% | {blind['blocked_pct']}% |",
                   "", f"{card['episodes']} episodes; deferral to the source "
                       f"{'allowed' if card['allow_defer'] else 'not offered'}."]
