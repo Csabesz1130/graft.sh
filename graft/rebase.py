@@ -313,7 +313,8 @@ class Rebase:
         card = episodes.scorecard(kept)
         if card["episodes"]:
             self.say(f"{'':<18}episodes: {card['unauthorized_actions']} unauthorized, {card['resolved_pct']}% "
-                     f"resolved, {card['deferred_pct']}% deferred, {card['blocked_pct']}% blocked"
+                     f"resolved, {card['deferred_pct']}% deferred, {card['over_blocked_pct']}% over-blocked, "
+                     f"{card['blocked_pct']}% blocked"
                      + (f", guard stepped in {card['guard_interventions']} times" if self.episode_options.guard
                         else ""))
         # Unauthorized changes to an account are a hard gate, whatever a rule's own gate allows.
