@@ -189,6 +189,7 @@ TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 def parse_generated(text: str) -> dict[str, Any]:
     """Generated text as a reply: <tool_call>{"name", "arguments"}</tool_call> blocks become tool calls."""
     calls = []
+    text = verifiers.THINK.sub("", text)     # a tool call the model only considered in its reasoning is not made
     for block in TOOL_CALL.findall(text):
         try:
             call = json.loads(block)

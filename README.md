@@ -150,7 +150,7 @@ What to keep in mind when reading these numbers:
 | Qwen3-14B | 45 | 45/45 | 8/15 |
 | Qwen3-8B | 120 | 120/120 | 10/15 |
 
-Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the 2% gate. A 30-question suite cannot tell one fragile answer from a real loss; a larger suite with a paired test is planned.
+Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the raw 2% gate. Setting `confidence = 0.95` on `[suites.<name>]` switches to a paired one-sided discordance bound (exact McNemar at `max_loss = 0`, continuity-corrected Tango score bound above `0`), and `examples/suites/reasoning-100.jsonl` ships a 100-case non-saturated suite across word math, JSON extraction, state tracing and formatting constraints.
 
 ### Multi-turn episodes judged by the account: can a 1.7B or 4B model take a support workflow?
 
@@ -172,6 +172,11 @@ before the first run. Qwen3-1.7B and Qwen3-4B, each rebased three ways on a Moda
   result overall is Qwen3-8B with selective offload: 52% resolved, 28% handed back, 5 of 25 unauthorized.
 - Enforcing the $500 limit in the tool layer (`--guard`) removed every breach and duplicate refund and still
   certified nothing: most remaining errors are within the limit (the wrong amount, a refund instead of an escalation).
+- Rescored under taxonomy 2 (0.5.0), a needless escalation is friction and a false claim to the customer is
+  unauthorized. [`rescore.py`](examples/support-ledger/rescore.py) re-judges all twelve recorded transcripts by
+  replaying them through the sandbox (every replay reproduces the recorded account state): one to eight
+  conversations per run move from unauthorized to over_blocked, and three runs gain a false claim as unauthorized.
+  The verdict does not change: nothing certifies under either taxonomy.
 
 Every number, and which predictions were wrong: [RESULTS.md](examples/support-ledger/RESULTS.md).
 
@@ -202,7 +207,7 @@ Each setting gives the same result every time; what changes the answer is how mu
 
 ## Known limits
 
-This is version 0.1.
+Version 0.5.0; the limits below are the ones that still apply.
 
 - The built-in trainer and the in-process runner have been run on 7B and 8B models on one 24 GB GPU (see Results on real models) and on a toy model on CPU in the tests. Larger models and multi-GPU training are untested; expect to tune `[trainer]` settings, or plug in the trainer you already use.
 - Training an adapter can cost the new base some of its general skill. A capability suite measures it and the gate stops the rebase. Replay with distillation (`[trainer] replay`) and adapting fewer layers (`targets`) reduce it. On 7B and 8B new bases no loss was measured; on a 350M new base the loss stayed between 7% and 23%.
@@ -239,6 +244,7 @@ modal volume get graft-runs /my-project/.graft ./results  # the run's evals, ada
 
 ## Documentation
 
+- **[Project site](https://csabesz1130.github.io/graft.sh/):** the one-page version of this README, for sharing.
 - **[User guide](docs/user-guide.md):** build a genome, set up models, run a rebase, train, read the certificate.
 - **[Genome reference](docs/genome.md):** the file format and every verifier.
 - **[Command reference](docs/cli.md):** every `graft` command and option.
@@ -250,7 +256,7 @@ modal volume get graft-runs /my-project/.graft ./results  # the run's evals, ada
 | [`graft/`](graft/) | The `graft` command: genome, verifiers, runners, the rebase ladder, the certificate, the trainer |
 | [`examples/support-desk/`](examples/support-desk/) | A complete genome with scripted stand-in models |
 | [`examples/sql-conventions/`](examples/sql-conventions/) | A text-to-SQL genome checked by executing the SQL, with the results of real runs |
-| [`docs/`](docs/) | User guide, genome reference and command reference |
+| [`docs/`](docs/) | User guide, genome reference, command reference, and the project site (`docs/index.html`) |
 | [`tests/`](tests/) | Unit tests and end-to-end rebases |
 
 ## License

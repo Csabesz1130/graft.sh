@@ -25,6 +25,16 @@ path = "Qwen/Qwen3-14B"
 max_new_tokens = 256
 template_args = { enable_thinking = false }
 
+[models."qwen3-4b-think"]             # bounded reasoning: <think> on, at most 1024 new tokens a step
+path = "Qwen/Qwen3-4B"
+max_new_tokens = 1024
+template_args = { enable_thinking = true }
+
+[models."qwen3-8b-think"]
+path = "Qwen/Qwen3-8B"
+max_new_tokens = 1024
+template_args = { enable_thinking = true }
+
 [episodes]
 sandbox = "ledger"
 

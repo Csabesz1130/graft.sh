@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 WEAK = {"similar"}                   # heuristic matches; a certificate counts cases that rest on these alone
-THINK = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
+# reasoning is never the reply: a closed <think> block, and one the token budget cut off before it closed
+THINK = re.compile(r"<think>.*?(?:</think>\s*|\Z)", re.DOTALL)
 
 
 class VerifierError(Exception):

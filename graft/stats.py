@@ -52,3 +52,85 @@ def sign_test(wins: int, losses: int) -> float:
     if n == 0:
         return 1.0
     return min(1.0, 2.0 * _binom_cdf(min(wins, losses), n, 0.5))
+
+
+def one_sided_loss_p(gained: int, lost: int) -> float:
+    """One-sided exact McNemar p-value against degradation (H0: true loss <= 0).
+
+    `gained` are cases only the grafted model passes; `lost` are cases only the plain base passes.
+    """
+    n = gained + lost
+    if n <= 0 or lost <= 0:
+        return 1.0
+    return max(0.0, min(1.0, 1.0 - _binom_cdf(lost - 1, n, 0.5)))
+
+
+def _tango_loss_p(gained: int, lost: int, total: int, margin: float) -> float:
+    """One-sided paired p-value for H0: (pi_lost - pi_gained) <= margin (continuity-corrected Tango score)."""
+    if total <= 0:
+        return 1.0
+    if abs(margin) < 1e-12:
+        return one_sided_loss_p(gained, lost)
+    obs = (lost - gained) / total
+    if obs <= margin:
+        return 1.0
+    if margin >= 1.0:
+        return 1.0
+    if margin <= -1.0:
+        return 0.0
+
+    a = total - gained - lost
+    lo = max(1e-15, -margin + 1e-15)
+    hi = (1.0 - margin) / 2.0 - 1e-15
+    if hi <= lo:
+        theta = max(0.0, lo)
+    else:
+        for _ in range(64):
+            mid = 0.5 * (lo + hi)
+            grad = (
+                -2.0 * a / max(1.0 - 2.0 * mid - margin, 1e-15)
+                + lost / max(mid + margin, 1e-15)
+                + gained / max(mid, 1e-15)
+            )
+            if grad > 0.0:
+                lo = mid
+            else:
+                hi = mid
+        theta = 0.5 * (lo + hi)
+
+    var_num = max(2.0 * theta + margin - margin * margin, 1e-15)
+    denom = math.sqrt(total * var_num)
+    num = max(0.0, (lost - gained) - 0.5 - total * margin)
+    z = num / denom
+    return 0.5 * math.erfc(z / math.sqrt(2.0))
+
+
+def paired_loss_lower_bound(
+    gained: int, lost: int, total: int, confidence: float = 0.95
+) -> float:
+    """One-sided lower confidence bound on true capability drop (base_rate - grafted_rate).
+
+    Inverts the continuity-corrected Tango paired score test, aligned with exact one-sided McNemar
+    at 0.0 so `bound > 0.0` iff `one_sided_loss_p(gained, lost) <= 1 - confidence`.
+    """
+    if total <= 0:
+        return -1.0
+    alpha = 1.0 - confidence
+    obs = (lost - gained) / total
+    if lost == 0 and gained == total:
+        return -1.0
+
+    # Check exact zero-margin boundary first to guarantee exact finite-sample agreement at margin=0
+    p_at_zero = one_sided_loss_p(gained, lost)
+    if p_at_zero > alpha:
+        lo, hi = -1.0, 0.0
+    else:
+        lo, hi = 0.0, obs
+
+    for _ in range(64):
+        mid = 0.5 * (lo + hi)
+        if _tango_loss_p(gained, lost, total, mid) <= alpha:
+            lo = mid
+        else:
+            hi = mid
+    return lo

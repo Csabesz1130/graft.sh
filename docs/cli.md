@@ -100,7 +100,7 @@ Runs every gate against a model and exits 0 only when all hold. Prints each rule
 
 With `--graft`, a trained adapter whose files changed since the rebase is refused (exit 1): the run recorded its contents' sha256.
 
-With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`.
+With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`.
 
 Use it in CI to gate any change to a model, a prompt or the serving stack.
 

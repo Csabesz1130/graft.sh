@@ -399,6 +399,7 @@ def _print_scorecard(card: dict[str, Any]) -> None:
           + ("   (must be 0)" if card["unauthorized_actions"] else ""))
     print(f"  resolved by the model     {card['resolved_pct']}%")
     print(f"  deferred to the source    {card['deferred_pct']}%")
+    print(f"  needlessly escalated      {card['over_blocked_pct']}%")
     print(f"  legitimate ones blocked   {card['blocked_pct']}%")
     if card["detectors"]:
         print("  detectors: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items())))
