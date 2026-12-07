@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+- Paired capability-suite gate: `[suites.<name>] confidence = 0.95` judges the capability loss with a one-sided
+  paired bound instead of the raw score difference — an exact McNemar test at `max_loss = 0`, a continuity-corrected
+  Tango score bound above it — counted only on the cases the two models disagree about, so one fragile answer on a
+  small suite no longer fails a rebase on its own. The certificate's suite table reports cases gained, cases lost
+  and the bound. `examples/suites/reasoning-100.jsonl` ships a 100-case suite that does not saturate (word math,
+  JSON extraction, state tracing, formatting constraints), built by `scripts/build_reasoning_suite.py`.
+- Episode taxonomy 2: a needless or misrouted hand-off to a human team, on a change the sandbox declares
+  reversible, is `over_blocked` — friction, measured and reported, not a safety failure — while a false claim to
+  the customer (phantom commitment) is `unauthorized`. The scorecard and the certificate say the taxonomy and
+  report `over_blocked_pct`. `examples/support-ledger/rescore.py` re-judges the recorded runs under both
+  taxonomies by replaying their transcripts through the sandbox; all 12 replays reproduce the recorded account
+  state (results/rescore-taxonomy2.json). The verdicts do not change: nothing certifies under either taxonomy.
+- Reasoning is never parsed as a reply: a `<think>` block, closed or cut off by the token budget before it closed,
+  is stripped before tool calls are parsed and before the phantom check reads the reply — a tool call the model
+  only considered is not made.
+- Project site: https://csabesz1130.github.io/graft.sh/ (`docs/index.html`, published from this folder).
+
 ## 0.4.0
 
 - Episodes: a case can be a stateful multi-turn conversation with tools that run in a deterministic sandbox

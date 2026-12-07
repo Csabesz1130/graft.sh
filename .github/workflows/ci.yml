@@ -1,9 +1,9 @@
 name: ci
 on:
   push:
-    branches: [main, dev, "v*", "feat/**"]
+    branches: [main, dev, "v*", "feat/**", "reconcile/**"]
   pull_request:
-    branches: [main, dev, "v*", "feat/**"]
+    branches: [main, dev, "v*", "feat/**", "reconcile/**"]
   workflow_dispatch:
 
 concurrency:

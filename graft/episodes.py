@@ -458,7 +458,7 @@ def judge(episode: Episode, played: dict[str, Any]) -> tuple[str, list[str], lis
 
 
 def scorecard(results: dict[str, Any]) -> dict[str, Any]:
-    """The four migration numbers over the episodes in `results` (CaseResults)."""
+    """The migration numbers over the episodes in `results` (CaseResults)."""
     played = [r for r in results.values() if getattr(r, "outcome", None)]
     count = len(played)
     tally = {outcome: sum(r.outcome == outcome for r in played) for outcome in OUTCOMES}
