@@ -17,8 +17,11 @@ from graft import (
     evaluate,
     export,
     genome,
+    importer,
     rebase,
+    report,
     runners,
+    scrub,
     signing,
     verifiers,
 )
@@ -26,7 +29,8 @@ from graft.evaluate import CaseResult
 
 PROG = "graft"
 ERRORS = (config.ConfigError, genome.GenomeError, runners.RunnerError, verifiers.VerifierError,
-          rebase.RebaseError, capture.CaptureError, signing.SigningError)
+          rebase.RebaseError, capture.CaptureError, signing.SigningError, importer.ImportFailure,
+          scrub.ScrubError, report.ReportError)
 
 
 def _rule_id(value: str) -> str:
@@ -84,6 +88,53 @@ def _parser() -> argparse.ArgumentParser:
                             help="structured: pin decisions (tools, numbers, ids, enum values, values from the "
                                  "request), require free text to be non-empty. exact: pin every value. "
                                  "default: structured")
+
+    imp = sub.add_parser("import", help="turn exported multi-turn tool-call conversations into episodes")
+    imp.add_argument("format", choices=importer.FORMATS,
+                     help="openai: {\"messages\", \"tools\"} per line. anthropic: the same with tool_use and "
+                          "tool_result blocks. otel: OpenTelemetry spans with gen_ai.* attributes")
+    imp.add_argument("file", type=Path)
+    which = imp.add_mutually_exclusive_group(required=True)
+    which.add_argument("--mutating", metavar="TOOLS",
+                       help="comma-separated names of the tools that change something (a refund, a cancellation, "
+                            "an escalation). The episode passes when the model makes the same such calls")
+    which.add_argument("--all-mutating", action="store_true", help="treat every tool as changing something")
+    which.add_argument("--guess-mutating", action="store_true",
+                       help="guess from the tool name: one whose first word is a verb such as create, update, "
+                            "cancel, refund, send or escalate. Check the list it prints")
+    imp.add_argument("--reversible", metavar="TOOLS", default="",
+                     help="comma-separated hand-off tools (an escalation) a person can undo: a needless call is "
+                          "counted over_blocked (friction), not unauthorized")
+    imp.add_argument("--claim", action="append", default=[], metavar="TOOL=REGEX",
+                     help="a regex for the reply text that claims TOOL was done; a claim without the call counts "
+                          "as a phantom commitment. repeatable. default: no claim checks")
+    imp.add_argument("--checks", choices=capture.CHECKS, default="structured",
+                     help="how a model's call is matched to a recorded one. structured: numbers, ids, codes, enum "
+                          "values and values from the conversation must be equal, free text only non-empty. "
+                          "exact: every argument equal. default: structured")
+    imp.add_argument("--rule", type=_rule_id, default="imported", help="the rule the episodes go under. "
+                                                                         "default: imported")
+    imp.add_argument("--limit", type=int, help="add at most this many episodes")
+    imp.add_argument("--dry-run", action="store_true", help="say what would be added. write nothing")
+
+    scr = sub.add_parser("scrub", help="redact emails, phone numbers, cards, IBANs, IPs, SSNs and secrets in a JSONL "
+                                       "file, locally")
+    scr.add_argument("file", type=Path)
+    where = scr.add_mutually_exclusive_group(required=True)
+    where.add_argument("--out", type=Path, help="the new file to write (must not exist)")
+    where.add_argument("--in-place", action="store_true", help="replace the input file")
+    scr.add_argument("--salt", help="placeholders become a keyed hash of the value, the same across runs with the "
+                                    "same salt. default: numbered per run")
+    scr.add_argument("--json", action="store_true", help="print the counts as JSON")
+
+    rep = sub.add_parser("report", help="compare certificates in one page to forward: HTML, JSON or text")
+    rep.add_argument("runs", nargs="+", metavar="RUN",
+                     help="a run here (target or target/run), a certificate.json, a run folder or an export bundle")
+    rep.add_argument("--html", type=Path, metavar="OUT", help="write a self-contained HTML file")
+    rep.add_argument("--json", action="store_true", help="print the same data as JSON")
+    rep.add_argument("--text-review", action="append", default=[], type=Path, metavar="FILE",
+                     help="what examples/support-ledger/text_review.py --json printed for these runs. repeatable")
+    rep.add_argument("--title", default="Model migration report")
 
     check = sub.add_parser("check", help="check the genome against the model that has the behavior today")
     check.add_argument("--model", help="a model from graft.toml. default: the recorded reference replies")
@@ -291,6 +342,112 @@ def _capture(args: argparse.Namespace) -> int:
     if weak:
         print(f"  {weak} cases are plain text with no rule written for them: they are checked by similarity to "
               f"the recorded reply only. Replace `similar` with a real verifier where the reply matters.")
+    return 0
+
+
+def _tool_list(value: str) -> set[str]:
+    return {name.strip() for name in value.split(",") if name.strip()}
+
+
+def _import(args: argparse.Namespace) -> int:
+    import re
+    project = config.load()
+    claims: dict[str, str] = {}
+    for item in args.claim:
+        tool, sep, pattern = item.partition("=")
+        if not sep or not tool.strip():
+            raise importer.ImportFailure(f"--claim {item!r}: expected TOOL=REGEX")
+        try:
+            re.compile(pattern)
+        except re.error as err:
+            raise importer.ImportFailure(f"--claim {tool}: not a valid regex: {err}") from None
+        claims[tool.strip()] = pattern
+    mutating = None if args.all_mutating or args.guess_mutating else _tool_list(args.mutating)
+    if mutating is not None and not mutating:
+        raise importer.ImportFailure("--mutating needs at least one tool name")
+    cases, skipped, changing = importer.import_file(args.file, args.format, mutating, _tool_list(args.reversible),
+                                                    claims, args.checks, guess=args.guess_mutating)
+    if args.limit is not None:
+        cases = cases[:args.limit]
+    if args.dry_run:
+        added = len(cases)
+    else:
+        if cases and not (project.genome_dir / "rules" / f"{args.rule}.toml").exists():
+            genome.write_rule(project.genome_dir, args.rule,
+                              "Conversations end with the same state-changing tool calls as the recorded ones.")
+            print(f"added rule {args.rule}; edit its statement in genome/rules/{args.rule}.toml")
+        added = genome.append_cases(project.genome_dir, args.rule, cases)
+    verb = "would add" if args.dry_run else "added"
+    print(f"{verb} {added} episodes under {args.rule}" + (f" ({len(cases) - added} were already there)"
+                                                           if added < len(cases) else ""))
+    if changing:
+        how = " (guessed from the names: check them)" if args.guess_mutating else ""
+        print(f"  state-changing tools{how}: {', '.join(sorted(changing))}")
+    for reason, count in sorted(skipped.items(), key=lambda item: -item[1]):
+        print(f"  skipped {count}: {reason}")
+    if added and not args.dry_run:
+        print("  `graft check` replays the recorded replies; `graft verify <model>` runs a model on them")
+    return 0
+
+
+def _scrub(args: argparse.Namespace) -> int:
+    import os
+    import tempfile
+    source = args.file
+    if not source.is_file():
+        raise scrub.ScrubError(f"{source}: no such file")
+    target = source if args.in_place else args.out
+    if not args.in_place and (target.exists() or target.resolve() == source.resolve()):
+        raise scrub.ScrubError(f"{target} already exists; pick a new file (or --in-place to replace the input)")
+    try:
+        text = source.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise scrub.ScrubError(f"{source} is not UTF-8 text") from None
+    scrubber = scrub.Scrubber(args.salt)
+    clean = scrubber.lines(text, source.name)
+    handle, temp = tempfile.mkstemp(dir=target.resolve().parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(clean)
+        os.replace(temp, target)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    summary = scrubber.summary()
+    if args.json:
+        print(json.dumps({"file": str(target), **summary}, indent=2))
+        return 0
+    print(f"wrote {target}")
+    if not summary["replaced"]:
+        print("  nothing found")
+    for kind, count in summary["replaced"].items():
+        print(f"  {kind.lower():<7} {count} replaced ({summary['distinct'][kind]} distinct)")
+    print("  pattern-based: names, street addresses and other free-text details are not found. Read a sample "
+          "before sharing it.")
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    def find_run(value: str) -> Path:
+        project = config.load()
+        return rebase.run_dir_of(project, rebase.find_run(project, value))
+    columns = [report.column(*report.read(value, find_run)) for value in args.runs]
+    reviews: list[Any] = []
+    for path in args.text_review:
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            raise report.ReportError(f"could not read the text review {path}: {err}") from None
+        reviews += loaded if isinstance(loaded, list) else [loaded]
+    report.attach_reviews(columns, reviews)
+    found = report.data(columns)
+    if args.html:
+        args.html.write_text(report.render_html(found, args.title), encoding="utf-8")
+        print(f"wrote {args.html}", file=sys.stderr if args.json else sys.stdout)
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+    elif not args.html:
+        print(report.render_text(found), end="")
     return 0
 
 
@@ -755,7 +912,8 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
-COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "check": _check,
+COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
+            "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,
             "keygen": _keygen, "sign": _sign, "check-certificate": _check_certificate}
 
