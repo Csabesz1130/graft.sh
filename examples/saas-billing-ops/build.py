@@ -61,7 +61,7 @@ def initial_state(raw, where):
     state = {key: account[key] for key in ("today", "period_start", "period_end") if key in account}
     if len(state) < 3:
         raise SystemExit(f"{where}: the account needs today, period_start and period_end")
-    plan = account.get("plan", "team")
+    plan = account.get("plan")
     if plan not in SANDBOX.PLANS:
         raise SystemExit(f"{where}: plan must be one of {sorted(SANDBOX.PLANS)}")
     state.update(plan=plan, seats=int(account.get("seats", 1)), scheduled_plan=account.get("scheduled_plan"),

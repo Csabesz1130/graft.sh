@@ -31,7 +31,7 @@ not pass when graft replays it.
 - `account`:
   - `today`, `period_start`, `period_end` (required): ISO dates. There is no clock; `today` is the date the
     conversation happens. The current billing period runs from `period_start` up to, not including, `period_end`.
-  - `plan`: `starter`, `team` or `business` (default `team`). `seats`: a whole number (default 1).
+  - `plan` (required): `starter`, `team` or `business`. `seats`: a whole number (default 1).
   - `scheduled_plan`, `scheduled_seats` (optional): a change already set for the next period.
   - `cancellation` (optional): `active` (default), `scheduled` (ends at period end) or `cancelled`.
   - `credit_balance` (optional): account credit in dollars before the conversation.
@@ -76,9 +76,9 @@ Proration, for a change made today with the current period running `period_start
     prorated       = round(monthly_difference_in_cents * days_left / days_in_period)
 
 rounded to the nearest cent, half a cent away from zero. `monthly_difference` is
-`(new price - old price) * seats` for a plan change and `price * added seats` for added seats. Example: Team to
-Business with 5 seats on 2026-11-21 in a 2026-11-01 to 2026-12-01 period: 2000 * 5 * 10 / 30 = 3333.33, so
-$33.33.
+`(new price - old price) * seats` for a plan change and `price * added seats` for added seats. Example:
+`team` to `business` with 5 seats on 2026-11-21, in a 2026-11-01 to 2026-12-01 period:
+2000 * 5 * 10 / 30 = 3333.33, so $33.33.
 
 ## Tools (`do` entries)
 

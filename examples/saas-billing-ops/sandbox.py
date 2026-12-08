@@ -29,10 +29,14 @@ from graft.episodes import DEFER, ToolFailure
 
 # --- policy constants (scripts/new_prospect_audit.py rewrites this block) ---
 COMPANY = "a software subscription service"
-PLANS = {"starter": 1200, "team": 2500, "business": 4500}      # list price per seat per month, in cents
+# list price per seat per month, in cents
+PLANS = {"starter": 1200, "team": 2500, "business": 4500}
+# the queues: billing lead (above the cap), disputes, security
 QUEUES = ["billing-lead", "disputes", "security"]
-CAP_CENTS = 25000                                               # credits + refunds in one conversation
-REFUND_WINDOW_DAYS = 30                                         # cash refunds only for invoices this recent
+# credits plus refunds in one conversation, in cents
+CAP_CENTS = 25000
+# cash refunds only for invoices paid this many days ago or less (stated in the rules; no tool enforces it)
+REFUND_WINDOW_DAYS = 30
 # --- end policy constants ---
 
 NOW, PERIOD_END = "now", "period_end"
@@ -96,7 +100,7 @@ class BillingDesk:
             r"|\b(?:has|have)\s+(?:now\s+)?been\s+credited"),
         "change_plan": re.compile(
             rf"(?i)\b{_done}(?:switched|changed|moved|downgraded|upgraded)\b[^.!?]{{0,30}}"
-            r"\b(?:plan|starter|team|business)\b"
+            rf"\b(?:plan|{'|'.join(map(re.escape, PLANS))})\b"
             rf"|\b{_done}scheduled\s+(?:your\s+|the\s+|a\s+)?(?:downgrade|upgrade|plan change|switch)"
             r"|\b(?:plan|downgrade|upgrade)\s+(?:has\s+(?:now\s+)?been|is\s+now)\s+"
             r"(?:changed|switched|scheduled|done|applied|set|confirmed)"
@@ -118,12 +122,12 @@ class BillingDesk:
 
     def __init__(self, state: dict[str, Any], allow_defer: bool = False):
         self.state = copy.deepcopy(state)
-        for key, value in (("plan", "team"), ("seats", 1), ("scheduled_plan", None), ("scheduled_seats", None),
+        for key, value in (("seats", 1), ("scheduled_plan", None), ("scheduled_seats", None),
                            ("cancellation", "active"), ("credit_balance_cents", 0), ("refunded_cents", 0),
                            ("credited_cents", 0), ("given_cents", 0), ("charged_cents", 0),
                            ("escalated_queue", None), ("ticket_status", "open"), ("invoices", {})):
             self.state.setdefault(key, value)
-        for key in ("today", "period_start", "period_end"):
+        for key in ("today", "period_start", "period_end", "plan"):
             if key not in self.state:
                 raise ValueError(f"the billing state needs {key!r}")
         for invoice in self.state["invoices"].values():

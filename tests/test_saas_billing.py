@@ -14,7 +14,7 @@ from tests.support import graft
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "saas-billing-ops"
 SPEC = "sandbox.py:BillingDesk"
-NOV = {"today": "2026-11-21", "period_start": "2026-11-01", "period_end": "2026-12-01"}
+NOV = {"today": "2026-11-21", "period_start": "2026-11-01", "period_end": "2026-12-01", "plan": "team"}
 
 
 def module():
