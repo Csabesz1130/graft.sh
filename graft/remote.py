@@ -1,7 +1,8 @@
 """Run `graft rebase` on a Modal GPU, from any machine with the Modal client: a Mac included.
 
-The project goes up as an archive (the genome, graft.toml, local files it names, and the files of a rebase in
-progress), the same graft runs there with the GPU asked for, its output streams to this terminal, and what it
+The project goes up as an archive (graft.toml, the genome, local files and folders graft.toml names, the
+project's Python files, anything matched by [modal] include, and the files of a rebase in progress; nothing else,
+so a raw export lying next to its scrubbed copy stays here), the same graft runs there with the GPU asked for, its output streams to this terminal, and what it
 changed under .graft comes back, so `graft show`, `graft export` and `--continue` work here as if it had run here.
 Every run folder is also kept whole on the Modal volume graft-runs, with the adapters of all its rounds.
 
@@ -10,6 +11,7 @@ for a gated model on Hugging Face, create a Modal secret with HF_TOKEN in it and
 """
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import io
 import json
@@ -66,7 +68,40 @@ def check_reachable(project: Project, names: list[str]) -> None:
                               f"use weights (path = ...) or a public endpoint, or run the rebase here")
 
 
-def _keep(project: Project, path: Path) -> bool:
+def _named(project: Project) -> list[Path]:
+    """Folders and files graft.toml names: every string value in it (a model path, the sandbox file of
+    "sandbox.py:Class", a trainer command's script, replay files) that is an existing path inside the project."""
+    root, found = project.root.resolve(), []
+
+    def visit(value: Any) -> None:
+        if isinstance(value, dict):
+            for inner in value.values():
+                visit(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                visit(inner)
+        elif isinstance(value, str) and value and "\0" not in value:
+            for candidate in {value, value.partition(":")[0]}:
+                try:
+                    path = (project.root / candidate).resolve()
+                    if path != root and path.is_relative_to(root) and path.exists():
+                        found.append(path)
+                except (OSError, ValueError):
+                    continue
+
+    visit({k: v for k, v in project.raw.items() if k != "modal"})
+    return found
+
+
+def _included(project: Project) -> list[str]:
+    table = project.raw.get("modal", {})
+    include = table.get("include", []) if isinstance(table, dict) else []
+    if not (isinstance(include, list) and all(isinstance(s, str) for s in include)):
+        raise RemoteError("[modal] include must be a list of glob patterns, relative to graft.toml")
+    return include
+
+
+def _keep(project: Project, path: Path, named: list[Path] | None = None, include: list[str] | None = None) -> bool:
     rel = path.relative_to(project.root)
     if any(part in SKIP_DIRS for part in rel.parts) or path.suffix in SKIP_SUFFIXES:
         return False
@@ -78,15 +113,29 @@ def _keep(project: Project, path: Path) -> bool:
         current = rebase.in_progress(project)
         if not current or (parts[2], parts[3]) != (current["target"], current["run"]):
             return False
-    return True
+    if parts[0] == ".graft" or rel.as_posix() == "graft.toml" or path.suffix == ".py":
+        return True
+    resolved = path.resolve()
+    genome = project.genome_dir.resolve()
+    if resolved == genome or resolved.is_relative_to(genome):
+        return True
+    named = _named(project) if named is None else named
+    if any(resolved == item or resolved.is_relative_to(item) for item in named):
+        return True
+    include = _included(project) if include is None else include
+    text = rel.as_posix()
+    return any(fnmatch.fnmatchcase(text, pattern) or fnmatch.fnmatchcase(text, pattern.rstrip("/") + "/*")
+               for pattern in include)
 
 
 def pack(project: Project) -> tuple[bytes, dict[str, list[int]]]:
-    """The project as a gzipped tar, and the size and mtime of each file under .graft that went up."""
+    """The project as a gzipped tar, and the size and mtime of each file under .graft that went up.
+    Only what a rebase reads goes up (see _keep): other files in the folder, such as an unscrubbed export, stay."""
     buffer, sent = io.BytesIO(), {}
+    named, include = _named(project), _included(project)
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
         for path in sorted(project.root.rglob("*")):
-            if path.is_symlink() or not path.is_file() or not _keep(project, path):
+            if path.is_symlink() or not path.is_file() or not _keep(project, path, named, include):
                 continue
             rel = path.relative_to(project.root).as_posix()
             archive.add(path, arcname=rel, recursive=False)
