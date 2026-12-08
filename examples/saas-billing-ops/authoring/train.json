@@ -506,13 +506,14 @@
   "invoices": {
    "INV-1101": {
     "period": "2026-11",
-    "date": "2026-11-01"
+    "date": "2026-11-01",
+    "plan": "team"
    },
    "INV-P1": {
     "kind": "proration",
     "period": "2026-11",
     "date": "2026-11-15",
-    "amount": 80
+    "amount": 53.33
    }
   },
   "turns": [

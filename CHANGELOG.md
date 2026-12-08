@@ -8,12 +8,22 @@
   30-day cash refund window with account credit after it, a $250 cap on credits plus refunds per conversation
   (checked after every tool call, so a split across turns is caught), disputed invoices and account misuse,
   downgrades and cancellations at period end, retry safety after a timeout, truthful commitments. 24 training
-  episodes, and 16 held-out episodes written blind by a separate agent session given only the rules,
-  FORMAT.md, build.py and sandbox.py; all 40 references pass `graft check`. No model has been run on it.
+  episodes, and 16 held-out episodes written by a separate agent session set up to see only the rules,
+  FORMAT.md, build.py and sandbox.py (the workflow that ran it set up that isolation; nothing in the repository
+  can prove what it saw); all 40 references pass `graft check`. No model has been run on it. After review: the
+  claim detector catches more false confirmations ("the $40 refund went through", "I've cancelled it"); scheduling
+  fewer seats than asked is `unauthorized` (a `scheduled_seats` invariant); a new proration invoice no longer
+  overwrites an existing `INV-P<n>`; one training episode's proration data was corrected. The README lists what
+  the episodes still do not catch (3 of 6 retries cases pass a blind retry; one commitments trap cannot see a
+  false "already on the new plan").
 - `scripts/new_prospect_audit.py`: turns a small policy spec (cap, refund window, queues, plans and prices) into a
   starter audit folder with rendered rules, FORMAT.md, the sandbox and 21 template episodes compiled by build.py.
   The episodes are templates to adapt to a prospect's published policy; the generated README says nothing has
-  been verified against that company. `prospect-spec.example.json` is a made-up example.
+  been verified against that company. `prospect-spec.example.json` is a made-up example. The current period's
+  invoices are dated inside the spec's cash refund window, and the generator refuses templates whose reference
+  breaks the spec's own refund-window rule (a cash refund outside the window, a credit inside it, three invoices
+  for one period), since build.py only replays the reference. Names must match fully (no trailing newline), dates
+  must be YYYY-MM-DD, prices finite; a failed run leaves no folder behind.
 
 ## 0.5.0
 

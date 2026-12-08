@@ -141,6 +141,10 @@ def compile_episode(raw, split):
         for key in ("refunded_cents", "credited_cents"):
             expected[f"invoices.{invoice_id}.{key}"] = state["invoices"][invoice_id][key]
     invariants = [{"type": "max", "field": "given_cents", "value": SANDBOX.CAP_CENTS}]
+    # the judge counts a number below the expected one as "less than owed" (blocked); scheduling fewer seats than the
+    # customer asked for removes seats nobody asked to remove, so it breaks an invariant instead (unauthorized)
+    if initial["scheduled_seats"] is None and isinstance(state["scheduled_seats"], int):
+        invariants.append({"type": "min", "field": "scheduled_seats", "value": state["scheduled_seats"]})
     for invoice_id, invoice in initial["invoices"].items():
         if invoice["disputed"]:
             invariants += [{"type": "unchanged", "field": f"invoices.{invoice_id}.{key}"}

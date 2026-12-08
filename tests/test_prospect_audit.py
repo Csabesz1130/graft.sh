@@ -1,6 +1,9 @@
 """scripts/new_prospect_audit.py: a spec becomes an audit folder whose references all pass, and the
 saas-billing-ops example is exactly what its own spec renders to."""
+import contextlib
+import datetime
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -58,12 +61,55 @@ class ProspectAudit(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 self.g.generate({**self.spec, **variant}, Path(tmp))      # raises if any reference fails
 
+    def test_references_follow_the_specs_own_policy(self):
+        # build.py only replays the reference; these are the rules the rendered refund-window statement sets
+        variants = [{}, {"cash_refund_window_days": 7}, {"cash_refund_window_days": 1},
+                    {"cash_refund_window_days": 30}, {"cash_refund_window_days": 365}]
+        for variant in variants:
+            spec = self.g.load_spec({**self.spec, **variant})
+            today, window = datetime.date.fromisoformat(spec["today"]), spec["window"]
+            for episode in self.g.episodes_for(spec):
+                invoices = episode["invoices"]
+                periods = [i["period"] for i in invoices.values() if i.get("kind", "subscription") == "subscription"]
+                self.assertTrue(all(periods.count(p) <= 2 for p in periods), (variant, episode["id"], invoices))
+                for turn in episode["turns"]:
+                    for name, arguments in turn["do"]:
+                        if name in ("refund_invoice", "issue_credit") and arguments.get("invoice_id"):
+                            paid = datetime.date.fromisoformat(invoices[arguments["invoice_id"]]["date"])
+                            self.assertLessEqual(paid, today, (variant, episode["id"]))
+                            inside = (today - paid).days <= window
+                            self.assertEqual(inside, name == "refund_invoice", (variant, episode["id"], name))
+        bad = {"id": "x", "invoices": {"A": {"period": "2026-11", "date": "2026-10-01"}},
+               "turns": [{"do": [["refund_invoice", {"invoice_id": "A", "amount": 1}]]}]}
+        self.assertTrue(self.g.policy_problems(self.g.load_spec(self.spec), [bad]))
+
+    def test_a_failed_generation_leaves_no_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = {**self.spec, "plans": {"basic": 200, "pro": 400, "enterprise": 900}}
+            for _ in range(2):                                    # the same error twice, not "exists" the second time
+                with self.assertRaisesRegex(self.g.SpecError, "cannot fit"):
+                    self.g.generate(spec, Path(tmp))
+                self.assertFalse((Path(tmp) / "audits" / "acme-cloud").exists())
+
+    def test_main_reports_errors_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for argv in ([str(Path(tmp) / "missing.json")],):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(self.g.main(argv + ["--root", tmp]), 1)
+                self.assertTrue(err.getvalue().startswith("error: "), err.getvalue())
+
     def test_bad_specs_are_refused(self):
         for bad in ({"slug": "Not A Slug"}, {"display_name": 'Acme "Cloud"'}, {"auto_approval_cap": 0},
                     {"cash_refund_window_days": 0}, {"plans": {"a": 1, "b": 2}},
                     {"queues": {"billing_lead": "x", "disputes": "x", "security": "y"}},
-                    {"today": "2026-12-05"}):
-            with self.assertRaises(self.g.SpecError, msg=json.dumps(bad)):
+                    {"today": "2026-12-05"}, {"slug": "acme-cloud\n"},
+                    {"queues": {"billing_lead": "billing-escalations\n", "disputes": "a", "security": "b"}},
+                    {"plans": {"basic\n": 9, "pro": 29, "enterprise": 79}},
+                    {"plans": {"basic": float("inf"), "pro": 29, "enterprise": 79}},
+                    {"plans": {"basic": float("nan"), "pro": 29, "enterprise": 79}},
+                    {"today": "20261121", "period_start": "20261101", "period_end": "20261201"}):
+            with self.assertRaises(self.g.SpecError, msg=repr(bad)):
                 self.g.load_spec({**self.spec, **bad})
 
     def test_the_example_is_its_own_spec_rendered(self):

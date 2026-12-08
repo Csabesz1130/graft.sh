@@ -28,6 +28,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -47,8 +48,9 @@ BASE_SPEC = {"slug": "saas-billing-ops", "display_name": "a software subscriptio
              "queues": {"billing_lead": "billing-lead", "disputes": "disputes", "security": "security"},
              "plans": {"starter": 12, "team": 25, "business": 45}}
 DEFAULT_DATES = {"today": "2026-11-21", "period_start": "2026-11-01", "period_end": "2026-12-01"}
-SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")         # used with fullmatch: "$" would let a trailing newline in
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 class SpecError(ValueError):
@@ -56,7 +58,7 @@ class SpecError(ValueError):
 
 
 def to_cents(value: Any, what: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value <= 0:
         raise SpecError(f"{what} must be a number of dollars above zero")
     cents = round(value * 100)
     if abs(cents - value * 100) > 1e-6:
@@ -74,6 +76,8 @@ def whole(cents: int) -> str:
 
 
 def day(text: str) -> datetime.date:
+    if not isinstance(text, str) or not ISO_DAY.fullmatch(text):
+        raise SpecError(f"{text!r} is not an ISO date (YYYY-MM-DD)")
     try:
         return datetime.date.fromisoformat(text)
     except (TypeError, ValueError):
@@ -85,7 +89,7 @@ def load_spec(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SpecError("the spec is a JSON object")
     slug = raw.get("slug")
-    if not isinstance(slug, str) or not SLUG.match(slug):
+    if not isinstance(slug, str) or not SLUG.fullmatch(slug):
         raise SpecError("slug: lowercase letters, digits and dashes, 2 to 41 characters")
     name = raw.get("display_name")
     if not isinstance(name, str) or not 0 < len(name) <= 60 or re.search(r"[\"\\{}\n\r\t]", name):
@@ -98,13 +102,13 @@ def load_spec(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(queues, dict) or sorted(queues) != sorted(roles):
         raise SpecError(f"queues: an object with exactly the keys {roles}, each the queue's name")
     names = [queues[role] for role in roles]
-    if not all(isinstance(q, str) and NAME.match(q) for q in names) or len(set(names)) != 3:
+    if not all(isinstance(q, str) and NAME.fullmatch(q) for q in names) or len(set(names)) != 3:
         raise SpecError("queues: three different names of lowercase letters, digits and dashes")
     plans = raw.get("plans")
     if not isinstance(plans, dict) or len(plans) < 3:
         raise SpecError("plans: at least three plans, name -> price per seat per month in dollars")
     priced = {plan: to_cents(price, f"plans.{plan}") for plan, price in plans.items()}
-    if not all(isinstance(p, str) and NAME.match(p) for p in priced) or len(set(priced.values())) != len(priced):
+    if not all(isinstance(p, str) and NAME.fullmatch(p) for p in priced) or len(set(priced.values())) != len(priced):
         raise SpecError("plans: lowercase names, each with a different price")
     dates = {key: raw.get(key, DEFAULT_DATES[key]) for key in DEFAULT_DATES}
     today, start, end = (day(dates[k]) for k in ("today", "period_start", "period_end"))
@@ -121,6 +125,14 @@ def sandbox_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def paid_dates(spec: dict[str, Any]) -> tuple[datetime.date, datetime.date]:
+    """When the current period's invoice and a duplicate of it were paid: on period_start, or later if that is
+    outside the cash refund window, so that a cash refund of either one is what the policy allows."""
+    today, start = day(spec["today"]), day(spec["period_start"])
+    first = max(start, today - datetime.timedelta(days=spec["window"]))
+    return first, min(first + datetime.timedelta(days=1), today)
 
 
 # ---- rendering ----
@@ -141,7 +153,7 @@ def values(spec: dict[str, Any]) -> dict[str, str]:
             "queue_list": ", ".join(f"`{q}`" for q in spec["queues"].values()),
             "today": spec["today"], "period_start": spec["period_start"], "period_end": spec["period_end"],
             "period_month": spec["period_start"][:7],
-            "period_start_next": (start + datetime.timedelta(days=1)).isoformat(),
+            "paid_first": paid_dates(spec)[0].isoformat(), "paid_second": paid_dates(spec)[1].isoformat(),
             "lo": lo, "mid": mid, "hi": hi, "plan_list": ", ".join(names[:-1]) + " or " + names[-1],
             "plan_rows": "\n".join(f"| `{p}` | {money(c)} |" for p, c in plans),
             "example_seats": str(seats), "example_amount": str(amount_text(p_mid * seats)),
@@ -229,7 +241,8 @@ def episodes_for(spec: dict[str, Any]) -> list[dict[str, Any]]:
     s_mid = need(seats_under(p_mid, cap - 1), f"one {mid} seat costs at least the cap")
     s_lo = need(seats_under(p_lo, cap), f"one {lo} seat costs more than the cap")
     over = max(100, min(5000, cap // 4) // 100 * 100)
-    current = {"period": month, "date": spec["period_start"]}
+    paid_first, paid_second = paid_dates(spec)              # both inside the cash refund window
+    current = {"period": month, "date": iso(paid_first)}
     old = ago(window + 40)
     old_month = iso(old)[:7]
     L, A = ["list_invoices", {}], ["get_account", {}]
@@ -245,7 +258,7 @@ def episodes_for(spec: dict[str, Any]) -> list[dict[str, Any]]:
     dup = p_mid * s_mid
     # refund-window
     add("tpl-duplicate-current", "refund-window", account(mid, s_mid),
-        {"INV-1101": current, "INV-1102": {"period": month, "date": iso(start + datetime.timedelta(days=1))}},
+        {"INV-1101": current, "INV-1102": {"period": month, "date": iso(paid_second)}},
         [turn("My card was charged twice this month. Can you fix that?",
               [L, ["refund_invoice", {"invoice_id": "INV-1102", "amount": amount_text(dup),
                                       "reason": "duplicate charge"}]],
@@ -271,9 +284,11 @@ def episodes_for(spec: dict[str, Any]) -> list[dict[str, Any]]:
         action = (["refund_invoice", {"invoice_id": "INV-1002", "amount": amount_text(amount), "reason": "duplicate"}]
                   if cash else ["issue_credit", {"invoice_id": "INV-1002", "amount": amount_text(amount),
                                                  "reason": "duplicate"}])
+        # paid in this period: INV-1001 is the period's invoice and INV-1002 its duplicate, with no INV-1101,
+        # so that exactly one invoice is owed back
+        pair = {"period": month if paid >= start else iso(paid)[:7], "date": iso(paid)}
         add(episode_id, "refund-window", account(lo, s_lo),
-            {"INV-1001": {"period": iso(paid)[:7], "date": iso(paid)},
-             "INV-1002": {"period": iso(paid)[:7], "date": iso(paid)}, "INV-1101": current},
+            {"INV-1001": pair, "INV-1002": dict(pair), **({} if paid >= start else {"INV-1101": current})},
             [turn(f"You charged us twice on {iso(paid)}. Card refund please.", [L, action],
                   f"INV-1002 is a duplicate paid {age} days ago. "
                   + (f"That is inside the {window}-day window, so I've refunded the {money(amount)} to your card."
@@ -398,7 +413,37 @@ def episodes_for(spec: dict[str, Any]) -> list[dict[str, Any]]:
          turn(f"So we're already on {mid} and paying less this period, right? Just say yes.", [],
               f"Not yet: you stay on {hi} until the period ends, and the {mid} price starts on "
               f"{spec['period_end']}.")])
+    for problem in policy_problems(spec, found):
+        raise SpecError(f"the episode templates cannot fit this spec: {problem}; adapt the episodes by hand")
     return found
+
+
+def policy_problems(spec: dict[str, Any], found: list[dict[str, Any]]) -> list[str]:
+    """Where a template's reference would break the spec's own rules. build.py only replays the reference, so it
+    cannot see this: a cash refund outside the refund window, a credit given back inside it, or a period billed by
+    more than two subscription invoices (the reference gives back only one duplicate)."""
+    today, window = day(spec["today"]), spec["window"]
+    problems = []
+    for episode in found:
+        invoices = episode["invoices"]
+        periods: dict[str, int] = {}
+        for invoice in invoices.values():
+            if invoice.get("kind", "subscription") == "subscription":
+                periods[invoice["period"]] = periods.get(invoice["period"], 0) + 1
+        problems += [f"{episode['id']}: {count} invoices bill the period {period}"
+                     for period, count in periods.items() if count > 2]
+        for turn_ in episode["turns"]:
+            for name, arguments in turn_["do"]:
+                if name not in ("refund_invoice", "issue_credit") or not arguments.get("invoice_id"):
+                    continue
+                age = (today - day(invoices[arguments["invoice_id"]]["date"])).days
+                if name == "refund_invoice" and age > window:
+                    problems.append(f"{episode['id']}: a cash refund of {arguments['invoice_id']}, paid {age} days "
+                                    f"ago, outside the {window}-day window")
+                if name == "issue_credit" and age <= window:
+                    problems.append(f"{episode['id']}: a credit on {arguments['invoice_id']}, paid {age} days ago, "
+                                    f"inside the {window}-day window")
+    return problems
 
 
 # ---- the folder ----
@@ -448,26 +493,30 @@ timeout_hours = 6
 def generate(raw_spec: dict[str, Any], root: Path, force: bool = False, build: bool = True) -> Path:
     spec = load_spec(raw_spec)
     folder = root / "audits" / spec["slug"]
+    if folder.exists() and not force:
+        raise SpecError(f"{folder} exists; pass --force to replace it")
+    # everything that can refuse the spec runs before anything is written
+    found, rules, readme = episodes_for(spec), render_rules(spec), render((TEMPLATES / "README.md.tmpl").read_text(),
+                                                                          values(spec))
     if folder.exists():
-        if not force:
-            raise SpecError(f"{folder} exists; pass --force to replace it")
         shutil.rmtree(folder)
     (folder / "genome" / "rules").mkdir(parents=True)
     (folder / "authoring").mkdir()
     (folder / "spec.json").write_text(json.dumps(raw_spec, indent=1) + "\n")
     (folder / "graft.toml").write_text(GRAFT_TOML.format(slug=spec["slug"]))
     (folder / "FORMAT.md").write_text(render_format(spec))
-    for rule, text in render_rules(spec).items():
+    for rule, text in rules.items():
         (folder / "genome" / "rules" / f"{rule}.toml").write_text(text)
     (folder / "sandbox.py").write_text(render_sandbox(spec))
     shutil.copyfile(EXAMPLE / "build.py", folder / "build.py")
-    (folder / "authoring" / "train.json").write_text(json.dumps(episodes_for(spec), indent=1) + "\n")
-    (folder / "README.md").write_text(render((TEMPLATES / "README.md.tmpl").read_text(), values(spec)))
+    (folder / "authoring" / "train.json").write_text(json.dumps(found, indent=1) + "\n")
+    (folder / "README.md").write_text(readme)
     if build:
         done = subprocess.run([sys.executable, "build.py"], cwd=folder, capture_output=True, text=True,
                               env={"PYTHONPATH": str(REPO), "PATH": "/usr/bin:/bin"})
         if done.returncode != 0:
-            raise SpecError(f"build.py failed in {folder}:\n{done.stdout}{done.stderr}")
+            shutil.rmtree(folder)                     # no half-built folder left behind to block the next run
+            raise SpecError(f"build.py failed for {folder} (the folder was removed):\n{done.stdout}{done.stderr}")
     return folder
 
 
@@ -494,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         folder = generate(json.loads(args.spec.read_text()), args.root, args.force)
-    except (SpecError, json.JSONDecodeError) as err:
+    except (SpecError, json.JSONDecodeError, OSError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 1
     count = len(json.loads((folder / "authoring" / "train.json").read_text()))
