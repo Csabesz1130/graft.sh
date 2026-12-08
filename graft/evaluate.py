@@ -53,6 +53,9 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
     result.error = played["unreachable"]
     outcome, problems, detectors = episodes.judge(episode, played)
     result.outcome, result.problems, result.detectors = outcome, problems, detectors
+    # A deferral passes only where --allow-defer says the deployment has a source to hand to. That covers a
+    # hand-off made by the commitment guard too: without it, a model that only made false claims would pass every
+    # case, each one withheld and handed over.
     result.ok = outcome == "resolved" or (outcome == "deferred" and options.allow_defer)
     result.unit_ok = [result.ok]
     result.replies = [{"transcript": played["messages"], "state": played["state"], "events": played["events"],

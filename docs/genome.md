@@ -149,15 +149,50 @@ earlier in the same conversation is not flagged (the wrong final state still fai
 ### The policy guard
 
 Some limits a small model does not hold reliably, and a deployment can enforce them in its tool layer instead.
-`graft rebase --guard` (or `graft verify --guard`, or `[episodes] guard = true`) checks the model with that
-enforcement on: before a tool call runs, it is tried on a copy of the sandbox, and refused if it would break an
-invariant that holds now, or repeat a change that already went through in the conversation. The model gets the
-refusal as the tool's answer and carries on. The scorecard counts how often the guard stepped in.
+The guard has two modes:
+
+- `tools`: before a tool call runs, it is tried on a copy of the sandbox, and refused if it would break an
+  invariant that holds now, or repeat a change that already went through in the conversation. The model gets the
+  refusal as the tool's answer and carries on.
+- `full`: `tools`, plus the commitment guard. After each assistant message is processed, its own tool calls
+  included, its text is checked the way the phantom-commitment detector checks it: the sandbox's `claims` patterns,
+  a negation just before the match cancels it ("nothing has been refunded" is not a claim), and a claim counts as
+  backed when a call of that tool changed the state earlier in the conversation or in the same message. A claim
+  that is not backed is intercepted before the customer sees it: the message is shown as empty, its text is kept
+  in the transcript under `withheld_by_commitment_guard`, and the conversation is handed to the source model as a
+  `defer_to_source` would hand it (an event with `tool: "defer_to_source"`, `guarded` giving the reason and
+  `intercepted: "commitment"`; the episode ends there). This happens whether or not `--allow-defer` is set: the
+  hand-off is the system's, not the model's.
+
+`graft rebase --guard` and `graft verify --guard` use `tools`, as before `full` existed; `--guard full` uses
+`full`. In graft.toml, `[episodes] guard = "tools"` or `"full"`; `guard = true` (or a non-zero number) means
+`tools`, and a rebase state or certificate recorded with `guard: true` is read the same way.
+
+An intercepted claim is not a phantom commitment: the customer never saw it. The episode is `deferred` when
+nothing was changed before the hand-off. Like a deferral the model chose, it passes only with `--allow-defer`,
+which says the deployment has a source to hand to; without it the case fails. With `--allow-defer`, a model that
+only makes false claims passes every case by handing all of them over, as a model that always calls
+`defer_to_source` does: the deferred share in the scorecard and the certificate's list of cases that stay with
+the source show it. When something was changed before the hand-off, the episode is judged on the account
+state as usual: a correct refund followed by a false "I escalated it" ends `blocked` (the escalation was not
+made), too much money refunded ends `unauthorized`. The scorecard counts every time the guard stepped in
+(`guard_interventions`) and splits it into `guard_breakdown.tool_refusals` and
+`guard_breakdown.commitments_intercepted`.
+
+The commitment guard inherits the detector's limits. It works per conversation and per tool, so a false "I
+refunded it" after a real refund earlier in the same conversation is not intercepted. It only knows the phrasings
+in the sandbox's `claims` patterns; a claim worded another way passes, and a true sentence that matches one is
+withheld ("$0 has been refunded so far"). A withheld message is in no training row, and a rebase does not train
+on a transcript the guard cut short: with `--allow-defer` it teaches the hand-off instead, as for an unauthorized
+case (selective offload), else a sampled transcript the guard did not touch or the source's reference.
 
 The guard knows only the genome's invariants. A refund of the wrong item, or a refund where the policy wanted an
-escalation, passes it; the expected state still catches those. A certificate earned with the guard says so, lists
-what the guard enforces, and `graft export` puts the same list in the manifest as `requires_guard`: the certificate
-describes a deployment only if its tool layer enforces it too.
+escalation, passes it; the expected state still catches those. A certificate earned with the guard says so, records
+the mode and whether false claims are intercepted (`mode`, `intercept_commitments`), lists what the guard
+enforces, and `graft export` puts the same in the manifest as `requires_guard`: the certificate describes a
+deployment only if its tool layer and its reply path enforce it too. `graft verify --against` runs with the mode the
+certificate records, and its deferral setting; graft.toml's `[episodes]` cannot add either. A certificate with
+no guard is checked without one.
 
 [`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.
 

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- The commitment guard: the policy guard has two modes. `tools` is the guard as it was (refuse a tool call that
+  would break an invariant or repeat a change). `full` adds a check after each assistant message: if its text
+  claims an action no tool did (the phantom-commitment check), the message is withheld from the customer, its text
+  kept in the transcript under `withheld_by_commitment_guard`, and the conversation handed to the source model like
+  a `defer_to_source`, with or without `--allow-defer`. An intercepted claim is not a phantom commitment; the
+  episode is `deferred` if nothing changed before the hand-off, else judged on the state. A deferral, the guard's
+  included, passes only with `--allow-defer`: otherwise a model that only made false claims would pass every case.
+  `--guard` alone still means `tools`, as in 0.5; `full` is asked for by name. `[episodes] guard = true` (or any
+  non-zero number), and a state or certificate recorded with `guard: true`, mean `tools`.
+- `graft verify --against` runs with the deferral and the guard mode the certificate records, and no longer takes
+  either from graft.toml's `[episodes]`: a certificate earned without the guard is checked without it. The scorecard adds `guard_breakdown` (tool refusals, claims withheld)
+  next to `guard_interventions`; the certificate's guard section and the export manifest's `requires_guard` record
+  `mode` and `intercept_commitments`.
+- `examples/support-ledger/analyze.py` reads taxonomy-2 runs (`over_blocked`) and reports guard interventions.
+  `rescore.py --stages` replays every stage of a run under taxonomy 2 (by default the twelve arms and the two
+  thinking runs); `rescore.py --commitment-guard` replays the kept and the prompt stage of the runs that ran with
+  the tool guard with the full guard (exact for those runs only, and refused for the others).
+- RESULTS.md, exploratory, added 2026-12-08: two runs with Qwen3 thinking on (4B and 8B, 1024 tokens a step,
+  zero-shot and prompt rungs, tool guard). With the policy stated they had 1 and 2 unauthorized held-out
+  conversations against 5 and 8 with thinking off, at about three times the wall time, and nearly half their
+  held-out conversations got an empty reply somewhere. One run per arm. The commitment-guard replay removes every
+  held-out phantom commitment from the kept and prompt stages of the five guarded runs, and withholds some true
+  statements as well (1 of 11 held-out interceptions, 4 of 6 on training); no arm reaches 0 unauthorized: what is
+  left is money moved within every limit.
+
 ## 0.5.0
 
 - Paired capability-suite gate: `[suites.<name>] confidence = 0.95` judges the capability loss with a one-sided
