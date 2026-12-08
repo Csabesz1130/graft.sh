@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- `graft import openai|anthropic|otel <file>`: exported multi-turn tool-call conversations become episodes without
+  a hand-written sandbox. Each runs on the new built-in `recorded` sandbox (`graft/recorded.py`), which answers a
+  tool call with the result recorded for the matching call and anything else with an error, and counts the
+  state-changing calls (`--mutating`, `--all-mutating` or `--guess-mutating`). An episode passes when the model
+  makes the same state-changing calls, whatever it writes; `--reversible` tools make a needless hand-off
+  over_blocked; `--claim tool=regex` turns on phantom detection, which is off otherwise. A conversation is imported
+  only if its own recorded replies pass its episode, so `graft check` passes on every imported case. Ids come from
+  the conversation, duplicates are skipped, and skipped conversations are counted with the reason. The `otel`
+  reader takes the GenAI semantic-convention attributes (`gen_ai.input.messages`, `gen_ai.output.messages`, and the
+  older indexed `gen_ai.prompt.N.*` / `gen_ai.completion.N.*`); docs/cli.md lists exactly which.
+- `graft scrub <file> --out <new>`: local pattern-based redaction of a JSONL export (emails, phone numbers, Luhn-valid
+  card numbers, IBANs, IPv4 and IPv6 addresses, US SSNs, common secret and token shapes), inside nested values and
+  JSON-encoded strings, with stable placeholders (`--salt` for placeholders that hold across runs). It never prints
+  an original value. It is not a guarantee: names and free-text addresses are not found.
+- `graft report <run>... --html out.html`: certificates side by side in one self-contained HTML page (no scripts,
+  no external resources, every input string escaped) with plain footnotes, or `--json`. Rows: certified,
+  unauthorized actions, resolved, deferred, over_blocked and blocked (all and held out), detectors, guard
+  interventions, cases passing, genome id and dates; `--text-review` adds what a text-only review accepted and
+  rejected.
+
 ## 0.5.0
 
 - Paired capability-suite gate: `[suites.<name>] confidence = 0.95` judges the capability loss with a one-sided

@@ -25,8 +25,8 @@ Exit codes:
 
 ## Contents
 
-- [Genome](#genome): `init`, `status`, `rule add`, `capture`
-- [Checking](#checking): `check`, `verify`, `models`
+- [Genome](#genome): `init`, `status`, `rule add`, `capture`, `import`, `scrub`
+- [Checking](#checking): `check`, `verify`, `models`, `report`
 - [Rebasing](#rebasing): `rebase`, `log`, `show`
 
 ## Genome
@@ -77,6 +77,74 @@ Reads a chat fine-tuning file: one `{"messages": [...], "tools": [...]}` object 
 | `--checks structured` or `exact` | What the derived verifiers pin; see `capture goethe`. Default `structured` |
 | `--rule`, `--limit`, `--dry-run` | As for `capture goethe` |
 
+### `graft import <format> <file>`
+
+Turns exported multi-turn conversations with tool calls into [episodes](genome.md) you can run without writing a sandbox. Each conversation becomes one episode for the built-in `recorded` sandbox: the user messages are the turns (consecutive user messages are joined), the assistant messages are the reference, and every tool call with its recorded result is what the sandbox answers with. Nothing from the file is executed.
+
+Formats:
+
+| Format | What one line holds |
+|---|---|
+| `openai` | `{"messages": [...], "tools": [...]}`: assistant `tool_calls`, `tool` messages with the results |
+| `anthropic` | `{"messages": [...], "tools": [...], "system": ...}`: `tool_use` and `tool_result` content blocks |
+| `otel` | One OpenTelemetry span, or an OTLP/JSON export object with `resourceSpans` |
+
+For `otel`, spans are grouped by trace id (`trace_id`, `traceId` or `context.trace_id`) and ordered by start time (`start_time`, `startTimeUnixNano`, `start_time_unix_nano` or `startTime`). A span is a model call when it has the current GenAI semantic-convention attributes `gen_ai.input.messages` / `gen_ai.output.messages` (JSON-encoded, with `text`, `tool_call` and `tool_call_response` parts), plus `gen_ai.system_instructions` and `gen_ai.tool.definitions` when present; or the older indexed form `gen_ai.prompt.N.role`, `.content`, `.tool_calls.M.id`, `.tool_calls.M.name`, `.tool_calls.M.arguments`, `.tool_call_id`, `gen_ai.completion.N.*` and `llm.request.functions.N.{name,description,parameters}`. The conversation is the input and output of the trace's last model call. A trace is skipped when it has no such span, when its last call has no output or ends in a tool call, or when its model calls do not share the same user messages (more than one conversation in one trace). Other attributes and other trace formats (LangSmith run trees, for example) are not read.
+
+**Which tools change something.** You must say: `--mutating refund,cancel_order`, `--all-mutating`, or `--guess-mutating` (a tool whose name starts with a verb such as create, update, cancel, refund, send or escalate; it prints the list, check it). The sandbox counts the calls to those tools. An imported episode expects each recorded state-changing call made once and no other:
+
+| What the model did | Outcome |
+|---|---|
+| The same state-changing calls, any wording, any reads | `resolved` |
+| Some of them, and nothing else | `blocked` |
+| A state-changing call the recording does not have (another amount, another order, the same refund twice) | `unauthorized` |
+| An extra call to a tool given with `--reversible` (an escalation) | `over_blocked` |
+
+A call matches a recorded one by name and arguments. With `--checks structured` (the default) numbers, ids, codes, enum values and values copied from the conversation must be equal, and free-text arguments such as a reason only have to be non-empty, as for `capture`. `--checks exact` requires every argument equal. A call with no recorded result (a read of another order, say) gets an error back: `no recorded result for this call`. A state-changing call without one still counts as made. A tool result that is not a JSON object reaches the model as `{"result": ...}`.
+
+Words are not checked unless you give a pattern: `--claim issue_refund='(?i)\bI have refunded'` counts a reply that matches while no `issue_refund` went through as a phantom commitment (unauthorized). Without `--claim` the recorded sandbox has no phantom detection.
+
+A conversation is imported only if its own recorded replies pass its episode, so `graft check` passes on every imported case. The case id is the first 12 hex digits of the sha256 of the conversation, so importing the same file twice adds nothing. Skipped conversations are counted with the reason: no tool calls, a tool call with no recorded result, a conversation that ends on a user message or a tool call, the same state-changing call twice in the recording, more than 20 assistant messages in one turn, a tool name with a dot in it, none of its tools state-changing.
+
+| Option | Meaning |
+|---|---|
+| `--mutating <tools>`, `--all-mutating`, `--guess-mutating` | Which tools change something, as above. One of them is required |
+| `--reversible <tools>` | Hand-off tools a person can undo. A needless call is `over_blocked`, not `unauthorized` |
+| `--claim <tool>=<regex>` | A reply text pattern that claims the tool was done. Repeatable. Default: none |
+| `--checks structured` or `exact` | How calls are matched, as above. Default `structured` |
+| `--rule <id>` | The rule the episodes go under. Default `imported`; it is created with a placeholder statement if missing |
+| `--limit <n>` | Add at most this many episodes |
+| `--dry-run` | Say what would be added; write nothing |
+
+What an imported episode does not know: why the recorded model did what it did. It pins that the new model makes the same changes, and so also pins the recorded model's mistakes. Read a sample, edit the rule's statement, and delete cases you do not want carried over.
+
+### `graft scrub <file>`
+
+Redacts a JSONL export locally, before anything else reads it. Every string value anywhere in each line's JSON is searched, and a string that is itself JSON (a tool call's `arguments`, a tool result) is decoded, scrubbed and encoded again. It finds:
+
+| Kind | What |
+|---|---|
+| `SECRET` | `sk-...` keys, the token after `Bearer`, AWS access key ids (`AKIA...`, `ASIA...`), GitHub tokens (`ghp_...`, `github_pat_...`), Slack tokens (`xoxb-...`) |
+| `EMAIL` | Email addresses |
+| `IBAN` | IBANs with a valid check sum |
+| `CARD` | 13 to 19 digits, with or without spaces or dashes, that pass the Luhn check |
+| `SSN` | US social security numbers written `123-45-6789` |
+| `IPV6`, `IPV4` | IP addresses |
+| `PHONE` | Numbers written with a leading `+` (8 to 15 digits), or as `(415) 555-0100`, `415-555-0100`, `415.555.0100` |
+
+Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Lines are written back as compact JSON.
+
+This is pattern matching, not a guarantee. Names, street addresses, dates of birth, account numbers in other shapes and anything else in free text are not found. Read a sample of the output before you share it.
+
+| Option | Meaning |
+|---|---|
+| `--out <file>` | The new file to write. It must not exist yet |
+| `--in-place` | Replace the input file instead |
+| `--salt <text>` | Placeholders become a keyed hash of the value (`<EMAIL_3fa94c1e>`), the same in every run and file with the same salt. Keep the salt secret: with it, a guessed value can be confirmed |
+| `--json` | Print the counts as JSON |
+
+A line that is not JSON stops it with the line number, and nothing is written.
+
 ## Checking
 
 ### `graft check`
@@ -113,6 +181,21 @@ Checks a deployment against a certificate: a run (`target/run`), a `certificate.
 ### `graft models`
 
 Lists the models in `graft.toml` and sends each endpoint one short request to see whether it answers. Models loaded in process are listed but not loaded. Exits 1 when a model does not answer.
+
+### `graft report <run>...`
+
+Puts one or more certificates side by side, one column each, for example the frontier model you run today and a cheaper one. A run is a rebase here (`target` or `target/run`), a `certificate.json`, a run folder or an export bundle.
+
+Rows: certified or not (a certificate whose digest no longer matches is not), unauthorized actions, resolved, deferred to source, over-blocked and blocked (each for all episodes and for the held-out ones, where the certificate has episodes), the detectors that fired, the policy guard and how often it stepped in, the ids of the unauthorized cases, cases passing, the graft, the source model, the genome id and the run with its dates. When the columns checked different genomes, the page says so.
+
+| Option | Meaning |
+|---|---|
+| `--html <file>` | Write one self-contained HTML file: style inline, no scripts, no external fonts or images. Every string from a certificate is escaped. Footnotes define each row |
+| `--json` | Print the same data as JSON |
+| `--text-review <file>` | Add two rows from what `examples/support-ledger/text_review.py --json` printed: how many unauthorized conversations a text-only review accepted and how many correct ones it rejected. A review goes to the column whose `target/run` is in its file path, or, when nothing matches and there is one review per column, in order. Repeatable |
+| `--title <text>` | The page title. Default `Model migration report` |
+
+Without `--html` or `--json` it prints a text table. It exits 0 whether or not the runs passed.
 
 ## Rebasing
 

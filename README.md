@@ -106,12 +106,15 @@ Everything runs on your machines. graft sends requests only to the endpoints you
 graft init                          # start a genome in this folder
 graft rule add <id> "<statement>"   # add a rule
 graft capture goethe <traces>       # recorded traffic becomes cases
+graft scrub export.jsonl --out clean.jsonl            # redact emails, cards, phones, tokens (by pattern) first
+graft import openai clean.jsonl --mutating refund     # tool-call conversations become runnable episodes
 graft status                        # rules, cases, and any rebase in progress
 graft check                         # does the model that has the behavior pass its own genome?
 graft verify <model>                # run every gate against a model; exit 1 when one fails
 graft rebase --target <model>       # carry the genome onto a new base
 graft rebase --target <model> --runner modal   # the same, on a Modal GPU, results back here
 graft show                          # the latest certificate
+graft report <run> <run> --html report.html          # certificates side by side, one page to forward
 graft export --format gguf ...      # one llama.cpp file with the adapter merged in (Mac, CPU, LM Studio, Ollama)
 graft verify <model> --against <run or bundle>   # does this deployment still behave as certified?
 graft keygen && graft sign          # sign the certificate with your Ed25519 key

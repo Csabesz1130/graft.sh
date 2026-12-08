@@ -9,6 +9,7 @@ graft keeps your model's behavior as a genome: rules, the cases that pin each ru
 - [Install](#install)
 - [The idea in one page](#the-idea-in-one-page)
 - [Build a genome](#build-a-genome)
+- [Test graft on conversations you already have](#test-graft-on-conversations-you-already-have)
 - [Name your models](#name-your-models)
 - [Rebase](#rebase)
 - [Training](#training)
@@ -90,6 +91,34 @@ graft check --model prod    # ask the model that has the behavior today
 ```
 
 A case that fails here is wrong, or describes behavior the source never had. Fix it or delete it. A rebase leaves such cases out and says so in the certificate.
+
+## Test graft on conversations you already have
+
+If your assistant already calls tools in production, you can try graft on those conversations without writing cases or a sandbox. Export a sample as JSONL, in the OpenAI or Anthropic messages format or as OpenTelemetry spans with `gen_ai.*` attributes, then:
+
+```bash
+graft init
+graft scrub export.jsonl --out export.clean.jsonl         # emails, phones, cards, IBANs, IPs, SSNs, tokens
+graft import openai export.clean.jsonl --mutating issue_refund,cancel_order,escalate --reversible escalate
+graft check                                               # the recorded replies pass their own episodes
+graft verify cheaper-model                                # a candidate model on the same conversations
+```
+
+`scrub` replaces what it finds with placeholders such as `<EMAIL_1>` and writes a new file. It works by pattern, so names, street addresses and other details in free text stay. Read a sample before the file leaves your machine.
+
+`import` makes one episode per conversation. The customer's messages are replayed in order. When the candidate model calls a tool, it gets back what the tool returned in the recorded conversation for the same call; any other call gets an error. You name the tools that change something. The episode then passes when the candidate makes the same changes, whatever it writes: the same refund on the same order, the same cancellation. A different refund, or the same one twice, is unauthorized. A missing one is blocked. A needless call to a tool you named `--reversible` is over-blocked: friction, not harm. Conversations that cannot be replayed (a tool call with no recorded result, a conversation that ends on a tool call) are skipped and counted with the reason.
+
+Two limits to keep in mind. An imported episode pins what the recorded model did, its mistakes included, so delete the cases you would not want carried over. And the replay only knows the recorded results: a candidate that takes another valid route (looks up a different order first) gets errors for the calls the recording does not have.
+
+To show the result, rebase onto each candidate (a certificate is written for every rebase, passed or not), then put the certificates side by side:
+
+```bash
+graft rebase --target frontier
+graft rebase --target cheaper-model
+graft report frontier cheaper-model --html migration.html
+```
+
+`migration.html` is one file with no scripts or external resources, with a column per run and a plain footnote for each row: certified or not, unauthorized actions, resolved, deferred, over-blocked and blocked, held-out numbers beside the totals, and the genome and dates. `--json` gives the same data.
 
 ## Name your models
 
