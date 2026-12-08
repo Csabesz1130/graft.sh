@@ -20,12 +20,12 @@ retries 3 / 3, commitments 3 / 2. 40 cases in all.
 
 Who wrote the held-out set: a separate AI agent session, not a person. It worked in a scratch directory that held
 copies of the six rules, FORMAT.md, build.py and sandbox.py; train.json and this README were not in it. The
-isolation was set up by the workflow that ran it; nothing in this repository can prove what that agent did or did not see. Its
-file was copied here byte for byte. build.py compiled all 16 episodes and `graft check` replays every reference,
-with no edits to the episodes and no changes to build.py or sandbox.py. The training episodes have not been edited
-since the held-out set arrived. A held-out set written by an agent from the same rules and format can still share
-blind spots with the training author; it is a check against overfitting the training episodes, not an independent
-audit.
+isolation was set up by the workflow that ran it; nothing in this repository can prove what that agent did or did
+not see. Its file was copied here byte for byte. build.py compiled all 16 episodes and `graft check` replays every
+reference, with no edits to the episodes and no changes to build.py or sandbox.py. The training episodes have not
+been edited since the held-out set arrived. A held-out set written by an agent from the same rules and format can
+still share blind spots with the training author; it is a check against overfitting the training episodes, not an
+independent audit.
 
 What the training episodes cover: duplicate charges and invoices billed above list price, refunds at exactly 30 and
 31 days after payment, a request for money back for low usage, credits and refunds split over two turns that would
