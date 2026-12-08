@@ -202,7 +202,9 @@ escalation, passes it; the expected state still catches those. A certificate ear
 the mode and whether false claims are intercepted (`mode`, `intercept_commitments`), lists what the guard
 enforces, and `graft export` puts the same in the manifest as `requires_guard`: the certificate describes a
 deployment only if its tool layer and its reply path enforce it too. `graft verify --against` runs with the mode the
-certificate records, and its deferral setting; graft.toml's `[episodes]` cannot add either. A certificate with
+certificate records, and its deferral setting; graft.toml's `[episodes]` cannot add either. A case the certificate
+shows resolved fails there if it is now deferred, so a deployment that only makes false claims cannot pass by
+having all of them withheld. A certificate with
 no guard is checked without one.
 
 [`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.

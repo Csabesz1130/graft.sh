@@ -822,7 +822,15 @@ class Rebase:
         path = self.close(True, suites)
         head_path(self.project).unlink(missing_ok=True)
         source = state["source"] or "the recorded behavior"
-        self.say({"none": f"\nNo graft needed: {state['target']} already behaves like {source} (fast-forward).",
+        card = episodes.scorecard({c: r for c, r in self.last.items() if c not in self.excluded})
+        handed = card["counts"]["deferred"]
+        none = f"\nNo graft needed: {state['target']} already behaves like {source} (fast-forward)."
+        if handed:
+            # a pass by handing cases over is not "behaves like the source": say how much stays with the source
+            none = (f"\nNo graft needed: {state['target']} passes as it is (fast-forward), but only by handing "
+                    f"{handed} of {card['episodes']} episodes to the source model ({card['deferred_pct']}% deferred, "
+                    f"{card['resolved_pct']}% resolved); see the certificate's deferred cases.")
+        self.say({"none": none,
                   "prompt": f"\nRebased {source} onto {state['target']} as a prompt graft.",
                   "lora": f"\nRebased {source} onto {state['target']} as a trained adapter."}[kind])
         self.say(f"certificate  {path.relative_to(self.project.root)}")

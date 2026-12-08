@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 from collections.abc import Callable, Sequence
@@ -653,6 +654,17 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
                                       f"{errors[0].problems[0]}")
         bad = [r for r in results.values() if not r.ok]
+        # A case the certificate shows the model resolving must not be handed to the source now: with
+        # --allow-defer every deferral passes, so a deployment that hands everything over (a chat template that
+        # drops tool calls, its false claims withheld by the commitment guard) would otherwise pass as certified.
+        if "deferred_cases" in certified:
+            kept_by_source = set(certified["deferred_cases"])
+            bad += [dataclasses.replace(r, ok=False, problems=[
+                        "handed to the source model, but the certificate shows it resolved without a hand-off"
+                        + (" (the commitment guard withheld a false claim)"
+                           if any(e.get("intercepted") for reply in r.replies[:1] for e in reply.get("events", []))
+                           else "")])
+                    for r in results.values() if r.ok and r.outcome == "deferred" and r.case not in kept_by_source]
         scores.append(len(cases) - len(bad))
         for result in bad:
             failed_in.setdefault(result.case, [0, result])[0] += 1
