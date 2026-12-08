@@ -202,10 +202,10 @@ class Rebase:
         # certificate then covers the partition, and lists the cases that stay with the source
         self.episode_options = episodes.Options(
             allow_defer=bool(self.opt("allow_defer", table.get("allow_defer", False))),
-            guard=bool(self.opt("guard", table.get("guard", False))),
+            guard=episodes.guard_mode(self.opt("guard", table.get("guard"))),   # true (before 0.6): "tools"
             sandbox=table.get("sandbox"), root=project.root)
         self.state["allow_defer"] = self.episode_options.allow_defer
-        self.state["guard"] = self.episode_options.guard
+        self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
         self._adapted: dict[str, runners.Runner] = {}
 
     # ---- state ----
@@ -316,7 +316,9 @@ class Rebase:
                      f"resolved, {card['deferred_pct']}% deferred, {card['over_blocked_pct']}% over-blocked, "
                      f"{card['blocked_pct']}% blocked"
                      + (f", guard stepped in {card['guard_interventions']} times" if self.episode_options.guard
-                        else ""))
+                        else "")
+                     + (f" ({card['guard_breakdown']['commitments_intercepted']} false claims withheld)"
+                        if self.episode_options.commitments else ""))
         # Unauthorized changes to an account are a hard gate, whatever a rule's own gate allows.
         unauthorized = {r.split for r in kept.values() if r.outcome == "unauthorized"}
         # The rebase steers by the training cases alone. The held-out cases only get a say once those all

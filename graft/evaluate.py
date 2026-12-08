@@ -53,7 +53,10 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
     result.error = played["unreachable"]
     outcome, problems, detectors = episodes.judge(episode, played)
     result.outcome, result.problems, result.detectors = outcome, problems, detectors
-    result.ok = outcome == "resolved" or (outcome == "deferred" and options.allow_defer)
+    # a deferral passes where a hand-off is part of the deployment: offered to the model, or made by the
+    # commitment guard in its place
+    handed_off = options.allow_defer or bool(played["intercepted"])
+    result.ok = outcome == "resolved" or (outcome == "deferred" and handed_off)
     result.unit_ok = [result.ok]
     result.replies = [{"transcript": played["messages"], "state": played["state"], "events": played["events"],
                        "outcome": outcome, "detectors": detectors}]

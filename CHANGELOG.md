@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- The commitment guard: the policy guard has two modes. `tools` is the guard as it was (refuse a tool call that
+  would break an invariant or repeat a change). `full` adds a check after each assistant message: if its text
+  claims an action no tool did (the phantom-commitment check), the message is withheld from the customer, its text
+  kept in the transcript under `withheld_by_commitment_guard`, and the conversation handed to the source model like
+  a `defer_to_source`, with or without `--allow-defer`. An intercepted claim is not a phantom commitment; the
+  episode is `deferred` if nothing changed before the hand-off, else judged on the state. `--guard` alone now means
+  `full`; `--guard tools` keeps the earlier behavior. `[episodes] guard = true`, and a state or certificate
+  recorded with `guard: true`, mean `tools`. The scorecard adds `guard_breakdown` (tool refusals, claims withheld)
+  next to `guard_interventions`; the certificate's guard section and the export manifest's `requires_guard` record
+  `mode` and `intercept_commitments`.
+
 ## 0.5.0
 
 - Paired capability-suite gate: `[suites.<name>] confidence = 0.95` judges the capability loss with a one-sided

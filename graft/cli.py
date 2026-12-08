@@ -26,7 +26,7 @@ from graft.evaluate import CaseResult
 
 PROG = "graft"
 ERRORS = (config.ConfigError, genome.GenomeError, runners.RunnerError, verifiers.VerifierError,
-          rebase.RebaseError, capture.CaptureError, signing.SigningError)
+          rebase.RebaseError, capture.CaptureError, signing.SigningError, episodes.EpisodeError)
 
 
 def _rule_id(value: str) -> str:
@@ -91,8 +91,11 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
-    verify.add_argument("--guard", action="store_true",
-                        help="episodes: enforce the genome's invariants at the tool boundary (the policy guard)")
+    verify.add_argument("--guard", nargs="?", const="full", choices=episodes.GUARD_MODES,
+                        help="episodes: the policy guard. tools: enforce the genome's invariants at the tool "
+                             "boundary and refuse repeated changes. full (also --guard alone): that, and hand the "
+                             "conversation to the source instead of showing the customer a claim no tool backs. "
+                             "default: [episodes] guard")
     verify.add_argument("--allow-defer", action="store_true",
                         help="episodes: offer the defer_to_source tool; a clean deferral counts as passing")
     verify.add_argument("--graft", metavar="RUN", nargs="?", const="",
@@ -128,10 +131,12 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
-    rb.add_argument("--guard", action="store_true",
-                    help="episodes: check with the policy guard on. Tool calls that would break an invariant, or "
-                         "repeat a change that went through, are refused before they run. The certificate then "
-                         "holds only with the same guard deployed, and says so. default: [episodes] guard")
+    rb.add_argument("--guard", nargs="?", const="full", choices=episodes.GUARD_MODES,
+                    help="episodes: check with the policy guard on. tools: tool calls that would break an invariant, "
+                         "or repeat a change that went through, are refused before they run. full (also --guard "
+                         "alone): that, and a message that tells the customer something was done that no tool did "
+                         "is withheld and the conversation handed to the source. The certificate then holds only "
+                         "with the same guard deployed, and says so. default: [episodes] guard")
     rb.add_argument("--allow-defer", action="store_true",
                     help="episodes: offer the new model a defer_to_source tool. A case it hands over before changing "
                          "anything passes, and the certificate lists it as staying with the source. default: "
@@ -386,10 +391,10 @@ def _verify(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def _episode_options(project: config.Project, allow_defer: bool, guard: bool = False) -> episodes.Options:
+def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None) -> episodes.Options:
     table = project.raw.get("episodes", {})
     return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
-                            guard=guard or bool(table.get("guard", False)),
+                            guard=episodes.guard_mode(guard) or episodes.guard_mode(table.get("guard")),
                             sandbox=table.get("sandbox"), root=project.root)
 
 
@@ -404,7 +409,10 @@ def _print_scorecard(card: dict[str, Any]) -> None:
     if card["detectors"]:
         print("  detectors: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items())))
     if card["guard_interventions"]:
-        print(f"  the policy guard stepped in {card['guard_interventions']} times")
+        split = card.get("guard_breakdown") or {}
+        detail = (f" ({split['tool_refusals']} tool calls refused, {split['commitments_intercepted']} false claims "
+                  f"withheld)" if split.get("commitments_intercepted") else "")
+        print(f"  the policy guard stepped in {card['guard_interventions']} times{detail}")
 
 
 def _certified(project: config.Project, value: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -452,12 +460,13 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     if args.passes < 1:
         raise rebase.RebaseError("--passes must be 1 or more")
     runner = runners.build(args.model, project.model(args.model), project.root)
+    certified = cert.get("episodes") or {}
     scores, failed_in = [], {}
     for number in range(1, args.passes + 1):
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
         results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
-                                    options=_episode_options(project, bool((cert.get("episodes") or {}).get(
-                                        "allow_defer")), bool((cert.get("episodes") or {}).get("guard"))))
+                                    options=_episode_options(project, bool(certified.get("allow_defer")),
+                                                             certificate.guard_of(certified)))
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -536,8 +545,8 @@ def _rebase(args: argparse.Namespace) -> int:
             run.state["options"]["allow_defer"] = run.options["allow_defer"] = True
             run.state["allow_defer"] = run.episode_options.allow_defer = True
         if args.guard:
-            run.state["options"]["guard"] = run.options["guard"] = True
-            run.state["guard"] = run.episode_options.guard = True
+            run.state["options"]["guard"] = run.options["guard"] = args.guard
+            run.state["guard"] = run.episode_options.guard = args.guard
     else:
         if not args.target:
             print("graft rebase needs --target <model> (or --continue, or --abort)", file=sys.stderr)
@@ -548,7 +557,7 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.allow_defer:
             options["allow_defer"] = True
         if args.guard:
-            options["guard"] = True
+            options["guard"] = args.guard
         source = args.source or project.rebase.get("source")
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
@@ -582,7 +591,7 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
     if args.allow_defer:
         argv.append("--allow-defer")
     if args.guard:
-        argv.append("--guard")
+        argv += ["--guard", args.guard]
     try:
         return remote.run(project, argv, args.gpu, models, genome_id, args.keep_remote)
     except remote.RemoteError as err:
