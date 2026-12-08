@@ -968,9 +968,31 @@ COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture
             "keygen": _keygen, "sign": _sign, "check-certificate": _check_certificate}
 
 
+def _bare_guard(argv: list[str]) -> tuple[list[str], str | None]:
+    """`graft verify --guard MODEL` worked in 0.5, when --guard took no value. Now that it takes an optional mode,
+    argparse would read the model name as the mode: a bare --guard followed by anything that is not a mode is
+    --guard tools, and that word is left for the positional model."""
+    command = next((a for a in argv if not a.startswith("-")), None)
+    if command != "verify":
+        return argv, None
+    for index, arg in enumerate(argv[:-1]):
+        if arg == "--":
+            break
+        following = argv[index + 1]
+        if arg == "--guard" and not following.startswith("-") and following not in episodes.GUARD_MODES:
+            return [*argv[:index], "--guard=tools", *argv[index + 1:]], following
+    return argv, None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
-    args = parser.parse_args(argv)
+    argv, after_guard = _bare_guard(list(sys.argv[1:] if argv is None else argv))
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        if after_guard is not None and extra == [after_guard]:     # `verify small --guard loose`: a bad mode
+            parser.error(f"argument --guard: invalid choice: {after_guard!r} "
+                         f"(choose from {', '.join(map(repr, episodes.GUARD_MODES))})")
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if not args.command:
         parser.print_help()
         return 0

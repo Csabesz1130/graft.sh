@@ -287,7 +287,7 @@ def guard_mode(value: Any) -> str | None:
     a number reads as 0.5 read it (0 off, any other "tools")."""
     if value is None or value == "" or value == "off":
         return None
-    if isinstance(value, int):           # bool included
+    if isinstance(value, int | float):   # bool included; 1.0 and 0.0 too, as bool() read them in 0.5
         return "tools" if value else None
     if value in GUARD_MODES:
         return value

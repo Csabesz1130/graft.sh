@@ -324,6 +324,8 @@ class CommitmentGuard(unittest.TestCase):
         # graft.toml numbers read as 0.5 read them
         self.assertIsNone(episodes.guard_mode(0))
         self.assertEqual(episodes.guard_mode(1), "tools")
+        self.assertEqual(episodes.guard_mode(1.0), "tools")    # a float too: 0.5's bool() took it
+        self.assertIsNone(episodes.guard_mode(0.0))
         self.assertIsNone(episodes.Options().guard)
         with self.assertRaises(episodes.EpisodeError):
             episodes.Options(guard="strict")

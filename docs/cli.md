@@ -168,7 +168,7 @@ Runs every gate against a model and exits 0 only when all hold. Prints each rule
 
 With `--graft`, a trained adapter whose files changed since the rebase is refused (exit 1): the run recorded its contents' sha256.
 
-With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`. `--guard [tools|full]` checks with the [policy guard](genome.md#the-policy-guard) on, as for `graft rebase` (`--guard` alone is `tools`); put it after the model name (`graft verify small --guard`): before it, `--guard` reads the model name as its mode and stops with an error. With `--against`, the deferral and the guard are the certificate's, whatever graft.toml says.
+With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`. `--guard [tools|full]` checks with the [policy guard](genome.md#the-policy-guard) on, as for `graft rebase` (`--guard` alone is `tools`, also before the model name, as in 0.5: `graft verify --guard small` is `graft verify small --guard tools`). With `--against`, the deferral and the guard are the certificate's, whatever graft.toml says.
 
 Use it in CI to gate any change to a model, a prompt or the serving stack.
 

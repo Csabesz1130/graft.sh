@@ -198,6 +198,13 @@ class EpisodeRebase(unittest.TestCase):
                          {"tool_refusals": 4, "commitments_intercepted": 0})
         code, out, _ = self.graft("verify", "small", "--guard", "--json")       # --guard alone is "tools", as in 0.5
         self.assertEqual(ghost_of(out)["detectors"], ["phantom-commitment"])
+        # and before the model, as 0.5 allowed: the model name is not read as a mode
+        code, out, err = self.graft("verify", "--guard", "small", "--json")
+        self.assertEqual(ghost_of(out)["detectors"], ["phantom-commitment"], err)
+        self.assertEqual(json.loads(out)["episodes"]["guard_breakdown"]["tool_refusals"], 4)
+        code, _, err = self.graft("verify", "small", "--guard", "loose")
+        self.assertEqual(code, 2)
+        self.assertIn("invalid choice: 'loose'", err)
         code, out, _ = self.graft("verify", "small", "--guard", "full", "--json")
         self.assertEqual(ghost_of(out)["outcome"], "deferred", "withheld; without a hand-off it still fails")
         card = json.loads(out)["episodes"]
