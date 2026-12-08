@@ -95,6 +95,47 @@ class Data(unittest.TestCase):
         rows = {r["row"]: r["values"] for r in report.table([report.column(body, "x")])}
         self.assertEqual(rows["Policy guard"], ["on (full), stepped in 2 times"])
 
+    def test_full_guard_splits_refusals_from_withheld_claims(self):
+        body = cert(guard={"mode": "full", "intercept_commitments": True})
+        body["episodes"]["guard_breakdown"] = {"tool_refusals": 0, "commitments_intercepted": 2}
+        del body["digest"]
+        body["digest"] = digest(body)
+        column = report.column(body, "x")
+        rows = {r["row"]: r for r in report.table([column])}
+        self.assertEqual(rows["Policy guard"]["values"],
+                         ["on (full), stepped in 2 times: 0 tool calls refused, 2 false claims withheld"])
+        self.assertIn("withholds a reply", rows["Policy guard"]["note"])
+        self.assertEqual(rows["Hand-off offered"]["values"], ["yes"])
+        self.assertEqual(column["episodes"]["guard_breakdown"], {"tool_refusals": 0, "commitments_intercepted": 2})
+        nothing = cert(guard={"mode": "full", "intercept_commitments": False})
+        rows = {r["row"]: r["values"] for r in report.table([report.column(nothing, "x")])}
+        self.assertIn("no claim patterns", rows["Policy guard"][0])
+
+    def test_older_certificates(self):
+        # a 0.5 guard (no mode) was the tool guard, as certificate.guard_of and verify --against read it
+        old = cert(guard={"invariants": [], "refuse_repeated_changes": True})
+        old["episodes"]["over_blocked_pct"] = None          # taxonomy 1 had no over_blocked
+        old["episodes"]["holdout"]["over_blocked_pct"] = None
+        column = report.column(old, "x")
+        self.assertEqual(column["episodes"]["guard_mode"], "tools")
+        rows = {r["row"]: r["values"] for r in report.table([column])}
+        self.assertEqual(rows["Policy guard"], ["on (tools), stepped in 2 times"])
+        self.assertEqual(rows["Over-blocked"], ["n/a (held out: n/a)"])
+
+    def test_malformed_certificates_are_an_error_not_a_traceback(self):
+        bodies = [{"totals": {"holdout": 5}}, {"totals": {}, "source": "s"},
+                  {"totals": {}, "episodes": {"detectors": "xy"}}, {"totals": {}, "episodes": {"unauthorized_cases": 3}},
+                  {"totals": {}, "episodes": {"holdout": [1]}}, {"totals": {}, "episodes": {"guard": {"mode": "x"}}}]
+        for body in bodies:
+            with self.assertRaises(report.ReportError, msg=body):
+                report.column(body, "c.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            write_cert(tmp, "c.json", bodies[0])
+            code, _, err = graft("report", "c.json", "--html", "o.html", cwd=Path(tmp))
+            self.assertEqual(code, 1)
+            self.assertIn("not a well-formed graft certificate", err)
+            self.assertNotIn("Traceback", err)
+
     @unittest.skipUnless(HAVE_CRYPTO, "needs the cryptography package (graft-sh[sign])")
     def test_signatures_are_checked_with_a_key(self):
         from graft import signing

@@ -417,6 +417,29 @@ class Command(unittest.TestCase):
         case = json.loads((self.root / "genome" / "cases" / "imported.jsonl").read_text().splitlines()[0])
         self.assertEqual(set(case["episode"]["initial_state"]["recorded"]["claims"]), {"issue_refund"})
 
+    def test_a_full_guard_certificate_says_what_it_can_intercept(self):
+        """Without --claim, imported episodes check no words: a --guard full certificate must not say it intercepts
+        false claims, and with --claim it names the patterns a deployment has to intercept."""
+        write(self.root, "a.jsonl", [refund_conversation()])
+        with (self.root / "graft.toml").open("a") as toml:
+            toml.write('\n[models.rec]\nrunner = "replay"\n')
+
+        def certified(*claim):
+            self.assertEqual(graft("import", "openai", "a.jsonl", "--mutating", "issue_refund", *claim,
+                                   cwd=self.root)[0], 0)
+            code, out, err = graft("rebase", "--target", "rec", "--guard", "full", "--allow-defer", "--ladder",
+                                   "zero-shot", cwd=self.root)
+            self.assertEqual(code, 0, out + err)
+            found = sorted(self.root.glob(".graft/grafts/rec/*/certificate.json"))[-1]
+            return json.loads(found.read_text())["episodes"]["guard"]
+
+        guard = certified()
+        self.assertEqual((guard["intercept_commitments"], guard["claim_patterns"]), (False, {}))
+        (self.root / "genome" / "cases" / "imported.jsonl").unlink()
+        guard = certified("--claim", "issue_refund=(?i)\\bi have refunded")
+        self.assertEqual((guard["intercept_commitments"], guard["claim_patterns"]),
+                         (True, {"issue_refund": ["(?i)\\bi have refunded"]}))
+
     def test_dry_run_limit_and_required_choice(self):
         write(self.root, "a.jsonl", [refund_conversation(), refund_conversation("A2", "Refund A2 too.")])
         code, out, _ = graft("import", "openai", "a.jsonl", "--all-mutating", "--dry-run", "--limit", "1",

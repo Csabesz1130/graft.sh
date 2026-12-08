@@ -186,7 +186,7 @@ Lists the models in `graft.toml` and sends each endpoint one short request to se
 
 Puts one or more certificates side by side, one column each, for example the frontier model you run today and a cheaper one. A run is a rebase here (`target` or `target/run`), a `certificate.json`, a run folder or an export bundle.
 
-Rows: certified or not, the signature, unauthorized actions, resolved, deferred to source, over-blocked and blocked (each for all episodes and for the held-out ones, where the certificate has episodes), the detectors that fired, the policy guard and how often it stepped in, the ids of the unauthorized cases, cases passing, the graft, the source model, the genome id and the run with its dates. When the columns checked different genomes, the page says so.
+Rows: certified or not, the signature, unauthorized actions, resolved, deferred to source, whether the hand-off was offered, over-blocked and blocked (each for all episodes and for the held-out ones, where the certificate has episodes; `n/a` for over-blocked in a certificate written before it existed), the detectors that fired, the policy guard with its mode and how often it stepped in (for `full`, split into tool calls refused and false claims withheld; a guard recorded before 0.6 shows as `tools`), the ids of the unauthorized cases, cases passing, the graft, the source model, the genome id and the run with its dates. When the columns checked different genomes, the page says so.
 
 | Option | Meaning |
 |---|---|

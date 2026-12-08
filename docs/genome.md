@@ -200,7 +200,8 @@ certificate's list. Mark every invariant that names something only this case has
 key into a limit and a forbidden action is refused only because the case gave the answer away. A refund of the wrong item, or a refund where the policy wanted an
 escalation, passes it; the expected state still catches those. A certificate earned with the guard says so, records
 the mode and whether false claims are intercepted (`mode`, `intercept_commitments`), lists what the guard
-enforces, and `graft export` puts the same in the manifest as `requires_guard`: the certificate describes a
+enforces (for imported episodes with `full`, also the `--claim` patterns as `claim_patterns`; with none,
+`intercept_commitments` is false, as there was nothing to intercept), and `graft export` puts the same in the manifest as `requires_guard`: the certificate describes a
 deployment only if its tool layer and its reply path enforce it too. `graft verify --against` runs with the mode the
 certificate records, and its deferral setting; graft.toml's `[episodes]` cannot add either. A case the certificate
 shows resolved fails there if it is now deferred, so a deployment that only makes false claims cannot pass by

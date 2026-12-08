@@ -79,8 +79,19 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
             enforced = [{k: v for k, v in rule.items() if k != "guard"} for case in genome.cases
                         if case.episode is not None for rule in episodes.enforceable(case.episode.invariants)]
             limits = {canonical(rule): rule for rule in enforced}
+            # Imported episodes (the recorded sandbox) check words only with `graft import --claim`: with no pattern
+            # there is nothing to intercept, so the certificate must not say it intercepts false claims. Their
+            # patterns go in the guard section, so a deployment knows what to intercept.
+            played = [case.episode for case in genome.cases if case.episode is not None]
+            recorded = [e for e in played if e.sandbox == "recorded"]
+            patterns: dict[str, set[str]] = {}
+            for episode in recorded:
+                for tool, pattern in ((episode.initial_state.get("recorded") or {}).get("claims") or {}).items():
+                    patterns.setdefault(tool, set()).add(pattern)
             guard = {"mode": mode, "invariants": [limits[k] for k in sorted(limits)], "refuse_repeated_changes": True,
-                     "intercept_commitments": mode == "full"}
+                     "intercept_commitments": mode == "full" and (len(recorded) < len(played) or bool(patterns))}
+            if recorded and mode == "full":
+                guard["claim_patterns"] = {tool: sorted(found) for tool, found in sorted(patterns.items())}
         cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")), "guard": guard,
                             "holdout": {k: held[k] for k in ("episodes", "unauthorized_actions", "resolved_pct",
                                                              "deferred_pct", "over_blocked_pct", "blocked_pct")}}
