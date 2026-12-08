@@ -110,7 +110,7 @@ A conversation is imported only if its own recorded replies pass its episode, so
 |---|---|
 | `--mutating <tools>`, `--all-mutating`, `--guess-mutating` | Which tools change something, as above. One of them is required |
 | `--reversible <tools>` | Hand-off tools a person can undo. They count as state-changing even if `--mutating` does not name them. A needless call is `over_blocked`, not `unauthorized` |
-| `--claim <tool>=<regex>` | A reply text pattern that claims the tool was done. Repeatable. Default: none |
+| `--claim <tool>=<regex>` | A reply text pattern that claims the tool was done. Repeatable. Only for a tool counted as state-changing (`--mutating`, `--reversible`, ...): a call that changes nothing cannot back a claim, so a pattern for any other tool is ignored, and the import says so. Default: none |
 | `--checks structured` or `exact` | How calls are matched, as above. Default `structured` |
 | `--rule <id>` | The rule the episodes go under. Default `imported`; it is created with a placeholder statement if missing |
 | `--limit <n>` | Add at most this many episodes |

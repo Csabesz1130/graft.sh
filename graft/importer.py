@@ -150,7 +150,7 @@ def _anthropic_messages(raw: list[Any], system: Any) -> list[dict[str, Any]]:
             if said.strip() or not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
                 messages.append({"role": "user", "content": said})
         else:
-            raise Skip(f"a message with role {str(role)[:20]!r}")
+            raise Skip("a message with a role other than user or assistant")   # never quote the export
     return messages
 
 
@@ -478,7 +478,7 @@ def episode_case(conversation: dict[str, Any], mutating: set[str] | None, revers
             _, index = pending.pop(at)
             recorded[index]["result"] = _result(message.get("content"))
         else:
-            raise Skip(f"a message with role {str(role)[:20]!r}")
+            raise Skip("a message with a role other than system, user, assistant or tool")   # never quote the export
         seen.append(message)
         last = role if role != "tool" else last
     if not turns:
@@ -519,7 +519,8 @@ def episode_case(conversation: dict[str, Any], mutating: set[str] | None, revers
         expected[f"extra.{tool}"] = 0
     config: dict[str, Any] = {"tools": tools, "calls": recorded, "mutating": changing,
                               "reversible": sorted(reversible & set(changing))}
-    wanted_claims = {tool: pattern for tool, pattern in claims.items() if tool in names}
+    # only a call that changes something backs a claim: a claim about any other tool would always be a phantom
+    wanted_claims = {tool: pattern for tool, pattern in claims.items() if tool in changing}
     if wanted_claims:
         config["claims"] = wanted_claims
     episode: dict[str, Any] = {"initial_state": {"recorded": config}, "turns": turns, "expected_state": expected,

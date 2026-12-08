@@ -400,6 +400,10 @@ def _import(args: argparse.Namespace) -> int:
     if changing:
         how = " (guessed from the names: check them)" if args.guess_mutating else ""
         print(f"  state-changing tools{how}: {', '.join(sorted(changing))}")
+    ignored = sorted(set(claims) - changing)
+    if ignored and cases:
+        print(f"  --claim ignored for {', '.join(ignored)}: not counted as state-changing here, so no call of it "
+              f"could back the claim (add it to --mutating or --reversible)")
     for reason, count in sorted(skipped.items(), key=lambda item: -item[1]):
         print(f"  skipped {count}: {reason}")
     if added and not args.dry_run:

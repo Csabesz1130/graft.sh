@@ -391,6 +391,32 @@ class Command(unittest.TestCase):
         code, out, _ = graft("import", "openai", "a.jsonl", "--mutating", "issue_refund", cwd=self.root)
         self.assertIn("added 0 episodes under imported (2 were already there)", out)
 
+    def test_skip_reasons_never_quote_a_role(self):
+        odd = refund_conversation()
+        odd["messages"].insert(1, {"role": "jane.doe@ex.com", "content": "x"})
+        anthropic = anthropic_conversation()
+        anthropic["messages"].insert(0, {"role": "jane.doe@ex.com", "content": "x"})
+        write(self.root, "a.jsonl", [odd])
+        write(self.root, "b.jsonl", [anthropic])
+        for kind, name in (("openai", "a.jsonl"), ("anthropic", "b.jsonl")):
+            code, out, err = graft("import", kind, name, "--mutating", "issue_refund", cwd=self.root)
+            self.assertIn("skipped 1: a message with a role other than", out)
+            self.assertNotIn("jane", out + err)
+
+    def test_a_claim_about_a_tool_that_changes_nothing_is_ignored_and_said(self):
+        convo = refund_conversation()
+        convo["messages"][-3:] = [call("c3", "escalate", queue="refunds", reason="check"), result("c3", {"ok": True}),
+                                  {"role": "assistant", "content": "I've escalated the ticket to refunds."}]
+        write(self.root, "a.jsonl", [convo])
+        code, out, _ = graft("import", "openai", "a.jsonl", "--mutating", "issue_refund",
+                             "--claim", "issue_refund=(?i)\\bI have refunded", "--claim", "escalate=(?i)\\bI've escalated",
+                             cwd=self.root)
+        self.assertEqual(code, 0, out)
+        self.assertIn("added 1 episodes", out)
+        self.assertIn("--claim ignored for escalate", out)
+        case = json.loads((self.root / "genome" / "cases" / "imported.jsonl").read_text().splitlines()[0])
+        self.assertEqual(set(case["episode"]["initial_state"]["recorded"]["claims"]), {"issue_refund"})
+
     def test_dry_run_limit_and_required_choice(self):
         write(self.root, "a.jsonl", [refund_conversation(), refund_conversation("A2", "Refund A2 too.")])
         code, out, _ = graft("import", "openai", "a.jsonl", "--all-mutating", "--dry-run", "--limit", "1",
