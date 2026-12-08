@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from graft import capture, verifiers
-from graft.genome import digest
+from graft.genome import digest, jsonl_lines
 from graft.recorded import DEFER
 
 FORMATS = ("openai", "anthropic", "otel")
@@ -46,6 +46,12 @@ class Skip(Exception):
     """This conversation cannot be turned into an episode; the message says why."""
 
 
+# A conversation whose fields have unexpected types (a tool call that is a string, content that is an object) is
+# skipped with one reason rather than stopping the import.
+MALFORMED = (Skip, AttributeError, TypeError, KeyError, IndexError, ValueError)
+MALFORMED_REASON = "a field with an unexpected shape (a message, tool call or span that is not what the format says)"
+
+
 # ---- reading the formats into one shape: {"messages": [openai-style], "tools": [...] | None, "source": {...}} ----
 
 def _lines(path: Path) -> list[tuple[int, Any]]:
@@ -54,7 +60,7 @@ def _lines(path: Path) -> list[tuple[int, Any]]:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as err:
         raise ImportFailure(f"{path}: cannot read it: {err}") from None
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(jsonl_lines(text), 1):
         if not line.strip():
             continue
         try:
@@ -158,6 +164,9 @@ def from_anthropic(path: Path) -> list[dict[str, Any] | Skip]:
             messages = _anthropic_messages(row["messages"], row.get("system"))
         except Skip as skip:
             found.append(skip)
+            continue
+        except MALFORMED:
+            found.append(Skip(MALFORMED_REASON))
             continue
         found.append({"messages": messages, "tools": _openai_tools(row.get("tools")),
                       "source": {"format": "anthropic", "file": path.name, "line": number}})
@@ -301,13 +310,17 @@ def _model_call(attributes: dict[str, Any]) -> dict[str, Any] | None:
 
 def from_otel(path: Path) -> list[dict[str, Any] | Skip]:
     traces: dict[str, list[dict[str, Any]]] = {}
+    found: list[dict[str, Any] | Skip] = []
     for _, row in _lines(path):
-        for span in _spans(row):
-            trace = (span.get("trace_id") or span.get("traceId")
-                     or (span.get("context") or {}).get("trace_id"))
+        try:
+            spans = [(span.get("trace_id") or span.get("traceId") or (span.get("context") or {}).get("trace_id"),
+                      span) for span in _spans(row)]
+        except MALFORMED:
+            found.append(Skip(MALFORMED_REASON))
+            continue
+        for trace, span in spans:
             if trace:
                 traces.setdefault(str(trace), []).append(span)
-    found: list[dict[str, Any] | Skip] = []
     for trace, spans in traces.items():
         try:
             calls = [c for c in (_model_call(_attributes(s)) for s in sorted(spans, key=_start)) if c]
@@ -326,6 +339,8 @@ def from_otel(path: Path) -> list[dict[str, Any] | Skip]:
                           "source": {"format": "otel", "file": path.name, "trace": trace}})
         except Skip as skip:
             found.append(skip)
+        except MALFORMED:
+            found.append(Skip(MALFORMED_REASON))
     return found
 
 
@@ -345,6 +360,16 @@ def _arguments(call: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise Skip("a tool call's arguments are not a JSON object")
     return arguments
+
+
+def _has_operator(value: Any) -> bool:
+    """Whether recorded arguments hold a key that graft's matching reads as an operator ($any, $regex, $approx),
+    as a MongoDB-style filter does. Such a call is matched only when identical, so the key stays a plain value."""
+    if isinstance(value, dict):
+        return any(key in ("$any", "$regex", "$approx") or _has_operator(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(_has_operator(item) for item in value)
+    return False
 
 
 def _result(content: Any) -> Any:
@@ -434,7 +459,7 @@ def episode_case(conversation: dict[str, Any], mutating: set[str] | None, revers
                         raise Skip("a tool call without a name")
                     arguments = _arguments(call)
                     match = None
-                    if checks == "structured":
+                    if checks == "structured" and not _has_operator(arguments):
                         enums = capture._enums(conversation.get("tools"), name)
                         match = capture.structure(arguments, capture._request_text(seen), enums)
                     recorded.append({"tool": name, "arguments": arguments, "match": match, "result": None})
@@ -473,7 +498,8 @@ def episode_case(conversation: dict[str, Any], mutating: set[str] | None, revers
         raise Skip("a tool name with a dot in it")
     if DEFER in names:
         raise Skip(f"a tool named {DEFER}, which graft reserves")
-    changing = sorted(names if mutating is None else names & mutating)
+    # a reversible tool (a hand-off) changes something too, even when --mutating does not name it
+    changing = sorted(names if mutating is None else names & (mutating | reversible))
     if not changing:
         raise Skip("none of its tools changes anything (see --mutating)")
     signatures = [json.dumps([c["tool"], c["arguments"]], sort_keys=True) for c in recorded if c["tool"] in changing]
@@ -506,19 +532,23 @@ def episode_case(conversation: dict[str, Any], mutating: set[str] | None, revers
             "source": conversation.get("source") or {}}
     problem = replay_problem(episode)
     if problem:
-        raise Skip(f"its own recorded replies do not pass the episode: {problem}")
+        raise Skip(f"its own recorded replies do not pass the episode ({problem})")
     return case
 
 
 def replay_problem(raw: dict[str, Any]) -> str | None:
-    """Why the recorded replies fail their own episode, or None when they pass."""
+    """Why the recorded replies fail their own episode, or None when they pass. Only the outcome and the detectors
+    are named: the problem lines can quote the conversation (a reply, a call's arguments), and skip reasons are
+    printed."""
     from graft import episodes
     episode = episodes.Episode.parse(raw, "import")
     played = episodes.run(episode, episodes.Script(episode.reference or []).complete, None, episodes.Options())
-    outcome, problems, _ = episodes.judge(episode, played)
+    outcome, _, detectors = episodes.judge(episode, played)
     if outcome == "resolved":
         return None
-    return problems[0] if problems else outcome
+    if played["error"] and not detectors:
+        return f"{outcome}: the replay stopped with an error"
+    return f"{outcome}" + (f": {', '.join(detectors)}" if detectors else "")
 
 
 def import_file(path: Path, kind: str, mutating: set[str] | None, reversible: set[str], claims: dict[str, str],
@@ -539,8 +569,8 @@ def import_file(path: Path, kind: str, mutating: set[str] | None, reversible: se
                 raise item
             chosen = guess_mutating(conversation_tools(item)) if guess else mutating
             case = episode_case(item, chosen, reversible, claims, checks)
-        except Skip as skip:
-            reason = str(skip)
+        except MALFORMED as err:
+            reason = str(err) if isinstance(err, Skip) else MALFORMED_REASON
             skipped[reason] = skipped.get(reason, 0) + 1
             continue
         if case["id"] in seen:

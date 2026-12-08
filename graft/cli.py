@@ -135,6 +135,9 @@ def _parser() -> argparse.ArgumentParser:
     rep.add_argument("--text-review", action="append", default=[], type=Path, metavar="FILE",
                      help="what examples/support-ledger/text_review.py --json printed for these runs. repeatable")
     rep.add_argument("--title", default="Model migration report")
+    rep.add_argument("--key", action="append", default=[], metavar="PUBLIC_KEY",
+                     help="a public key you trust (a .pub file or its text). repeatable. with one, each "
+                          "certificate's signature is checked and \"Certified\" needs it")
 
     check = sub.add_parser("check", help="check the genome against the model that has the behavior today")
     check.add_argument("--model", help="a model from graft.toml. default: the recorded reference replies")
@@ -369,17 +372,24 @@ def _import(args: argparse.Namespace) -> int:
                                                     claims, args.checks, guess=args.guess_mutating)
     if args.limit is not None:
         cases = cases[:args.limit]
+    # ids come from the conversation, so the same conversation imported under another rule has the same id:
+    # leave it where it is (two rules holding one id make the genome unreadable)
+    known = genome.case_ids(project.genome_dir)
+    elsewhere = sorted({known[c["id"]] for c in cases if known.get(c["id"], args.rule) != args.rule})
+    total = len(cases)
+    cases = [c for c in cases if known.get(c["id"], args.rule) == args.rule]
     if args.dry_run:
-        added = len(cases)
+        added = sum(c["id"] not in known for c in cases)
     else:
         if cases and not (project.genome_dir / "rules" / f"{args.rule}.toml").exists():
             genome.write_rule(project.genome_dir, args.rule,
                               "Conversations end with the same state-changing tool calls as the recorded ones.")
             print(f"added rule {args.rule}; edit its statement in genome/rules/{args.rule}.toml")
-        added = genome.append_cases(project.genome_dir, args.rule, cases)
+        added = genome.append_cases(project.genome_dir, args.rule, cases) if cases else 0
     verb = "would add" if args.dry_run else "added"
-    print(f"{verb} {added} episodes under {args.rule}" + (f" ({len(cases) - added} were already there)"
-                                                           if added < len(cases) else ""))
+    there = (f" ({total - added} were already there" + (f", under {', '.join(elsewhere)}" if elsewhere else "") + ")"
+             if added < total else "")
+    print(f"{verb} {added} episodes under {args.rule}{there}")
     if changing:
         how = " (guessed from the names: check them)" if args.guess_mutating else ""
         print(f"  state-changing tools{how}: {', '.join(sorted(changing))}")
@@ -399,6 +409,8 @@ def _scrub(args: argparse.Namespace) -> int:
     target = source if args.in_place else args.out
     if not args.in_place and (target.exists() or target.resolve() == source.resolve()):
         raise scrub.ScrubError(f"{target} already exists; pick a new file (or --in-place to replace the input)")
+    if not target.resolve().parent.is_dir():
+        raise scrub.ScrubError(f"{target.parent}: no such folder")
     try:
         text = source.read_text(encoding="utf-8")
     except UnicodeDecodeError:
@@ -409,6 +421,10 @@ def _scrub(args: argparse.Namespace) -> int:
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(clean)
+        # mkstemp makes the file 0600: keep the input's mode in place, the usual mode for a new file otherwise
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(temp, source.stat().st_mode & 0o7777 if args.in_place else 0o666 & ~umask)
         os.replace(temp, target)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
@@ -431,7 +447,8 @@ def _report(args: argparse.Namespace) -> int:
     def find_run(value: str) -> Path:
         project = config.load()
         return rebase.run_dir_of(project, rebase.find_run(project, value))
-    columns = [report.column(*report.read(value, find_run)) for value in args.runs]
+    trusted = [signing.read_public(k) for k in args.key]
+    columns = [report.column(*report.read(value, find_run), trusted) for value in args.runs]
     reviews: list[Any] = []
     for path in args.text_review:
         try:

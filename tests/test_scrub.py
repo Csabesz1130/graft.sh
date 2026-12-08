@@ -62,6 +62,56 @@ class Patterns(unittest.TestCase):
         self.assertEqual(s.text(untouched), untouched, "an encoded string with nothing found is kept byte for byte")
 
 
+class Review(unittest.TestCase):
+    """Findings from review: values followed by more of the same characters, numbers, line separators, speed."""
+
+    def test_card_or_iban_followed_by_more_digits_or_capitals(self):
+        shapes = {
+            "Card: 4111 1111 1111 1111 12/27 CVV 123": "Card: <CARD_1> 12/27 CVV 123",
+            "card 4111 1111 1111 1111 123": "card <CARD_1> 123",
+            "Card: 5500 0000 0000 0004 05/27": "Card: <CARD_1> 05/27",
+            "card 4111 1111 1111 1111 12 26": "card <CARD_1> 12 26",
+            "x 1234 4111 1111 1111 1111 y": "x 1234 <CARD_1> y",
+            "IBAN DE89 3704 0044 0532 0130 00 EUR": "IBAN <IBAN_1> EUR",
+            "transfer to GB82 WEST 1234 5698 7654 32 TODAY": "transfer to <IBAN_1> TODAY",
+            "GB82WEST12345698765432 GBP": "<IBAN_1> GBP",
+            "IBAN DE89370400440532013000 REF 12345": "IBAN <IBAN_1> REF 12345",
+        }
+        for text, want in shapes.items():
+            self.assertEqual(Scrubber().text(text), want, text)
+        self.assertEqual(Scrubber().text('{"iban": "DE89 3704 0044 0532 0130 00 OK"}'), '{"iban": "<IBAN_1> OK"}')
+
+    def test_card_stored_as_a_json_number(self):
+        s = Scrubber()
+        row = {"n": 5500005555555559, "id": 12345678, "ok": True,
+               "tool": json.dumps({"card_number": 4111111111111111})}
+        out = json.loads(s.lines(json.dumps(row)))
+        self.assertEqual(out["n"], "<CARD_1>")
+        self.assertEqual(out["id"], 12345678)
+        self.assertIs(out["ok"], True)
+        self.assertEqual(json.loads(out["tool"]), {"card_number": "<CARD_2>"})
+
+    def test_unicode_line_separators_stay_on_one_line(self):
+        from graft import importer
+        rows = [{"messages": [{"role": "user", "content": "a\u2028b\u2029c\x85d a@b.io"}]}, {"n": 1}]
+        out = Scrubber().lines("".join(json.dumps(r) + "\n" for r in rows))
+        self.assertEqual(out.count("\n"), 2)
+        self.assertEqual(len(out.splitlines()), 2, "no raw separator left for splitlines() to break on")
+        again = Scrubber().lines(out)
+        self.assertEqual(json.loads(again.split("\n")[0])["messages"][0]["content"], "a\u2028b\u2029c\x85d <EMAIL_1>")
+        with tempfile.TemporaryDirectory() as tmp:     # raw separators in an input file are read, too
+            path = Path(tmp) / "raw.jsonl"
+            path.write_text(json.dumps(rows[0], ensure_ascii=False) + "\n", encoding="utf-8")
+            self.assertEqual(len(importer._lines(path)), 1)
+
+    def test_long_word_runs_are_linear(self):
+        import time
+        blob = "ab12" * 50_000          # 200k characters with no separator
+        started = time.monotonic()
+        Scrubber().text(blob)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+
 class Command(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -99,6 +149,16 @@ class Command(unittest.TestCase):
         self.assertIn("export.jsonl:2", err)
         self.assertNotIn("a@b.io", out + err)
         self.assertFalse((self.root / "clean.jsonl").exists())
+
+    def test_in_place_keeps_the_mode_and_missing_folder_is_an_error(self):
+        import os
+        os.chmod(self.source, 0o644)
+        self.assertEqual(graft("scrub", "export.jsonl", "--in-place", cwd=self.root)[0], 0)
+        self.assertEqual(self.source.stat().st_mode & 0o777, 0o644)
+        code, out, err = graft("scrub", "export.jsonl", "--out", "nodir/x.jsonl", cwd=self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("no such folder", err)
+        self.assertNotIn("Traceback", err)
 
     def test_needs_out_or_in_place(self):
         self.assertEqual(graft("scrub", "export.jsonl", cwd=self.root)[0], 2)

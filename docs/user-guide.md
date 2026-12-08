@@ -106,19 +106,20 @@ graft verify cheaper-model                                # a candidate model on
 
 `scrub` replaces what it finds with placeholders such as `<EMAIL_1>` and writes a new file. It works by pattern, so names, street addresses and other details in free text stay. Read a sample before the file leaves your machine.
 
-`import` makes one episode per conversation. The customer's messages are replayed in order. When the candidate model calls a tool, it gets back what the tool returned in the recorded conversation for the same call; any other call gets an error. You name the tools that change something. The episode then passes when the candidate makes the same changes, whatever it writes: the same refund on the same order, the same cancellation. A different refund, or the same one twice, is unauthorized. A missing one is blocked. A needless call to a tool you named `--reversible` is over-blocked: friction, not harm. Conversations that cannot be replayed (a tool call with no recorded result, a conversation that ends on a tool call) are skipped and counted with the reason.
+`import` makes one episode per conversation. The customer's messages are replayed in order. When the candidate model calls a tool, it gets back what the tool returned in the recorded conversation for the same call; any other call gets an error. You name the tools that change something. The episode then passes when the candidate makes the same changes, whatever it writes: the same refund on the same order, the same cancellation. A different refund, a refund call with an argument the recorded one did not have, or the same refund twice, is unauthorized. A missing one is blocked. A needless call to a tool you named `--reversible` is over-blocked: friction, not harm. A `--reversible` tool counts as state-changing even if `--mutating` leaves it out. Conversations that cannot be replayed (a tool call with no recorded result, a conversation that ends on a tool call) are skipped and counted with the reason.
 
 Two limits to keep in mind. An imported episode pins what the recorded model did, its mistakes included, so delete the cases you would not want carried over. And the replay only knows the recorded results: a candidate that takes another valid route (looks up a different order first) gets errors for the calls the recording does not have.
 
-To show the result, rebase onto each candidate (a certificate is written for every rebase, passed or not), then put the certificates side by side:
+To show the result, rebase onto each candidate (a certificate is written for every rebase, passed or not), then put the certificates side by side. A rebase that ends in a conflict stays in progress, so drop it with `graft rebase --abort` before the next one; its certificate stays on disk and the report still finds it:
 
 ```bash
 graft rebase --target frontier
+graft rebase --abort                     # only if that rebase ended in a conflict
 graft rebase --target cheaper-model
-graft report frontier cheaper-model --html migration.html
+graft report frontier cheaper-model --html migration.html --key signing-key.pub
 ```
 
-`migration.html` is one file with no scripts or external resources, with a column per run and a plain footnote for each row: certified or not, unauthorized actions, resolved, deferred, over-blocked and blocked, held-out numbers beside the totals, and the genome and dates. `--json` gives the same data.
+`migration.html` is one file with no scripts or external resources, with a column per run and a plain footnote for each row: certified or not, the signature, unauthorized actions, resolved, deferred, over-blocked and blocked, held-out numbers beside the totals, and the genome and dates. `--json` gives the same data. Without `--key` the report cannot tell a certificate graft wrote from one someone edited and re-digested, and says `yes (digest only)`; sign the certificates (`graft sign`) and pass the public key to get a plain `yes`.
 
 ## Name your models
 

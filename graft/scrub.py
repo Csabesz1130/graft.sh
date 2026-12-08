@@ -2,9 +2,11 @@
 
 Every string value anywhere in each line's JSON is searched for: secrets and tokens (sk-..., Bearer ..., AWS access
 key ids, GitHub and Slack tokens), email addresses, IBANs (with a valid check sum), payment card numbers (13 to 19
-digits that pass the Luhn check), US social security numbers (written 123-45-6789), IPv6 and IPv4 addresses and
-phone numbers (written with a leading + or with separators, as in 415-555-0100 or (415) 555-0100). A string that is
-itself JSON (a tool call's "arguments", a tool result) is decoded, scrubbed and encoded again.
+digits that pass the Luhn check, also when stored as a JSON number), US social security numbers (written
+123-45-6789), IPv6 and IPv4 addresses and phone numbers (written with a leading + or with separators, as in
+415-555-0100 or (415) 555-0100). A string that is itself JSON (a tool call's "arguments", a tool result) is decoded,
+scrubbed and encoded again. A card or IBAN match that runs on into the digits or capitals after it (an expiry date,
+a currency code) is cut back to its longest valid part ending at a space or dash.
 
 Each distinct value becomes a stable placeholder: the same value gets the same placeholder everywhere in a run
 (<EMAIL_1>, <EMAIL_2>, ...). With a salt the placeholder is a keyed hash of the value instead (<EMAIL_3fa94c1e>), so
@@ -24,11 +26,16 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from graft.genome import jsonl_dumps, jsonl_lines
+
 KINDS = ("SECRET", "EMAIL", "IBAN", "CARD", "SSN", "IPV6", "IPV4", "PHONE")
 
 
 class ScrubError(ValueError):
     pass
+
+
+TRIMMED = ("CARD", "IBAN")   # matches that are cut back to a valid prefix (see Scrubber._checked)
 
 
 def _luhn(digits: str) -> bool:
@@ -86,7 +93,10 @@ PATTERNS: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] = [
     ("SECRET", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), None),
     ("SECRET", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}"), None),
     ("SECRET", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), None),
-    ("EMAIL", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"), None),
+    # the lookbehind starts a match only at the start of a run, so a long run of word characters is not rescanned
+    # from every position (which made scrubbing quadratic on hex blobs)
+    ("EMAIL", re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+"
+                         r"@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"), None),
     ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b"), _iban),
     ("CARD", re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])"), _card),
     ("SSN", re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])"), _ssn),
@@ -121,6 +131,40 @@ class Scrubber:
         self.found[kind] = self.found.get(kind, 0) + 1
         return self.names[key]
 
+    @staticmethod
+    def _checked(kind: str, whole: str, check: Callable[[str], bool]) -> str | None:
+        """The longest part of a match, from its start, that passes the check. A card or IBAN match can run on into
+        the digits or capitals that follow it (an expiry date, a CVV, a currency code), so shorter prefixes that end
+        at a space or dash are tried too."""
+        if check(whole):
+            return whole
+        if kind in TRIMMED:
+            for end in range(len(whole) - 1, 0, -1):
+                if whole[end] in " -" and whole[end - 1] not in " -" and check(whole[:end]):
+                    return whole[:end]
+        return None
+
+    def _sub(self, kind: str, pattern: re.Pattern[str], check: Callable[[str], bool] | None, value: str) -> str:
+        out, done, at = [], 0, 0
+        while at <= len(value):
+            match = pattern.search(value, at)
+            if match is None:
+                break
+            whole = match.group(0)
+            if check is None:
+                found = match.group("value") if "value" in pattern.groupindex else whole
+                out += [value[done:match.start()], whole.replace(found, self._name(kind, found))]
+                done = at = match.end() if match.end() > match.start() else match.start() + 1
+                continue
+            found = self._checked(kind, whole, check)
+            if found is None:     # try again from the next position: a valid value may start later in the match
+                at = match.start() + 1
+                continue
+            out += [value[done:match.start()], self._name(kind, found)]
+            done = at = match.start() + len(found)
+        out.append(value[done:])
+        return "".join(out)
+
     def text(self, value: str) -> str:
         stripped = value.strip()
         if stripped[:1] in ("{", "[") and len(stripped) > 1:
@@ -132,13 +176,7 @@ class Scrubber:
                 scrubbed = self.value(inner)
                 return value if scrubbed == inner else json.dumps(scrubbed, ensure_ascii=False)
         for kind, pattern, check in PATTERNS:
-            def replace(match: re.Match[str], kind: str = kind, check: Any = check) -> str:
-                whole = match.group(0)
-                found = match.group("value") if "value" in match.re.groupindex else whole
-                if check is not None and not check(found):
-                    return whole
-                return whole.replace(found, self._name(kind, found))
-            value = pattern.sub(replace, value)
+            value = self._sub(kind, pattern, check, value)
         return value
 
     def value(self, value: Any) -> Any:
@@ -148,13 +186,15 @@ class Scrubber:
             return {key: self.value(item) for key, item in value.items()}
         if isinstance(value, list):
             return [self.value(item) for item in value]
+        if isinstance(value, int) and not isinstance(value, bool) and _card(str(abs(value))):
+            return self._name("CARD", str(abs(value)))   # a card number stored as a JSON number
         return value
 
     def lines(self, text: str, where: str = "input") -> str:
         """A JSONL document, scrubbed line by line. Blank lines are kept; a line that is not JSON is an error
         that names the line, never its content."""
         out = []
-        for number, line in enumerate(text.splitlines(), 1):
+        for number, line in enumerate(jsonl_lines(text), 1):
             if not line.strip():
                 out.append(line)
                 continue
@@ -162,7 +202,7 @@ class Scrubber:
                 row = json.loads(line)
             except json.JSONDecodeError:
                 raise ScrubError(f"{where}:{number}: not a JSON line; nothing was written") from None
-            out.append(json.dumps(self.value(row), ensure_ascii=False))
+            out.append(jsonl_dumps(self.value(row)))
         return "\n".join(out) + ("\n" if out else "")
 
     def summary(self) -> dict[str, Any]:

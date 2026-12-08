@@ -11,6 +11,11 @@ from graft.genome import digest
 from tests.support import graft
 
 HOSTILE = "<script>alert(1)</script>"
+try:
+    import cryptography  # noqa: F401
+    HAVE_CRYPTO = True
+except ImportError:
+    HAVE_CRYPTO = False
 
 
 def cert(target="cheap-model", run="0001-x", passed=True, unauthorized=0, genome_id="g" * 64, cases=None,
@@ -50,7 +55,8 @@ class Data(unittest.TestCase):
                    report.column(cert(passed=False, unauthorized=1, cases=["u7"]), "b.json")]
         found = report.data(columns)
         rows = {r["row"]: r["values"] for r in found["rows"]}
-        self.assertEqual(rows["Certified"], ["yes", "no (conflict)"])
+        self.assertEqual(rows["Certified"], ["yes (digest only)", "no (conflict)"])
+        self.assertEqual(rows["Signature"], ["none", "none"])
         self.assertEqual(rows["Unauthorized actions"], ["0 (held out: 0)", "1 (held out: 0)"])
         self.assertEqual(rows["Resolved"][0], "70.0% (held out: 50.0%)")
         self.assertEqual(rows["Detectors that fired"], ["none", "duplicate-mutation 1"])
@@ -69,6 +75,53 @@ class Data(unittest.TestCase):
         self.assertFalse(column["certified"])
         rows = {r["row"]: r["values"] for r in report.table([column])}
         self.assertIn("changed after graft wrote it", rows["Certified"][0])
+
+    def test_a_recomputed_digest_is_not_called_unchanged(self):
+        forged = cert(passed=False, unauthorized=1, cases=["u7"])
+        forged.update(passed=True, outcome="passed")
+        forged["episodes"].update(unauthorized_actions=0, unauthorized_cases=[])
+        del forged["digest"]
+        forged["digest"] = digest(forged)
+        found = report.data([report.column(forged, "forged.json")])
+        rows = {r["row"]: r for r in found["rows"]}
+        self.assertEqual(rows["Certified"]["values"], ["yes (digest only)"])
+        self.assertNotIn("unchanged since graft wrote it", rows["Certified"]["note"])
+        self.assertIn("anyone can edit a certificate and recompute it", rows["Certified"]["note"])
+        imported = rows["Unauthorized actions"]["note"]
+        self.assertIn("changes nothing", imported)
+
+    def test_guard_mode_is_shown_when_recorded(self):
+        body = cert(guard={"mode": "full", "intercept_commitments": True})
+        rows = {r["row"]: r["values"] for r in report.table([report.column(body, "x")])}
+        self.assertEqual(rows["Policy guard"], ["on (full), stepped in 2 times"])
+
+    @unittest.skipUnless(HAVE_CRYPTO, "needs the cryptography package (graft-sh[sign])")
+    def test_signatures_are_checked_with_a_key(self):
+        from graft import signing
+        with tempfile.TemporaryDirectory() as tmp:
+            key = Path(tmp) / "k.pem"
+            public = signing.keygen(key)
+            other = signing.keygen(Path(tmp) / "other.pem")
+            body = cert()
+            sig = signing.sign(body, key)
+            signed = report.column(body, "x", sig, [public])
+            self.assertTrue(signed["certified"])
+            self.assertTrue(signed["signature"].startswith("verified: ed25519:"))
+            unsigned = report.column(body, "x", None, [public])
+            self.assertFalse(unsigned["certified"])
+            self.assertIn("not signed", unsigned["signature"])
+            self.assertFalse(report.column(body, "x", sig, [other])["certified"])
+            self.assertEqual(report.column(body, "x", sig)["signature"], "present, not checked (give --key)")
+            run = Path(tmp) / "run"
+            run.mkdir()
+            write_cert(run, "certificate.json", body)
+            (run / signing.NAME).write_text(json.dumps(sig), encoding="utf-8")
+            code, out, err = graft("report", str(run), "--json", "--key", str(key.with_suffix(".pub")),
+                                   cwd=Path(tmp))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["columns"][0]["certified"], True)
+            rows = {r["row"]: r["values"] for r in json.loads(out)["rows"]}
+            self.assertEqual(rows["Certified"], ["yes"])
 
     def test_text_review_by_path_or_order(self):
         columns = [report.column(cert("a", "0001-a"), "x"), report.column(cert("b", "0002-b"), "y")]

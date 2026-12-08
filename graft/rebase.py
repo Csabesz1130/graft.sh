@@ -24,7 +24,7 @@ from typing import Any
 from graft import certificate, episodes, evaluate, runners, stats, verifiers
 from graft.config import Project
 from graft.evaluate import CaseResult
-from graft.genome import Case, Genome, Unit, canonical, digest, load_suite, tree_digest
+from graft.genome import Case, Genome, Unit, canonical, digest, jsonl_lines, load_suite, tree_digest
 
 HEAD = "REBASE_HEAD"
 PASSED, CONFLICT, PAUSED = 0, 1, 3
@@ -602,7 +602,7 @@ class Rebase:
             path = self.project.root / str(name)
             if not path.is_file():
                 raise RebaseError(f"[trainer] replay: no file at {path}")
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for number, line in enumerate(jsonl_lines(path.read_text(encoding="utf-8")), 1):
                 if not line.strip():
                     continue
                 try:
@@ -639,7 +639,7 @@ class Rebase:
         key = digest([[r["messages"], r["tools"]] for r in requests] + [weight])[:12]
         cache = self.dir / "lora" / f"replay-{key}.jsonl"   # a changed replay file is asked again
         if cache.is_file():
-            return [json.loads(line) for line in cache.read_text(encoding="utf-8").splitlines() if line.strip()]
+            return [json.loads(line) for line in jsonl_lines(cache.read_text(encoding="utf-8")) if line.strip()]
         self.say(f"{'replay':<18}asking {self.state['target']} for its own replies to {len(requests)} requests")
         base = self.runner_for({"kind": "none"})   # the new base as it is; any adapter copy is freed first
 

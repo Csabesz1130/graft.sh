@@ -172,9 +172,31 @@ def parse_case(raw: dict[str, Any], rule: str, inherited: list[dict[str, Any]], 
     return Case(id=str(case_id), rule=rule, units=units, split=split, source=raw.get("source") or {})
 
 
+# Characters that str.splitlines() treats as line breaks but JSON allows raw inside a string. They are written
+# escaped, and lines are split on "\n" only, so a string holding one cannot break a JSONL file in two.
+LINE_BREAKS = {"\u2028": "\\u2028", "\u2029": "\\u2029", "\x85": "\\u0085", "\x0b": "\\u000b",
+               "\x0c": "\\u000c", "\x1c": "\\u001c", "\x1d": "\\u001d", "\x1e": "\\u001e"}
+
+
+def jsonl_lines(text: str) -> list[str]:
+    """The lines of a JSONL document: split on "\n" (and "\r\n") only, not on every Unicode line break."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
+def jsonl_dumps(value: Any, sort_keys: bool = False) -> str:
+    """One JSONL line, non-ASCII text kept as is, with the Unicode line breaks escaped."""
+    line = json.dumps(value, ensure_ascii=False, sort_keys=sort_keys)
+    for char, escaped in LINE_BREAKS.items():
+        line = line.replace(char, escaped)
+    return line
+
+
 def read_cases(path: Path, rule: str, inherited: list[dict[str, Any]], holdout: float) -> list[Case]:
     cases = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(jsonl_lines(path.read_text(encoding="utf-8")), 1):
         if not line.strip():
             continue
         where = f"{path}:{number}"
@@ -231,13 +253,26 @@ def load_suite(path: Path) -> list[Case]:
     return cases
 
 
+def case_ids(folder: Path) -> dict[str, str]:
+    """Every case id written in the genome's case files, with the rule whose file holds it."""
+    found: dict[str, str] = {}
+    for path in sorted((folder / "cases").glob("*.jsonl")):
+        for line in jsonl_lines(path.read_text(encoding="utf-8")):
+            if line.strip():
+                try:
+                    found.setdefault(str(json.loads(line).get("id")), path.stem)
+                except (ValueError, AttributeError):
+                    continue
+    return found
+
+
 def append_cases(folder: Path, rule: str, raw_cases: list[dict[str, Any]]) -> int:
     """Add cases to a rule's file, skipping ids that are already there. Returns how many were added."""
     path = folder / "cases" / f"{rule}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     known = set()
     if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in jsonl_lines(path.read_text(encoding="utf-8")):
             if line.strip():
                 known.add(json.loads(line).get("id"))
     added = 0
@@ -246,7 +281,7 @@ def append_cases(folder: Path, rule: str, raw_cases: list[dict[str, Any]]) -> in
             if raw.get("id") in known:
                 continue
             known.add(raw.get("id"))
-            out.write(json.dumps(raw, ensure_ascii=False, sort_keys=True) + "\n")
+            out.write(jsonl_dumps(raw, sort_keys=True) + "\n")
             added += 1
     return added
 

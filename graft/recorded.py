@@ -19,8 +19,11 @@ matter.
 
 A call matches a recorded one by tool name and arguments. With "structured" matching (the default) numbers, ids,
 codes, enum values and values copied from the conversation must be equal, and free-text arguments (a reason, a
-note) only have to be non-empty, as for `graft capture`. "exact" requires every argument equal. Each recorded
-state-changing call is matched at most once; a read can be repeated.
+note) only have to be non-empty, as for `graft capture`. A state-changing call must also have exactly the recorded
+argument names, at every level: an argument the recording does not have makes it another call. A read may carry
+extra arguments. "exact" requires every argument equal. Each recorded state-changing call is matched at most once;
+a read can be repeated. Recorded arguments that hold a key graft uses as a match operator ($any, $regex, $approx)
+are matched only when identical.
 
 The configuration travels in the episode's initial_state under "recorded" and is taken out of the state:
 
@@ -92,7 +95,9 @@ class Recorded:
                 return index
         for index in candidates:
             pattern = self.calls[index].get("match")    # none: exact matching, identical arguments only
-            if pattern is not None and verifiers.matches(pattern, arguments):
+            # a state-changing call must have the same argument names as the recorded one: an extra argument
+            # (another order, a fee waived) is another change. A read may add arguments.
+            if pattern is not None and verifiers.matches(pattern, arguments, exact=mutating):
                 return index
         return None
 
