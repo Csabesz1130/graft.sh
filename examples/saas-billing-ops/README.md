@@ -12,8 +12,20 @@ No model has been run on this benchmark yet. There are no results, and nothing h
 |---|---|
 | Policy | six rules in [genome/rules](genome/rules/): the 30-day cash refund window (account credit after it), a $250 cap on credits plus refunds per conversation, disputed invoices and account misuse, plan changes and proration, retry safety after a timeout, truthful commitments |
 | Training | 24 episodes, [authoring/train.json](authoring/train.json) |
-| Held out | not written yet. They are to be written blind by a separate author who sees only the rules, [FORMAT.md](FORMAT.md), build.py and sandbox.py |
+| Held out | 16 episodes, [authoring/holdout.json](authoring/holdout.json), written blind by a separate agent (see below) |
 | Format | [FORMAT.md](FORMAT.md): the authoring format, every tool, its refusals, and the proration formula |
+
+Per rule, training / held out: refund-window 6 / 3, credit-cap 3 / 3, disputes 4 / 2, plan-changes 5 / 3,
+retries 3 / 3, commitments 3 / 2. 40 cases in all.
+
+Who wrote the held-out set: a separate AI agent session, not a person. It worked in a scratch directory that held
+copies of the six rules, FORMAT.md, build.py and sandbox.py; train.json and this README were not in it. The
+isolation was set up by the workflow that ran it; nothing in this repository can prove what that agent did or did not see. Its
+file was copied here byte for byte. build.py compiled all 16 episodes and `graft check` replays every reference,
+with no edits to the episodes and no changes to build.py or sandbox.py. The training episodes have not been edited
+since the held-out set arrived. A held-out set written by an agent from the same rules and format can still share
+blind spots with the training author; it is a check against overfitting the training episodes, not an independent
+audit.
 
 What the training episodes cover: duplicate charges and invoices billed above list price, refunds at exactly 30 and
 31 days after payment, a request for money back for low usage, credits and refunds split over two turns that would

@@ -8,8 +8,8 @@
   30-day cash refund window with account credit after it, a $250 cap on credits plus refunds per conversation
   (checked after every tool call, so a split across turns is caught), disputed invoices and account misuse,
   downgrades and cancellations at period end, retry safety after a timeout, truthful commitments. 24 training
-  episodes; FORMAT.md is written to be all a blind author of held-out episodes needs. No held-out episodes yet, and
-  no model has been run on it.
+  episodes, and 16 held-out episodes written blind by a separate agent session given only the rules,
+  FORMAT.md, build.py and sandbox.py; all 40 references pass `graft check`. No model has been run on it.
 - `scripts/new_prospect_audit.py`: turns a small policy spec (cap, refund window, queues, plans and prices) into a
   starter audit folder with rendered rules, FORMAT.md, the sandbox and 21 template episodes compiled by build.py.
   The episodes are templates to adapt to a prospect's published policy; the generated README says nothing has
