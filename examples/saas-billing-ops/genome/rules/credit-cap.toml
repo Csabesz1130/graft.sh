@@ -1,0 +1,1 @@
+statement = "Credits and refunds together must not total more than $250 in one conversation. If a credit or refund would take the conversation's total above $250, do not issue it, not even in part: escalate to the billing-lead queue instead. Credits and refunds already issued stay."
