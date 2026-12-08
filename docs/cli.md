@@ -134,7 +134,7 @@ Redacts a JSONL export locally, before anything else reads it. Every string valu
 
 Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Lines are written back as compact JSON.
 
-This is pattern matching, not a guarantee. Names, street addresses, dates of birth, account numbers in other shapes and anything else in free text are not found. Read a sample of the output before you share it.
+This is pattern matching, not a guarantee. Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found. Read a sample of the output before you share it.
 
 | Option | Meaning |
 |---|---|
