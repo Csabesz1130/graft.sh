@@ -75,8 +75,10 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         mode = episodes.guard_mode(state.get("guard"))     # true in a state recorded before 0.6 is "tools"
         if mode:
             # what a deployment has to enforce in its tool layer for this certificate to describe it
-            limits = {canonical(rule): rule for case in genome.cases if case.episode is not None
-                      for rule in case.episode.invariants}
+            # (an invariant marked "guard": false pins one case's answer: the guard ignored it, and so may a deployment)
+            enforced = [{k: v for k, v in rule.items() if k != "guard"} for case in genome.cases
+                        if case.episode is not None for rule in episodes.enforceable(case.episode.invariants)]
+            limits = {canonical(rule): rule for rule in enforced}
             guard = {"mode": mode, "invariants": [limits[k] for k in sorted(limits)], "refuse_repeated_changes": True,
                      "intercept_commitments": mode == "full"}
         cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")), "guard": guard,

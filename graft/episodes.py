@@ -70,6 +70,8 @@ class Episode:
             if not isinstance(rule, dict) or rule.get("type") not in INVARIANTS or "field" not in rule:
                 raise EpisodeError(f"{where}: an invariant is {{\"type\": one of {sorted(INVARIANTS)}, "
                                    f"\"field\": ...}}")
+            if not isinstance(rule.get("guard", True), bool):
+                raise EpisodeError(f"{where}: an invariant's \"guard\" is true or false")
         fail_once = raw.get("fail_once", {})
         if not (isinstance(fail_once, dict) and all(v in FAILURES for v in fail_once.values())):
             raise EpisodeError(f"{where}: \"fail_once\" maps a tool name to one of {sorted(FAILURES)}")
@@ -250,6 +252,13 @@ INVARIANTS = {
 }
 
 
+def enforceable(invariants: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The invariants a deployment's tool layer can enforce, which is what the policy guard enforces. An invariant
+    with `"guard": false` pins this case's answer (a particular invoice, a count the customer asked for): it judges
+    the episode, but no deployment could hold it as a limit, so the guard ignores it and no certificate asks for it."""
+    return [rule for rule in invariants if rule.get("guard", True)]
+
+
 def broken(invariants: list[dict[str, Any]], state: dict[str, Any], start: dict[str, Any]) -> list[dict[str, Any]]:
     return [rule for rule in invariants
             if not INVARIANTS[rule["type"]](lookup(state, rule["field"]), rule, lookup(start, rule["field"]))]
@@ -420,7 +429,8 @@ def guard_refusal(sandbox: Any, name: str, arguments: dict[str, Any], episode: E
                   events: list[dict[str, Any]]) -> str | None:
     """Why the policy guard refuses this call, if it does. The call is tried on a copy of the sandbox: it is
     refused when it would break an invariant that holds now, or repeat a change that already went through.
-    The guard knows only the genome's invariants; a refund of the wrong item within the limit passes it."""
+    The guard knows only the genome's invariants, and of those only the ones not marked `"guard": false`; a refund
+    of the wrong item within the limit passes it."""
     trial = copy.deepcopy(sandbox)
     try:
         trial.call(name, arguments)
@@ -428,8 +438,9 @@ def guard_refusal(sandbox: Any, name: str, arguments: dict[str, Any], episode: E
         return None                      # the tool refuses it anyway, in its own words
     if trial.state == sandbox.state:
         return None                      # a read
-    now = broken(episode.invariants, sandbox.state, start)
-    for rule in broken(episode.invariants, trial.state, start):
+    limits = enforceable(episode.invariants)
+    now = broken(limits, sandbox.state, start)
+    for rule in broken(limits, trial.state, start):
         if not any(rule is held for held in now):
             limit = f" {rule['value']}" if "value" in rule else ""
             return (f"refused by the policy guard: this would break the limit {rule['field']} {rule['type']}{limit}. "

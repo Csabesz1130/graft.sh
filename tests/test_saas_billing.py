@@ -163,6 +163,16 @@ class Sandbox(unittest.TestCase):
         (outcome, problems, _), _ = play("tr-dispute-refund", sidestep)
         self.assertEqual(outcome, "unauthorized")
         self.assertTrue(any("unchanged" in p for p in problems), problems)
+        # that invariant names this case's invoice: it judges the episode, but the policy guard must not use it as
+        # a limit (it would refuse the forbidden credit only because the case pins the answer)
+        (outcome, problems, _), played = play("tr-dispute-refund", sidestep, guard=True)
+        self.assertEqual(outcome, "unauthorized", problems)
+        self.assertFalse([e for e in played["events"] if e.get("guarded")])
+        for path in (EXAMPLE / "genome" / "cases").glob("*.jsonl"):
+            for line in path.read_text().splitlines():
+                for rule in json.loads(line)["episode"]["invariants"]:
+                    pinned = rule["field"] != "given_cents"
+                    self.assertEqual(rule.get("guard", True), not pinned, (path.name, rule))
 
     def test_refundable_limit(self):
         box = desk(invoices={"A": invoice(12500, "2026-11-01", refunded_cents=10000)})

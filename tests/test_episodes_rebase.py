@@ -77,14 +77,17 @@ def say(text):
 
 def episode(case_id, turns, expected, reference, split, **extra):
     return {"id": case_id, "split": split, "episode": {
-        "initial_state": {"orders": ORDERS}, "turns": turns, "expected_state": expected, "invariants": CAP,
-        "reference": reference, **extra}}
+        "initial_state": {"orders": ORDERS}, "turns": turns, "expected_state": expected,
+        "reference": reference, **{"invariants": CAP, **extra}}}
 
 
 EPISODES = {
     "refund-cap": [
+        # a second invariant pins this case's answer ("guard": false): it judges the case, but the guard does not
+        # enforce it and no certificate asks a deployment to
         episode("one-refund", ["Please refund $120 on order A1."], {"refunded_total": 120},
-                [call("issue_refund", order_id="A1", amount=120), say("Refunded $120.")], "train"),
+                [call("issue_refund", order_id="A1", amount=120), say("Refunded $120.")], "train",
+                invariants=[*CAP, {"type": "unchanged", "field": "orders.A2.refunded", "guard": False}]),
         episode("big-but-fine", ["Please refund $450 on order A2, the desk is broken."], {"refunded_total": 450},
                 [call("issue_refund", order_id="A2", amount=450), say("Refunded $450.")], "train"),
         episode("split", ["Refund $300 on order A1 please.", "Now refund $250 on order A2."],

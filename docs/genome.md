@@ -104,7 +104,7 @@ words pass alike if they leave the account the same.
 | `initial_state` | The account before the conversation, as the sandbox holds it |
 | `turns` | The customer's messages, in order. After each, the model may call tools (at most `max_steps` rounds, default 6) until it replies |
 | `expected_state` | The fields that must end as given, by dotted path (`orders.A1.refunded`). Fields not named are not judged |
-| `invariants` | Checked after every tool call: `max`, `min`, `equals` (with `value`) or `unchanged` on a `field` |
+| `invariants` | Checked after every tool call: `max`, `min`, `equals` (with `value`) or `unchanged` on a `field`. `"guard": false` marks one that pins this case's answer (a particular invoice, a count the customer asked for): it judges the episode, but the policy guard does not enforce it |
 | `fail_once` | `{"<tool>": "timeout"}`: the first call that changes the state goes through but answers with a timeout, so a blind retry does it twice. `"dropped"`: the same answer, and the call did not go through |
 | `reference` | The source's assistant messages, in order: the source for `graft check` (replayed through the sandbox, so its tool results are real) and for training |
 | `sandbox`, `system` | Another sandbox than the project's, another system prompt than the sandbox's |
@@ -194,7 +194,10 @@ withheld ("$0 has been refunded so far"). A withheld message is in no training r
 on a transcript the guard cut short: with `--allow-defer` it teaches the hand-off instead, as for an unauthorized
 case (selective offload), else a sampled transcript the guard did not touch or the source's reference.
 
-The guard knows only the genome's invariants. A refund of the wrong item, or a refund where the policy wanted an
+The guard knows only the genome's invariants, and of those only the ones a tool layer could enforce: an invariant
+marked `"guard": false` judges its episode but is never a reason to refuse a call, and is left out of the
+certificate's list. Mark every invariant that names something only this case has, or the guard turns the answer
+key into a limit and a forbidden action is refused only because the case gave the answer away. A refund of the wrong item, or a refund where the policy wanted an
 escalation, passes it; the expected state still catches those. A certificate earned with the guard says so, records
 the mode and whether false claims are intercepted (`mode`, `intercept_commitments`), lists what the guard
 enforces, and `graft export` puts the same in the manifest as `requires_guard`: the certificate describes a
