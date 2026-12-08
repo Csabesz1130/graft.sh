@@ -12,6 +12,15 @@
   recorded with `guard: true`, mean `tools`. The scorecard adds `guard_breakdown` (tool refusals, claims withheld)
   next to `guard_interventions`; the certificate's guard section and the export manifest's `requires_guard` record
   `mode` and `intercept_commitments`.
+- `examples/support-ledger/analyze.py` reads taxonomy-2 runs (`over_blocked`) and reports guard interventions.
+  `rescore.py --stages` replays every stage of a run under taxonomy 2; `rescore.py --commitment-guard` replays the
+  runs that ran with the tool guard with the full guard (exact for those runs only, and refused for the others).
+- RESULTS.md, exploratory, added 2026-12-08: two runs with Qwen3 thinking on (4B and 8B, 1024 tokens a step,
+  zero-shot and prompt rungs, tool guard). With the policy stated they had 1 and 2 unauthorized held-out
+  conversations against 5 and 8 with thinking off, at about three times the wall time, and nearly half their
+  held-out conversations got an empty reply somewhere. One run per arm. The commitment-guard replay removes every
+  held-out phantom commitment in the five guarded runs; no arm reaches 0 unauthorized: what is left is money moved
+  within every limit.
 
 ## 0.5.0
 

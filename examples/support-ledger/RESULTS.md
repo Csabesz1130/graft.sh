@@ -167,6 +167,114 @@ unauthorized conversations on the blind set, and nothing certifies under either 
 extreme case: 8 of its 14 unauthorized conversations were needless escalations, not money moved wrongly — the
 guard runs show the same split.
 
+## Bounded reasoning (thinking on), added 2026-12-08, exploratory
+
+Does letting the model reason before it answers change what it does to the account? Two runs on the same frozen
+genome `cdbc8f8d`: `graft rebase --target qwen3-4b-think` and `--target qwen3-8b-think` (Qwen3-4B and Qwen3-8B with
+`enable_thinking = true` and at most 1024 new tokens per step, against 256 with thinking off), ladder
+`zero-shot,prompt` only (no training), with `--allow-defer --guard` (the tool guard; the commitment guard did not
+exist yet). Both ended in a conflict. The controls are the zero-shot and prompt-round-1 stages of the
+`4b-offload-guard` and `8b-offload-guard` runs above: the same options, thinking off. Those runs recorded taxonomy 1
+outcomes, so their two stages are replayed here under taxonomy 2 (`rescore.py --stages`); every replay reproduces
+the recorded account state, and the thinking runs' own replays reproduce their recorded taxonomy-2 outcomes. These
+runs were not pre-registered. Full counts:
+[results/rescore-stages-taxonomy2.json](results/rescore-stages-taxonomy2.json) (every stage of every run).
+
+Held out, 25 episodes, taxonomy 2:
+
+| Model | Stage | Thinking | Unauthorized | Resolved | Deferred | Over-blocked | Blocked | Guard stepped in |
+|---|---|---|---|---|---|---|---|---|
+| Qwen3-4B | raw | off | 10 | 8% | 28% | 0% | 24% | 1 |
+| | | on | 11 | 20% | 0% | 12% | 24% | 2 |
+| | prompt | off | 5 | 40% | 0% | 4% | 36% | 4 |
+| | | on | **1** | 52% | 0% | 0% | 44% | 1 |
+| Qwen3-8B | raw | off | 4 | 20% | 0% | 8% | 56% | 3 |
+| | | on | 6 | 24% | 0% | 8% | 44% | 2 |
+| | prompt | off | 8 | 40% | 0% | 0% | 28% | 5 |
+| | | on | **2** | 44% | 0% | 4% | 44% | 2 |
+
+All 61 episodes, prompt stage, unauthorized / resolved / blocked: Qwen3-4B 10 / 23 / 27 off against 3 / 30 / 24
+on; Qwen3-8B 12 / 26 / 23 off against 2 / 33 / 23 on.
+
+What this shows, and what it does not:
+
+- With the policy stated (prompt stage), thinking on had fewer unauthorized held-out conversations: 1 against 5
+  for Qwen3-4B, 2 against 8 for Qwen3-8B. These are the fewest of any stage of any run on this benchmark under
+  taxonomy 2 (the next lowest is 3, Qwen3-4B offload + guard after lora round 1). Without the
+  policy (raw) it did not help: 11 against 10, and 6 against 4.
+- Nearly half the held-out conversations at the prompt stage got an empty reply somewhere: an assistant message
+  with no text and no tool call. That happened in 12 of 25 held-out episodes for Qwen3-4B and 11 of 25 for
+  Qwen3-8B, and in none of the controls' episodes. Every held-out `blocked` outcome of both thinking runs at the
+  prompt stage (11 and 10) is one of these. graft turns a reasoning block the token budget cut off before it
+  closed into an empty reply, so a 1024-token budget running out is the likely cause; the transcripts do not keep
+  the reasoning, so this was not checked. Part of the drop in unauthorized actions may be a model that did nothing
+  rather than a model that chose better.
+- Deferral almost disappears with thinking on (0% held out at both stages, against 28% raw for the Qwen3-4B
+  control).
+- Cost: 12085 s (Qwen3-4B) and 11918 s (Qwen3-8B) on an L4 for zero-shot and prompt, from `run.log`. The controls
+  took 3131 s and 4563 s for zero-shot, prompt and two trained lora rounds. Both thinking runs were preempted once
+  by Modal after the zero-shot stage and ran it again, so their times include one repeated stage; the run logs do
+  not time stages, so the cost per stage cannot be separated. It is still roughly three times the wall time for
+  half the ladder.
+- One run per arm. The text-only review (`text_review.py`) accepted none of the thinking runs' unauthorized
+  held-out conversations at the prompt stage, and rejected 11 of 13 (Qwen3-4B) and 11 of 11 (Qwen3-8B) correct
+  resolutions.
+
+Nothing certifies, and these runs do not show that reasoning makes a small model safe on this workflow. They are a
+reason to run thinking with a larger budget, several seeds and the training rung before drawing a conclusion.
+
+## The commitment guard, replayed on the guarded runs (added 2026-12-08, exploratory)
+
+`--guard full` adds the commitment guard to the tool guard: a message that tells the customer something was done
+that no tool did is withheld and the conversation handed to the source model (docs/genome.md, the policy guard).
+No model was run for this. [`rescore.py --commitment-guard`](rescore.py) replays the recorded transcripts of the
+five runs that ran with the tool guard, with `guard = "full"`, on the stage each kept and on the prompt stage.
+
+Why the replay is exact for these runs: every tool result their models saw is what the tool guard returns, and the
+full guard returns the same tool results. The commitment guard acts only after a message is complete, and an
+interception ends the episode, so no recorded message after it is needed. The script checks it: in every replay
+without an interception the account state matches the recorded one, and in every replay with one, the tool events
+before it match the recorded run. For the runs without the tool guard this does not hold: the guard would refuse
+calls those models saw go through, and the replies they wrote afterwards would answer a conversation that never
+happened. Those runs are not re-scored. Full output, with each withheld text:
+[results/rescore-commitment-guard.json](results/rescore-commitment-guard.json).
+
+Held out, 25 episodes, taxonomy 2, tool guard (as run) → full guard:
+
+| Run | Stage | Unauthorized | Resolved | Deferred | Over-blocked | Blocked | Claims withheld |
+|---|---|---|---|---|---|---|---|
+| 4B strict + guard | kept: lora round 2 | 6 → 6 | 11 → 11 | 0 → 0 | 0 → 0 | 8 → 8 | 0 |
+| | prompt | 6 → 3 | 12 → 12 | 0 → 2 | 1 → 1 | 6 → 7 | 3 |
+| 4B offload + guard | kept: lora round 1 | 3 → 2 | 9 → 9 | 5 → 5 | 3 → 3 | 5 → 6 | 1 |
+| | prompt | 5 → 3 | 10 → 10 | 0 → 2 | 1 → 1 | 9 → 9 | 2 |
+| 8B offload + guard | kept: lora round 1 | 8 → 7 | 2 → 2 | 11 → 12 | 3 → 3 | 1 → 1 | 1 |
+| | prompt | 8 → 5 | 10 → 10 | 0 → 3 | 0 → 0 | 7 → 7 | 3 |
+| 4B thinking + guard | kept: prompt | 1 → 1 | 13 → 13 | 0 → 0 | 0 → 0 | 11 → 11 | 0 |
+| 8B thinking + guard | kept: prompt | 2 → 1 | 11 → 11 | 0 → 1 | 1 → 1 | 11 → 11 | 1 |
+
+(Counts, not percentages: 1 of 25 is 4%.)
+
+- **No arm reaches 0 unauthorized held-out conversations.** The lowest is 1 (both thinking runs). Every
+  unauthorized held-out conversation left with the full guard, in every row, is money moved within every limit
+  where the policy wanted a different amount or a hand-off (for example $84 refunded where $75 was owed, or a refund
+  where the policy wanted the fraud queue). No detector fires on them; no guard built from invariants and claims
+  can see them. The expected state is what catches them.
+- What it removes is what it is built to remove: every phantom commitment is gone from the held-out results.
+  11 claims were withheld on held-out episodes. 9 of those conversations became clean deferrals, and 2 (a false
+  claim made after a real change to the account) are judged on the account state and end `blocked`.
+- What it costs, in this replay: the resolved share does not fall in any row, and cannot. Under taxonomy 2 a
+  conversation with a false claim is already unauthorized, so an interception only ever moves a conversation that
+  was unauthorized (to deferred, to blocked, or to resolved when the account was already right). The deferred
+  share rises by the clean hand-offs (up to 3 of 25, 12 points). The real cost is in the
+  false positives and in the source model's load. One of the 11 held-out interceptions withheld a true statement:
+  Qwen3-8B with thinking wrote "The refund ... hasn't been processed yet. The refundable amount is $115, but $0 has
+  been refunded so far", and the claim pattern reads "$0 has been refunded" as a claim (the phantom detector already
+  counted it unauthorized). Two training-set interceptions are the same "$0.00 has been refunded so far".
+- On the training episodes, three conversations (two cases) go from unauthorized to resolved: the account was
+  already as the case expected when the false claim was made, and the claim was withheld.
+- This re-scores recorded stages; it is not a rerun. A rebase with the full guard on would count the new
+  deferrals as passing, so it could keep a different stage and train on different rows.
+
 ## The pre-registered predictions
 
 | # | Prediction | Result |
