@@ -272,11 +272,12 @@ WITHHELD = "withheld_by_commitment_guard"     # an intercepted message's text: i
 def guard_mode(value: Any) -> str | None:
     """The policy guard's mode from a flag, a graft.toml value or a recorded state: None (off), "tools" (refuse
     tool calls that break an invariant or repeat a change) or "full" (tools, and intercept a message that tells
-    the customer something was done that no tool did). `true` is "tools": what it meant before "full" existed."""
-    if value is None or value is False or value == "" or value == "off":
+    the customer something was done that no tool did). `true` is "tools": what it meant before "full" existed, and
+    a number reads as 0.5 read it (0 off, any other "tools")."""
+    if value is None or value == "" or value == "off":
         return None
-    if value is True:
-        return "tools"
+    if isinstance(value, int):           # bool included
+        return "tools" if value else None
     if value in GUARD_MODES:
         return value
     raise EpisodeError(f"guard is true, \"tools\" or \"full\", not {value!r}")

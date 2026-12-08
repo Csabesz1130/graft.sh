@@ -24,5 +24,6 @@ python3 text_review.py .graft/grafts/qwen3-4b/*/evals/*.json  # a text-only revi
 `summarize.py` builds the tables in RESULTS.md from six rebase folders; `results/` holds their certificates and
 per-stage numbers.
 `rescore.py` re-judges recorded runs by replaying their transcripts through the sandbox, without a model:
-under taxonomy 2 (`rescore.py <runs>`, kept stage; `--stages`, every stage), and with the commitment guard on
-(`--commitment-guard`, only for runs that ran with the tool guard).
+under taxonomy 2 (`rescore.py <runs>`, kept stage of the twelve arms; `--stages`, every stage of those and the two
+thinking runs), and with the commitment guard on (`--commitment-guard`, only for runs that ran with the tool guard,
+on the kept and the prompt stage).

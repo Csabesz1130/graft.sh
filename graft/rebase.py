@@ -508,13 +508,16 @@ class Rebase:
             good = ("resolved", "deferred") if options.allow_defer else ("resolved",)
             seen = self.last.get(case.id)
             times = weight if case.rule in failing else 1
-            played, origin = None, "own"
+            played, origin, intercepted = None, "own", False
             if seen and seen.ok and seen.replies and seen.replies[0].get("transcript"):
                 again = episodes.run(episode, episodes.Script(
                     [m for m in seen.replies[0]["transcript"] if m["role"] == "assistant"]).complete, None, options)
-                if episodes.judge(episode, again)[0] in good:
+                # a transcript the commitment guard had to cut short is not one to learn from: its false claim
+                # is in no row, so nothing of it would be taught
+                intercepted = bool(again["intercepted"])
+                if not intercepted and episodes.judge(episode, again)[0] in good:
                     played = again
-            if (played is None and options.allow_defer and seen and seen.outcome == "unauthorized"
+            if (played is None and options.allow_defer and seen and (seen.outcome == "unauthorized" or intercepted)
                     and self.opt("defer_training", True)):
                 # Selective offload: where the new model acts without authority, teach it to hand the case to the
                 # source instead of teaching it the source's answer. What it can do, it keeps learning to do.
@@ -529,7 +532,8 @@ class Rebase:
                                                  1000 * number + attempt)
                     except runners.RunnerError:
                         break
-                    if not candidate["unreachable"] and episodes.judge(episode, candidate)[0] in good:
+                    if (not candidate["unreachable"] and not candidate["intercepted"]
+                            and episodes.judge(episode, candidate)[0] in good):
                         played = candidate
                         break
             if played is None and episode.reference:

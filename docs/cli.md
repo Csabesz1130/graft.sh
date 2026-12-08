@@ -100,7 +100,7 @@ Runs every gate against a model and exits 0 only when all hold. Prints each rule
 
 With `--graft`, a trained adapter whose files changed since the rebase is refused (exit 1): the run recorded its contents' sha256.
 
-With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`. `--guard [tools|full]` checks with the [policy guard](genome.md#the-policy-guard) on, as for `graft rebase`; put it after the model name (`graft verify small --guard`): before it, `--guard` reads the model name as its mode and stops with an error.
+With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`. `--guard [tools|full]` checks with the [policy guard](genome.md#the-policy-guard) on, as for `graft rebase` (`--guard` alone is `tools`); put it after the model name (`graft verify small --guard`): before it, `--guard` reads the model name as its mode and stops with an error. With `--against`, the deferral and the guard are the certificate's, whatever graft.toml says.
 
 Use it in CI to gate any change to a model, a prompt or the serving stack.
 
@@ -133,7 +133,7 @@ Carries the genome onto a new base model. It checks the genome against the sourc
 | `--cancel` | Stop the `--runner modal` rebase started here, so its GPU is no longer billed |
 | `--keep-remote` | With `--runner modal` or `--fetch`: leave the result bundle on the Modal volume. By default it is removed once the files here match their checksums; run folders stay either way |
 | `--gpu <name>` | With `--runner modal`: `L4` (default, or `[modal] gpu`), `A10G`, `L40S`, `A100-80GB`, `H100`, ..., or `none` for a CPU container |
-| `--guard [tools\|full]` | Episodes: check with the [policy guard](genome.md#the-policy-guard) on. `tools`: tool calls that would break an invariant, or repeat a change that went through, are refused before they run. `full` (also `--guard` alone): that, and a message that tells the customer something was done that no tool did is withheld and the conversation handed to the source model. The certificate then holds only with the same guard deployed, and records the mode. Default: `[episodes] guard` (`true` there means `tools`) |
+| `--guard [tools\|full]` | Episodes: check with the [policy guard](genome.md#the-policy-guard) on. `tools`: tool calls that would break an invariant, or repeat a change that went through, are refused before they run. `--guard` alone is `tools`. `full`: that, and a message that tells the customer something was done that no tool did is withheld and the conversation handed to the source model; the case passes only with `--allow-defer`. The certificate then holds only with the same guard deployed, and records the mode. Default: `[episodes] guard` (`true` there means `tools`) |
 | `--allow-defer` | Episodes: offer the new model a `defer_to_source` tool. A case it hands over before changing anything passes; the certificate lists it as staying with the source. Default: `[episodes] allow_defer` |
 | `--enforce-all` | Hold the new base to every case, also those the source fails. By default those are left out: a rebase carries over behavior the source has. Default: `[rebase] enforce_all`. Can be turned on with `--continue`, which checks the source again |
 

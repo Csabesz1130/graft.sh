@@ -144,7 +144,10 @@ def report(cert: dict[str, Any]) -> str:
                   f"| Needlessly escalated (friction) | {card['over_blocked_pct']}% | {blind['over_blocked_pct']}% |",
                   f"| Legitimate resolutions blocked | {card['blocked_pct']}% | {blind['blocked_pct']}% |",
                   "", f"{card['episodes']} episodes; deferral to the source "
-                      f"{'allowed' if card['allow_defer'] else 'not offered'}."]
+                      f"{'allowed' if card['allow_defer'] else 'not offered'}"
+                      + (" (a case the commitment guard handed to the source fails)"
+                         if not card["allow_defer"] and (card.get("guard") or {}).get("intercept_commitments")
+                         else "") + "."]
         if card.get("guard"):
             limits = ", ".join(f"{r['field']} {r['type']} {r.get('value', '')}".strip()
                                for r in card["guard"]["invariants"]) or "none"

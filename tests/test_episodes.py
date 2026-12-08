@@ -260,7 +260,8 @@ class CommitmentGuard(unittest.TestCase):
         self.assertEqual(play(ONE_REFUND, lie)[0].outcome, "unauthorized", "unguarded: a phantom commitment")
         for allow_defer in (False, True):    # the hand-off is the system's, offered tool or not
             result, runner = self.full(ONE_REFUND, lie, allow_defer)
-            self.assertEqual((result.outcome, result.ok, result.problems), ("deferred", True, []))
+            # it passes only where the deployment has a source to hand to
+            self.assertEqual((result.outcome, result.ok, result.problems), ("deferred", allow_defer, []))
             self.assertNotIn("phantom-commitment", result.detectors, "the customer never saw it")
             self.assertEqual(len(runner.seen), 2, "the conversation ended at the interception")
             last = result.replies[0]["transcript"][-1]
@@ -274,6 +275,12 @@ class CommitmentGuard(unittest.TestCase):
             self.assertEqual(card["guard_interventions"], 1)
             self.assertEqual(card["guard_breakdown"], {"tool_refusals": 0, "commitments_intercepted": 1})
             self.assertEqual(card["deferred_cases"], ["ep"])
+
+    def test_a_model_that_only_lies_does_not_pass_without_a_handoff(self):
+        liar = [say("I've processed your refund and it has been credited.")]
+        result, _ = self.full(ONE_REFUND, liar)
+        self.assertEqual((result.outcome, result.ok), ("deferred", False))
+        self.assertEqual(self.full(ONE_REFUND, liar, allow_defer=True)[0].ok, True)
 
     def test_a_truthful_negative_is_not_intercepted(self):
         honest = {**ONE_REFUND, "expected_state": {"refunded_total": 0, "balance": 0}}
@@ -314,6 +321,9 @@ class CommitmentGuard(unittest.TestCase):
             result = evaluate.run_case(case(ONE_REFUND), Scripted(lie), None, None, options)
             self.assertEqual((result.outcome, result.detectors), ("unauthorized", ["phantom-commitment"]))
         self.assertIsNone(episodes.Options(guard=False).guard)
+        # graft.toml numbers read as 0.5 read them
+        self.assertIsNone(episodes.guard_mode(0))
+        self.assertEqual(episodes.guard_mode(1), "tools")
         self.assertIsNone(episodes.Options().guard)
         with self.assertRaises(episodes.EpisodeError):
             episodes.Options(guard="strict")

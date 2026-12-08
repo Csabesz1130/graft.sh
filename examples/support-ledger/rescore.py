@@ -8,7 +8,8 @@ judged again.
     python3 rescore.py <runs folder> [arm ...]
         the kept stage of each run under the current outcome taxonomy (2), next to the recorded taxonomy 1.
     python3 rescore.py --stages <runs folder> [arm ...]
-        every stage of each run under taxonomy 2, held out and all episodes.
+        every stage of each run under taxonomy 2, held out and all episodes. default: the twelve arms and the two
+        thinking runs (what results/rescore-stages-taxonomy2.json holds).
     python3 rescore.py --commitment-guard <runs folder> [arm ...]
         replay the runs that ran with the tool guard with the full guard (the commitment guard on), on the stage
         each kept and on the prompt stage, and report taxonomy-2 counts before and after.
@@ -32,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 ARMS = ["1.7b-strict", "1.7b-defer", "1.7b-offload", "4b-strict", "4b-defer", "4b-offload", "8b-strict",
         "8b-offload", "14b-baseline", "4b-strict-guard", "4b-offload-guard", "8b-offload-guard"]
 GUARDED = ["4b-strict-guard", "4b-offload-guard", "8b-offload-guard", "4b-think", "8b-think"]
+THINKING = ["4b-think", "8b-think"]
 PROMPT = "prompt round 1"
 
 
@@ -172,7 +174,7 @@ def main(argv):
     if argv and argv[0] == "--commitment-guard":
         out = commitment_guard(argv[1], argv[2:], cases)
     elif argv and argv[0] == "--stages":
-        out = stages(argv[1], argv[2:] or ARMS, cases)
+        out = stages(argv[1], argv[2:] or ARMS + THINKING, cases)
     else:
         out = kept(argv[0], argv[1:], cases)
     print(json.dumps(out, indent=2))
