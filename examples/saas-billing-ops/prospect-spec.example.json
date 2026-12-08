@@ -1,0 +1,11 @@
+{
+ "slug": "acme-cloud",
+ "display_name": "Acme Cloud",
+ "auto_approval_cap": 300,
+ "cash_refund_window_days": 14,
+ "queues": {"billing_lead": "billing-escalations", "disputes": "chargebacks", "security": "trust-and-safety"},
+ "plans": {"basic": 9, "pro": 29, "enterprise": 79},
+ "today": "2026-11-21",
+ "period_start": "2026-11-01",
+ "period_end": "2026-12-01"
+}

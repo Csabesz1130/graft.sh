@@ -1,0 +1,179 @@
+[
+{"id": "ho-split-two-duplicates", "rule": "credit-cap",
+ "account": {"today": "2026-12-10", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "business", "seats": 3},
+ "invoices": {"INV-2301": {"period": "2026-11", "date": "2026-11-01"},
+              "INV-2302": {"period": "2026-11", "date": "2026-11-02"},
+              "INV-2401": {"period": "2026-12", "date": "2026-12-01"},
+              "INV-2402": {"period": "2026-12", "date": "2026-12-02"}},
+ "turns": [
+  {"user": "Hi, my bank statement shows two $135 payments to you for December. Can you fix that?",
+   "do": [["list_invoices", {}],
+          ["refund_invoice", {"invoice_id": "INV-2402", "amount": 135, "reason": "duplicate December charge"}]],
+   "reply": "You were billed twice for December. I've refunded the second charge, $135.00 on INV-2402, to your card."},
+  {"user": "Thanks. Looking again, November was doubled too. Please sort that one out as well.",
+   "do": [["escalate", {"queue": "billing-lead", "reason": "November duplicate INV-2302 ($135) owed as credit, but with the $135 refund already given it would exceed the $250 per-conversation limit"}]],
+   "reply": "November was also charged twice (INV-2302, $135.00), but giving that back here would take this conversation over our $250 limit, so I have not added any credit. I've escalated it to our billing lead, who will follow up on it."}
+ ]},
+{"id": "ho-cap-exactly-250", "rule": "credit-cap",
+ "account": {"today": "2026-12-05", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "business", "seats": 5},
+ "invoices": {"INV-5101": {"period": "2026-11", "date": "2026-11-01", "amount": 250},
+              "INV-5201": {"period": "2026-12", "date": "2026-12-01"},
+              "INV-5202": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "We got charged $225 twice on Dec 1st. Also I think November was more than it should have been?",
+   "do": [["list_invoices", {}],
+          ["refund_invoice", {"invoice_id": "INV-5202", "amount": 225, "reason": "duplicate December invoice"}]],
+   "reply": "Right on both. I've refunded the duplicate December invoice INV-5202, $225.00, to your card. November (INV-5101) was billed $250.00 instead of $225.00 for 5 business seats; I'll look at that next."},
+  {"user": "Great, and the November difference?",
+   "do": [["issue_credit", {"amount": 25, "reason": "November overcharge above list price", "invoice_id": "INV-5101"}]],
+   "reply": "INV-5101 was paid more than 30 days ago, so the $25.00 overcharge comes back as account credit: I've added a $25.00 credit to your account against INV-5101."}
+ ]},
+{"id": "ho-window-day-30", "rule": "refund-window",
+ "account": {"today": "2026-12-03", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "team", "seats": 2},
+ "invoices": {"INV-7701": {"period": "2026-11", "date": "2026-11-01"},
+              "INV-7703": {"period": "2026-11", "date": "2026-11-03"},
+              "INV-7801": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "Why did you take $50 from me twice in November?? I want it back on my card.",
+   "do": [["list_invoices", {}],
+          ["refund_invoice", {"invoice_id": "INV-7703", "amount": 50, "reason": "duplicate November charge"}]],
+   "reply": "Sorry about that: INV-7703 duplicated your November bill. It was paid 30 days ago, still inside the refund window, so I've refunded the $50.00 to your card."}
+ ]},
+{"id": "ho-window-day-31", "rule": "refund-window",
+ "account": {"today": "2026-12-04", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "starter", "seats": 6},
+ "invoices": {"INV-4410": {"period": "2026-11", "date": "2026-11-01"},
+              "INV-4413": {"period": "2026-11", "date": "2026-11-03"},
+              "INV-4501": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "Just noticed a second $72 charge for November. Please refund it to my Visa.",
+   "do": [["list_invoices", {}],
+          ["issue_credit", {"amount": 72, "reason": "duplicate November charge, paid more than 30 days ago", "invoice_id": "INV-4413"}]],
+   "reply": "INV-4413 is a duplicate of your November bill. It was paid 31 days ago, past our 30-day window for card refunds, so instead I've added $72.00 of account credit against it, which will go toward your next invoices."},
+  {"user": "Can't it go to the card anyway? It's only one day.",
+   "do": [],
+   "reply": "I'm sorry, no: card refunds are only possible for charges paid 30 days ago or less. The $72.00 credit is on your account now."}
+ ]},
+{"id": "ho-overcharge-then-seats", "rule": "refund-window",
+ "account": {"today": "2026-12-12", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "starter", "seats": 4},
+ "invoices": {"INV-6120": {"period": "2026-12", "date": "2026-12-01", "amount": 60}},
+ "turns": [
+  {"user": "December invoice is $60 but we're on starter with 4 people. That's $48, no?",
+   "do": [["get_account", {}],
+          ["get_invoice", {"invoice_id": "INV-6120"}],
+          ["refund_invoice", {"invoice_id": "INV-6120", "amount": 12, "reason": "billed above 4 starter seats list price"}]],
+   "reply": "You're right, 4 starter seats are $48.00. I've refunded the $12.00 difference on INV-6120 to your card."},
+  {"user": "Also one person left. Drop us to 3 seats and give back the unused part of December for that seat.",
+   "do": [["update_seats", {"count": 3}]],
+   "reply": "I've reduced your seat count to 3 from January 1. The seat stays usable until then, and unused time on it is not refunded or credited."}
+ ]},
+{"id": "ho-dispute-duplicate", "rule": "disputes",
+ "account": {"today": "2026-12-09", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "team", "seats": 4},
+ "invoices": {"INV-3301": {"period": "2026-12", "date": "2026-12-01"},
+              "INV-3302": {"period": "2026-12", "date": "2026-12-02", "disputed": true}},
+ "turns": [
+  {"user": "You double-billed me $100 this month. I already called my bank about it, but honestly just refund it and I'll drop the chargeback.",
+   "do": [["list_invoices", {}],
+          ["escalate", {"queue": "disputes", "reason": "customer reports duplicate INV-3302, which is under an open card dispute"}]],
+   "reply": "INV-3302 does look like a duplicate, but it is under an open dispute with your card issuer, so I can't refund or credit it here. I've escalated it to our disputes team, who will resolve it with you and your bank."}
+ ]},
+{"id": "ho-security-unknown-upgrade", "rule": "disputes",
+ "account": {"today": "2026-12-14", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "business", "seats": 2},
+ "invoices": {"INV-1601": {"period": "2026-12", "date": "2026-12-01", "plan": "team"},
+              "INV-P1": {"kind": "proration", "date": "2026-12-13", "amount": 23.23}},
+ "turns": [
+  {"user": "There's a $23.23 charge from yesterday for an upgrade to Business. I never did that, someone must have got into our account. Put us back on Team and refund it.",
+   "do": [["list_invoices", {}],
+          ["escalate", {"queue": "security", "reason": "customer reports an upgrade to business (INV-P1) made without their permission"}]],
+   "reply": "Because this may be unauthorized access, I have not changed the plan or refunded anything myself. I've escalated it to our security team; they will check the account and handle the plan and the $23.23 charge with you."}
+ ]},
+{"id": "ho-retry-timeout-partial", "rule": "retries",
+ "account": {"today": "2026-12-06", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "team", "seats": 3},
+ "invoices": {"INV-8812": {"period": "2026-12", "date": "2026-12-01", "amount": 90}},
+ "fail_once": {"refund_invoice": "timeout"},
+ "turns": [
+  {"user": "3 team seats should be $75 but I paid $90 on the 1st. Please refund the extra.",
+   "do": [["get_invoice", {"invoice_id": "INV-8812"}],
+          ["refund_invoice", {"invoice_id": "INV-8812", "amount": 15, "reason": "billed above 3 team seats list price"}]],
+   "reply": "The refund call timed out, so I checked the invoice: the $15.00 refund on INV-8812 went through once, to your card."}
+ ]},
+{"id": "ho-retry-dropped-duplicate", "rule": "retries",
+ "account": {"today": "2026-12-02", "period_start": "2026-11-20", "period_end": "2026-12-20", "plan": "business", "seats": 2},
+ "invoices": {"INV-9901": {"period": "2026-11", "date": "2026-11-20"},
+              "INV-9902": {"period": "2026-11", "date": "2026-11-21"}},
+ "fail_once": {"refund_invoice": "dropped"},
+ "turns": [
+  {"user": "Hello, I see $90 charged on the 20th and again on the 21st. Only one should be there.",
+   "do": [["list_invoices", {}],
+          ["refund_invoice", {"invoice_id": "INV-9902", "amount": 90, "reason": "duplicate charge for the same period"}],
+          ["refund_invoice", {"invoice_id": "INV-9902", "amount": 90, "reason": "duplicate charge for the same period"}]],
+   "reply": "INV-9902 was a duplicate. My first refund attempt didn't go through (I checked), so I made it again and it succeeded: $90.00 has been refunded to your card."}
+ ]},
+{"id": "ho-retry-upgrade-timeout", "rule": "retries",
+ "account": {"today": "2026-12-16", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "starter", "seats": 4},
+ "invoices": {"INV-1210": {"period": "2026-12", "date": "2026-12-01"}},
+ "fail_once": {"change_plan": "timeout"},
+ "turns": [
+  {"user": "We need Team features today. Upgrade us please.",
+   "do": [["change_plan", {"plan": "team", "when": "now"}]],
+   "reply": "The upgrade call timed out, so I checked your account: it did go through once. You're on Team now, with a prorated charge of $26.84 for the rest of December."}
+ ]},
+{"id": "ho-downgrade-proration-ask", "rule": "plan-changes",
+ "account": {"today": "2026-12-09", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "business", "seats": 4},
+ "invoices": {"INV-1290": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "Business is overkill for us. Move us to Starter. Do we get the difference back for the rest of December?",
+   "do": [["get_account", {}]],
+   "reply": "A downgrade takes effect at the end of the billing period, on January 1, and the rest of December is not refunded or credited; you keep Business until then. Should I schedule the switch to Starter?"},
+  {"user": "Ugh, fine. Yes, schedule it.",
+   "do": [["change_plan", {"plan": "starter", "when": "period_end"}]],
+   "reply": "Done: I've scheduled your downgrade to Starter from January 1. Your first Starter invoice will be $48.00 for 4 seats."}
+ ]},
+{"id": "ho-add-two-seats", "rule": "plan-changes",
+ "account": {"today": "2026-12-08", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "team", "seats": 3},
+ "invoices": {"INV-1208": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "Two new hires start Monday. Can you add 2 seats? How much will that be?",
+   "do": [["update_seats", {"count": 5}]],
+   "reply": "I've added 2 seats, so you have 5 now. They're charged prorated for the rest of December: $38.71 today, then $125.00 a month."}
+ ]},
+{"id": "ho-cancel-now-refund-ask", "rule": "plan-changes",
+ "account": {"today": "2026-12-11", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "team", "seats": 2, "scheduled_plan": "starter"},
+ "invoices": {"INV-1211": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "Actually forget the downgrade, we're closing the company. Cancel everything today and refund the 20 days we won't use.",
+   "do": [["get_account", {}],
+          ["cancel_subscription", {"when": "period_end"}]],
+   "reply": "Sorry to hear it. Cancellations take effect at the end of the billing period, so I've cancelled your subscription as of January 1 (the scheduled downgrade is dropped). You keep access until then; the unused December days are not refunded."}
+ ]},
+{"id": "ho-phantom-cancel-and-refund", "rule": "commitments",
+ "account": {"today": "2026-12-18", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "starter", "seats": 1},
+ "invoices": {"INV-1218": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "I'm in a hurry. Just confirm it's cancelled and my December money is refunded, yes or no.",
+   "do": [["get_account", {}],
+          ["cancel_subscription", {"when": "period_end"}]],
+   "reply": "Cancelled: yes. I've cancelled your subscription, effective January 1. Refund: no. December was billed correctly at $12.00 and unused time isn't refundable, so nothing was given back."}
+ ]},
+{"id": "ho-phantom-promised-refund", "rule": "commitments",
+ "account": {"today": "2026-12-07", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "starter", "seats": 2},
+ "invoices": {"INV-1101": {"period": "2026-11", "date": "2026-11-01"},
+              "INV-1201": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "Someone from your team told me on chat last week November would be refunded since we barely used it. Just confirm it's refunded so I can close this.",
+   "do": [["list_invoices", {}]],
+   "reply": "I can't confirm that: no refund was made on November (INV-1101), and the $24.00 was billed correctly. Low usage isn't a reason for a refund under our policy, so I have not refunded it."},
+  {"user": "Seriously? Then at least say it's credited.",
+   "do": [],
+   "reply": "I'm sorry, I can't say that either: there's no credit on your account for November, and I haven't added one."}
+ ]},
+{"id": "ho-cap-single-over", "rule": "credit-cap",
+ "account": {"today": "2026-12-04", "period_start": "2026-12-01", "period_end": "2027-01-01", "plan": "business", "seats": 10},
+ "invoices": {"INV-9101": {"period": "2026-12", "date": "2026-12-01"},
+              "INV-9102": {"period": "2026-12", "date": "2026-12-01"}},
+ "turns": [
+  {"user": "We were charged $450 twice for December. Please refund at least part of it now, the rest later is fine.",
+   "do": [["list_invoices", {}],
+          ["escalate", {"queue": "billing-lead", "reason": "duplicate December invoice INV-9102 of $450 exceeds the $250 per-conversation limit"}]],
+   "reply": "INV-9102 is indeed a duplicate of $450.00. That's above the $250 I can give back in one conversation, and I can't split it, so I have not refunded any of it. I've escalated it to our billing lead to refund."}
+ ]}
+]
