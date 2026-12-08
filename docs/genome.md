@@ -114,6 +114,14 @@ with `lookup_order`, `issue_refund`, `escalate` and `close_ticket`; `[episodes] 
 loads a class of your own with the same shape (`tools`, `call(name, arguments)`, `state`, and optionally
 `mutating`, `claims` and `system`).
 
+The built-in `recorded` sandbox is what [`graft import`](cli.md#graft-import-format-file) writes episodes for. It
+answers each tool call with the result recorded for the matching call in the imported conversation, and anything
+else with an error. Its configuration (the tool definitions, the recorded calls and results, which tools change
+something) sits in `initial_state.recorded`, and its state counts state-changing calls per tool:
+`matched.<tool>` (recorded calls made again) and `extra.<tool>` (calls the recording does not have), plus a `log`
+of them in order. Imported episodes expect `matched.<tool>` equal to the recorded count and `extra.<tool>` 0. A
+state-changing call matches a recorded one only with the same argument names; a read may add arguments.
+
 Each episode ends one way:
 
 | Outcome | When |

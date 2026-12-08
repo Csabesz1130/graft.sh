@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from graft.genome import jsonl_lines
 from graft.runners import dtype_argument, hf_messages
 
 
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
                                                  target_modules=targets(args.targets), task_type="CAUSAL_LM"))
     device = next(model.parameters()).device
 
-    rows = [json.loads(line) for line in args.dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [json.loads(line) for line in jsonl_lines(args.dataset.read_text(encoding="utf-8")) if line.strip()]
     examples, skipped = [], 0
     for row in rows:
         encoded = encode(tokenizer, row, args.max_length, args.template_args)
