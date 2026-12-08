@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.0
 
 - The commitment guard: the policy guard has two modes. `tools` is the guard as it was (refuse a tool call that
   would break an invariant or repeat a change). `full` adds a check after each assistant message: if its text

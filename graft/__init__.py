@@ -1,3 +1,3 @@
 """graft: rebase a model's verified behavior onto a new base model."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
