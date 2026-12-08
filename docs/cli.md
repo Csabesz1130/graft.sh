@@ -132,14 +132,14 @@ Redacts a JSONL export locally, before anything else reads it. Every string valu
 | `IPV6`, `IPV4` | IP addresses |
 | `PHONE` | Numbers written with a leading `+` (8 to 15 digits), or as `(415) 555-0100`, `415-555-0100`, `415.555.0100` |
 
-Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Other JSON numbers, such as a phone number stored as a number, are left alone. Every line is written back with `json.dumps` default spacing (`{"a": 1}`), non-ASCII text kept as is and the Unicode line separators (U+2028, U+2029, U+0085) escaped, so the output reads back line by line.
+Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Other JSON numbers, such as a phone number stored as a number, are left alone. OpenTelemetry span times and ids (`startTimeUnixNano`, `endTimeUnixNano`, `start_time`, `traceId`, `spanId` and their snake_case forms) are left alone when they are a number or a string of digits or hex: a 19-digit nanosecond time passes the Luhn check about one time in ten, and scrubbing it would reorder the spans for `graft import otel`. Every line is written back with `json.dumps` default spacing (`{"a": 1}`), non-ASCII text kept as is and the Unicode line separators (U+2028, U+2029, U+0085) escaped, so the output reads back line by line.
 
 This is pattern matching, not a guarantee. Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found. Read a sample of the output before you share it.
 
 | Option | Meaning |
 |---|---|
 | `--out <file>` | The new file to write. It must not exist yet; its folder must |
-| `--in-place` | Replace the input file instead. The file keeps its permissions |
+| `--in-place` | Replace the input file instead. The file keeps its permissions. On a symlink, the file it points to is scrubbed and the link stays |
 | `--salt <text>` | Placeholders become a keyed hash of the value (`<EMAIL_3fa94c1e>`), the same in every run and file with the same salt. Keep the salt secret: with it, a guessed value can be confirmed |
 | `--json` | Print the counts as JSON |
 

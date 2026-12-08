@@ -413,7 +413,8 @@ def _scrub(args: argparse.Namespace) -> int:
     source = args.file
     if not source.is_file():
         raise scrub.ScrubError(f"{source}: no such file")
-    target = source if args.in_place else args.out
+    # --in-place on a symlink scrubs the file it points to: replacing the link would leave that file as it was
+    target = source.resolve() if args.in_place else args.out
     if not args.in_place and (target.exists() or target.resolve() == source.resolve()):
         raise scrub.ScrubError(f"{target} already exists; pick a new file (or --in-place to replace the input)")
     if not target.resolve().parent.is_dir():

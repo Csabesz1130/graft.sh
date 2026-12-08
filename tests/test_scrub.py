@@ -91,6 +91,33 @@ class Review(unittest.TestCase):
         self.assertIs(out["ok"], True)
         self.assertEqual(json.loads(out["tool"]), {"card_number": "<CARD_2>"})
 
+    def test_span_times_and_ids_are_not_cards(self):
+        """A 19-digit startTimeUnixNano passes the Luhn check about one time in ten; scrubbed as a card, the
+        importer would order that span last and drop the conversation."""
+        from graft import importer, scrub
+        from tests.test_import import semconv_spans
+        times = {"s1": "1733693045123456008", "s3": "1733693045123456508", "s2": "1733693045123457008"}
+        self.assertTrue(scrub._card(times["s1"]), "the fixture is Luhn-valid")
+        lines = []
+        for span in semconv_spans():
+            sid = span["span_id"]
+            span = {k: v for k, v in span.items() if k not in ("trace_id", "span_id", "start_time")}
+            span.update(traceId="5b8efff798038103d269b633813fc60c", spanId="1234567812345670",
+                        startTimeUnixNano=times[sid], endTimeUnixNano=int(times[sid]) + 5)
+            lines.append(json.dumps({"resourceSpans": [{"scopeSpans": [{"spans": [span]}]}]}))
+        text = "\n".join(lines) + "\n"
+        scrubbed = Scrubber().lines(text)
+        self.assertNotIn("<CARD", scrubbed)
+        self.assertEqual([json.loads(line) for line in scrubbed.splitlines()], [json.loads(line) for line in lines])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scrubbed.jsonl"
+            path.write_text(scrubbed, encoding="utf-8")
+            cases, skipped, _ = importer.import_file(path, "otel", {"cancel_order"}, set(), {})
+        self.assertEqual((len(cases), skipped), (1, {}))
+        # an email in such a field is still found: only numbers and digit or hex strings are left alone
+        self.assertEqual(Scrubber().value({"spanId": "a@b.io", "startTimeUnixNano": 4111111111111111}),
+                         {"spanId": "<EMAIL_1>", "startTimeUnixNano": 4111111111111111})
+
     def test_unicode_line_separators_stay_on_one_line(self):
         from graft import importer
         rows = [{"messages": [{"role": "user", "content": "a\u2028b\u2029c\x85d a@b.io"}]}, {"n": 1}]
@@ -159,6 +186,16 @@ class Command(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no such folder", err)
         self.assertNotIn("Traceback", err)
+
+    def test_in_place_on_a_symlink_scrubs_the_file_it_points_to(self):
+        (self.root / "a").mkdir()
+        link = self.root / "a" / "link.jsonl"
+        link.symlink_to("../export.jsonl")
+        code, out, err = graft("scrub", "a/link.jsonl", "--in-place", cwd=self.root)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(link.is_symlink(), "the link stays a link")
+        self.assertNotIn("a@b.io", self.source.read_text(encoding="utf-8"))
+        self.assertNotIn("1111", self.source.read_text(encoding="utf-8"))
 
     def test_needs_out_or_in_place(self):
         self.assertEqual(graft("scrub", "export.jsonl", cwd=self.root)[0], 2)

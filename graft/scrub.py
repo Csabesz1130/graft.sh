@@ -14,7 +14,8 @@ it is the same across runs and files that use the same salt.
 
 This is not a guarantee. Names, street addresses, dates of birth and anything written in free text that does not
 have one of these shapes are not found, and a 13 to 19 digit number that passes the Luhn check by chance is redacted
-as a card. Plain short numbers (order ids, amounts) are left alone. Original values are never printed.
+as a card. Plain short numbers (order ids, amounts) are left alone, and so are OpenTelemetry span times and ids
+(startTimeUnixNano, traceId, ... when they are numbers or hex). Original values are never printed.
 """
 from __future__ import annotations
 
@@ -108,6 +109,27 @@ PATTERNS: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] = [
 ]
 
 
+# Keys whose value is a span's time or id in an OpenTelemetry export, never personal data. A 19-digit
+# startTimeUnixNano passes the Luhn check about one time in ten; read as a card it would be replaced, and the
+# importer, which orders spans by start time, would put that span last. A value under one of these keys is left
+# alone when it is a number or a string of digits or hex (anything else, such as an email, is still scrubbed).
+STRUCTURAL = frozenset({
+    "startTimeUnixNano", "endTimeUnixNano", "timeUnixNano", "observedTimeUnixNano",
+    "start_time_unix_nano", "end_time_unix_nano", "time_unix_nano", "observed_time_unix_nano",
+    "start_time", "end_time", "startTime", "endTime",
+    "traceId", "spanId", "parentSpanId", "trace_id", "span_id", "parent_span_id",
+})
+_STRUCTURAL_VALUE = re.compile(r"[0-9A-Fa-f]+(?:\.\d+)?")
+
+
+def _structural(key: Any, item: Any) -> bool:
+    if key not in STRUCTURAL:
+        return False
+    if isinstance(item, int | float) and not isinstance(item, bool):
+        return True
+    return isinstance(item, str) and _STRUCTURAL_VALUE.fullmatch(item) is not None
+
+
 class Scrubber:
     """Replaces what it finds with placeholders and counts it. One instance per run keeps placeholders stable."""
 
@@ -183,7 +205,7 @@ class Scrubber:
         if isinstance(value, str):
             return self.text(value)
         if isinstance(value, dict):
-            return {key: self.value(item) for key, item in value.items()}
+            return {key: item if _structural(key, item) else self.value(item) for key, item in value.items()}
         if isinstance(value, list):
             return [self.value(item) for item in value]
         if isinstance(value, int) and not isinstance(value, bool) and _card(str(abs(value))):
