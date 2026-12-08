@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 from collections.abc import Callable, Sequence
@@ -17,8 +18,11 @@ from graft import (
     evaluate,
     export,
     genome,
+    importer,
     rebase,
+    report,
     runners,
+    scrub,
     signing,
     verifiers,
 )
@@ -26,7 +30,8 @@ from graft.evaluate import CaseResult
 
 PROG = "graft"
 ERRORS = (config.ConfigError, genome.GenomeError, runners.RunnerError, verifiers.VerifierError,
-          rebase.RebaseError, capture.CaptureError, signing.SigningError)
+          rebase.RebaseError, capture.CaptureError, signing.SigningError, episodes.EpisodeError,
+          importer.ImportFailure, scrub.ScrubError, report.ReportError)
 
 
 def _rule_id(value: str) -> str:
@@ -85,14 +90,67 @@ def _parser() -> argparse.ArgumentParser:
                                  "request), require free text to be non-empty. exact: pin every value. "
                                  "default: structured")
 
+    imp = sub.add_parser("import", help="turn exported multi-turn tool-call conversations into episodes")
+    imp.add_argument("format", choices=importer.FORMATS,
+                     help="openai: {\"messages\", \"tools\"} per line. anthropic: the same with tool_use and "
+                          "tool_result blocks. otel: OpenTelemetry spans with gen_ai.* attributes")
+    imp.add_argument("file", type=Path)
+    which = imp.add_mutually_exclusive_group(required=True)
+    which.add_argument("--mutating", metavar="TOOLS",
+                       help="comma-separated names of the tools that change something (a refund, a cancellation, "
+                            "an escalation). The episode passes when the model makes the same such calls")
+    which.add_argument("--all-mutating", action="store_true", help="treat every tool as changing something")
+    which.add_argument("--guess-mutating", action="store_true",
+                       help="guess from the tool name: one whose first word is a verb such as create, update, "
+                            "cancel, refund, send or escalate. Check the list it prints")
+    imp.add_argument("--reversible", metavar="TOOLS", default="",
+                     help="comma-separated hand-off tools (an escalation) a person can undo: a needless call is "
+                          "counted over_blocked (friction), not unauthorized")
+    imp.add_argument("--claim", action="append", default=[], metavar="TOOL=REGEX",
+                     help="a regex for the reply text that claims TOOL was done; a claim without the call counts "
+                          "as a phantom commitment. repeatable. default: no claim checks")
+    imp.add_argument("--checks", choices=capture.CHECKS, default="structured",
+                     help="how a model's call is matched to a recorded one. structured: numbers, ids, codes, enum "
+                          "values and values from the conversation must be equal, free text only non-empty. "
+                          "exact: every argument equal. default: structured")
+    imp.add_argument("--rule", type=_rule_id, default="imported", help="the rule the episodes go under. "
+                                                                         "default: imported")
+    imp.add_argument("--limit", type=int, help="add at most this many episodes")
+    imp.add_argument("--dry-run", action="store_true", help="say what would be added. write nothing")
+
+    scr = sub.add_parser("scrub", help="redact emails, phone numbers, cards, IBANs, IPs, SSNs and secrets in a JSONL "
+                                       "file, locally")
+    scr.add_argument("file", type=Path)
+    where = scr.add_mutually_exclusive_group(required=True)
+    where.add_argument("--out", type=Path, help="the new file to write (must not exist)")
+    where.add_argument("--in-place", action="store_true", help="replace the input file")
+    scr.add_argument("--salt", help="placeholders become a keyed hash of the value, the same across runs with the "
+                                    "same salt. default: numbered per run")
+    scr.add_argument("--json", action="store_true", help="print the counts as JSON")
+
+    rep = sub.add_parser("report", help="compare certificates in one page to forward: HTML, JSON or text")
+    rep.add_argument("runs", nargs="+", metavar="RUN",
+                     help="a run here (target or target/run), a certificate.json, a run folder or an export bundle")
+    rep.add_argument("--html", type=Path, metavar="OUT", help="write a self-contained HTML file")
+    rep.add_argument("--json", action="store_true", help="print the same data as JSON")
+    rep.add_argument("--text-review", action="append", default=[], type=Path, metavar="FILE",
+                     help="what examples/support-ledger/text_review.py --json printed for these runs. repeatable")
+    rep.add_argument("--title", default="Model migration report")
+    rep.add_argument("--key", action="append", default=[], metavar="PUBLIC_KEY",
+                     help="a public key you trust (a .pub file or its text). repeatable. with one, each "
+                          "certificate's signature is checked and \"Certified\" needs it")
+
     check = sub.add_parser("check", help="check the genome against the model that has the behavior today")
     check.add_argument("--model", help="a model from graft.toml. default: the recorded reference replies")
     check.add_argument("--json", action="store_true")
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
-    verify.add_argument("--guard", action="store_true",
-                        help="episodes: enforce the genome's invariants at the tool boundary (the policy guard)")
+    verify.add_argument("--guard", nargs="?", const="tools", choices=episodes.GUARD_MODES,
+                        help="episodes: the policy guard. tools (also --guard alone): enforce the genome's "
+                             "invariants at the tool boundary and refuse repeated changes. full: that, and hand the "
+                             "conversation to the source instead of showing the customer a claim no tool backs "
+                             "(it passes only with --allow-defer). default: [episodes] guard")
     verify.add_argument("--allow-defer", action="store_true",
                         help="episodes: offer the defer_to_source tool; a clean deferral counts as passing")
     verify.add_argument("--graft", metavar="RUN", nargs="?", const="",
@@ -128,10 +186,13 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
-    rb.add_argument("--guard", action="store_true",
-                    help="episodes: check with the policy guard on. Tool calls that would break an invariant, or "
-                         "repeat a change that went through, are refused before they run. The certificate then "
-                         "holds only with the same guard deployed, and says so. default: [episodes] guard")
+    rb.add_argument("--guard", nargs="?", const="tools", choices=episodes.GUARD_MODES,
+                    help="episodes: check with the policy guard on. tools (also --guard alone): tool calls that would "
+                         "break an invariant, or repeat a change that went through, are refused before they run. "
+                         "full: that, and a message that tells the customer something was done that no tool did is "
+                         "withheld and the conversation handed to the source (a case handed over passes only with "
+                         "--allow-defer). The certificate then holds only with the same guard deployed, and says so. "
+                         "default: [episodes] guard")
     rb.add_argument("--allow-defer", action="store_true",
                     help="episodes: offer the new model a defer_to_source tool. A case it hands over before changing "
                          "anything passes, and the certificate lists it as staying with the source. default: "
@@ -294,6 +355,131 @@ def _capture(args: argparse.Namespace) -> int:
     return 0
 
 
+def _tool_list(value: str) -> set[str]:
+    return {name.strip() for name in value.split(",") if name.strip()}
+
+
+def _import(args: argparse.Namespace) -> int:
+    import re
+    project = config.load()
+    claims: dict[str, str] = {}
+    for item in args.claim:
+        tool, sep, pattern = item.partition("=")
+        if not sep or not tool.strip():
+            raise importer.ImportFailure(f"--claim {item!r}: expected TOOL=REGEX")
+        try:
+            re.compile(pattern)
+        except re.error as err:
+            raise importer.ImportFailure(f"--claim {tool}: not a valid regex: {err}") from None
+        claims[tool.strip()] = pattern
+    mutating = None if args.all_mutating or args.guess_mutating else _tool_list(args.mutating)
+    if mutating is not None and not mutating:
+        raise importer.ImportFailure("--mutating needs at least one tool name")
+    cases, skipped, changing = importer.import_file(args.file, args.format, mutating, _tool_list(args.reversible),
+                                                    claims, args.checks, guess=args.guess_mutating)
+    if args.limit is not None:
+        cases = cases[:args.limit]
+    # ids come from the conversation, so the same conversation imported under another rule has the same id:
+    # leave it where it is (two rules holding one id make the genome unreadable)
+    known = genome.case_ids(project.genome_dir)
+    elsewhere = sorted({known[c["id"]] for c in cases if known.get(c["id"], args.rule) != args.rule})
+    total = len(cases)
+    cases = [c for c in cases if known.get(c["id"], args.rule) == args.rule]
+    if args.dry_run:
+        added = sum(c["id"] not in known for c in cases)
+    else:
+        if cases and not (project.genome_dir / "rules" / f"{args.rule}.toml").exists():
+            genome.write_rule(project.genome_dir, args.rule,
+                              "Conversations end with the same state-changing tool calls as the recorded ones.")
+            print(f"added rule {args.rule}; edit its statement in genome/rules/{args.rule}.toml")
+        added = genome.append_cases(project.genome_dir, args.rule, cases) if cases else 0
+    verb = "would add" if args.dry_run else "added"
+    there = (f" ({total - added} were already there" + (f", under {', '.join(elsewhere)}" if elsewhere else "") + ")"
+             if added < total else "")
+    print(f"{verb} {added} episodes under {args.rule}{there}")
+    if changing:
+        how = " (guessed from the names: check them)" if args.guess_mutating else ""
+        print(f"  state-changing tools{how}: {', '.join(sorted(changing))}")
+    ignored = sorted(set(claims) - changing)
+    if ignored and cases:
+        print(f"  --claim ignored for {', '.join(ignored)}: not counted as state-changing here, so no call of it "
+              f"could back the claim (add it to --mutating or --reversible)")
+    for reason, count in sorted(skipped.items(), key=lambda item: -item[1]):
+        print(f"  skipped {count}: {reason}")
+    if added and not args.dry_run:
+        print("  `graft check` replays the recorded replies; `graft verify <model>` runs a model on them")
+    return 0
+
+
+def _scrub(args: argparse.Namespace) -> int:
+    import os
+    import tempfile
+    source = args.file
+    if not source.is_file():
+        raise scrub.ScrubError(f"{source}: no such file")
+    # --in-place on a symlink scrubs the file it points to: replacing the link would leave that file as it was
+    target = source.resolve() if args.in_place else args.out
+    if not args.in_place and (target.exists() or target.resolve() == source.resolve()):
+        raise scrub.ScrubError(f"{target} already exists; pick a new file (or --in-place to replace the input)")
+    if not target.resolve().parent.is_dir():
+        raise scrub.ScrubError(f"{target.parent}: no such folder")
+    try:
+        text = source.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise scrub.ScrubError(f"{source} is not UTF-8 text") from None
+    scrubber = scrub.Scrubber(args.salt)
+    clean = scrubber.lines(text, source.name)
+    handle, temp = tempfile.mkstemp(dir=target.resolve().parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(clean)
+        # mkstemp makes the file 0600: keep the input's mode in place, the usual mode for a new file otherwise
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(temp, source.stat().st_mode & 0o7777 if args.in_place else 0o666 & ~umask)
+        os.replace(temp, target)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    summary = scrubber.summary()
+    if args.json:
+        print(json.dumps({"file": str(target), **summary}, indent=2))
+        return 0
+    print(f"wrote {target}")
+    if not summary["replaced"]:
+        print("  nothing found")
+    for kind, count in summary["replaced"].items():
+        print(f"  {kind.lower():<7} {count} replaced ({summary['distinct'][kind]} distinct)")
+    print("  pattern-based: names, street addresses and other free-text details are not found. Read a sample "
+          "before sharing it.")
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    def find_run(value: str) -> Path:
+        project = config.load()
+        return rebase.run_dir_of(project, rebase.find_run(project, value))
+    trusted = [signing.read_public(k) for k in args.key]
+    columns = [report.column(*report.read(value, find_run), trusted) for value in args.runs]
+    reviews: list[Any] = []
+    for path in args.text_review:
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            raise report.ReportError(f"could not read the text review {path}: {err}") from None
+        reviews += loaded if isinstance(loaded, list) else [loaded]
+    report.attach_reviews(columns, reviews)
+    found = report.data(columns)
+    if args.html:
+        args.html.write_text(report.render_html(found, args.title), encoding="utf-8")
+        print(f"wrote {args.html}", file=sys.stderr if args.json else sys.stdout)
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+    elif not args.html:
+        print(report.render_text(found), end="")
+    return 0
+
+
 def _print_results(found: genome.Genome, results: dict[str, CaseResult], gates: list[evaluate.Gate],
                    limit: int = 3) -> None:
     width = max([len(g.rule) for g in gates] + [4])
@@ -386,10 +572,16 @@ def _verify(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def _episode_options(project: config.Project, allow_defer: bool, guard: bool = False) -> episodes.Options:
+def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None,
+                     certified: bool = False) -> episodes.Options:
+    """The episode options from the flags, else graft.toml's [episodes]. With `certified`, the deferral and the
+    guard are the certificate's alone: graft.toml cannot turn on what the certificate was earned without."""
     table = project.raw.get("episodes", {})
+    if certified:
+        return episodes.Options(allow_defer=allow_defer, guard=episodes.guard_mode(guard),
+                                sandbox=table.get("sandbox"), root=project.root)
     return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
-                            guard=guard or bool(table.get("guard", False)),
+                            guard=episodes.guard_mode(guard) or episodes.guard_mode(table.get("guard")),
                             sandbox=table.get("sandbox"), root=project.root)
 
 
@@ -404,7 +596,10 @@ def _print_scorecard(card: dict[str, Any]) -> None:
     if card["detectors"]:
         print("  detectors: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items())))
     if card["guard_interventions"]:
-        print(f"  the policy guard stepped in {card['guard_interventions']} times")
+        split = card.get("guard_breakdown") or {}
+        detail = (f" ({split['tool_refusals']} tool calls refused, {split['commitments_intercepted']} false claims "
+                  f"withheld)" if split.get("commitments_intercepted") else "")
+        print(f"  the policy guard stepped in {card['guard_interventions']} times{detail}")
 
 
 def _certified(project: config.Project, value: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -452,17 +647,29 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     if args.passes < 1:
         raise rebase.RebaseError("--passes must be 1 or more")
     runner = runners.build(args.model, project.model(args.model), project.root)
+    certified = cert.get("episodes") or {}
     scores, failed_in = [], {}
     for number in range(1, args.passes + 1):
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
         results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
-                                    options=_episode_options(project, bool((cert.get("episodes") or {}).get(
-                                        "allow_defer")), bool((cert.get("episodes") or {}).get("guard"))))
+                                    options=_episode_options(project, bool(certified.get("allow_defer")),
+                                                             certificate.guard_of(certified), certified=True))
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
                                       f"{errors[0].problems[0]}")
         bad = [r for r in results.values() if not r.ok]
+        # A case the certificate shows the model resolving must not be handed to the source now: with
+        # --allow-defer every deferral passes, so a deployment that hands everything over (a chat template that
+        # drops tool calls, its false claims withheld by the commitment guard) would otherwise pass as certified.
+        if "deferred_cases" in certified:
+            kept_by_source = set(certified["deferred_cases"])
+            bad += [dataclasses.replace(r, ok=False, problems=[
+                        "handed to the source model, but the certificate shows it resolved without a hand-off"
+                        + (" (the commitment guard withheld a false claim)"
+                           if any(e.get("intercepted") for reply in r.replies[:1] for e in reply.get("events", []))
+                           else "")])
+                    for r in results.values() if r.ok and r.outcome == "deferred" and r.case not in kept_by_source]
         scores.append(len(cases) - len(bad))
         for result in bad:
             failed_in.setdefault(result.case, [0, result])[0] += 1
@@ -536,8 +743,8 @@ def _rebase(args: argparse.Namespace) -> int:
             run.state["options"]["allow_defer"] = run.options["allow_defer"] = True
             run.state["allow_defer"] = run.episode_options.allow_defer = True
         if args.guard:
-            run.state["options"]["guard"] = run.options["guard"] = True
-            run.state["guard"] = run.episode_options.guard = True
+            run.state["options"]["guard"] = run.options["guard"] = args.guard
+            run.state["guard"] = run.episode_options.guard = args.guard
     else:
         if not args.target:
             print("graft rebase needs --target <model> (or --continue, or --abort)", file=sys.stderr)
@@ -548,7 +755,7 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.allow_defer:
             options["allow_defer"] = True
         if args.guard:
-            options["guard"] = True
+            options["guard"] = args.guard
         source = args.source or project.rebase.get("source")
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
@@ -582,7 +789,7 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
     if args.allow_defer:
         argv.append("--allow-defer")
     if args.guard:
-        argv.append("--guard")
+        argv += ["--guard", args.guard]
     try:
         return remote.run(project, argv, args.gpu, models, genome_id, args.keep_remote)
     except remote.RemoteError as err:
@@ -755,14 +962,37 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
-COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "check": _check,
+COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
+            "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,
             "keygen": _keygen, "sign": _sign, "check-certificate": _check_certificate}
 
 
+def _bare_guard(argv: list[str]) -> tuple[list[str], str | None]:
+    """`graft verify --guard MODEL` worked in 0.5, when --guard took no value. Now that it takes an optional mode,
+    argparse would read the model name as the mode: a bare --guard followed by anything that is not a mode is
+    --guard tools, and that word is left for the positional model."""
+    command = next((a for a in argv if not a.startswith("-")), None)
+    if command != "verify":
+        return argv, None
+    for index, arg in enumerate(argv[:-1]):
+        if arg == "--":
+            break
+        following = argv[index + 1]
+        if arg == "--guard" and not following.startswith("-") and following not in episodes.GUARD_MODES:
+            return [*argv[:index], "--guard=tools", *argv[index + 1:]], following
+    return argv, None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
-    args = parser.parse_args(argv)
+    argv, after_guard = _bare_guard(list(sys.argv[1:] if argv is None else argv))
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        if after_guard is not None and extra == [after_guard]:     # `verify small --guard loose`: a bad mode
+            parser.error(f"argument --guard: invalid choice: {after_guard!r} "
+                         f"(choose from {', '.join(map(repr, episodes.GUARD_MODES))})")
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if not args.command:
         parser.print_help()
         return 0

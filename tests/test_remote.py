@@ -48,6 +48,29 @@ class Packing(unittest.TestCase):
         self.assertFalse({n for n in names if n.startswith(".git/") or n.endswith(".zip")})
         self.assertEqual(set(sent), {n for n in names if n.startswith(".graft/")})
 
+    def test_only_what_a_rebase_reads_goes_up(self):
+        """The scrub-then-import workflow leaves the raw export in the folder: it must not go to Modal."""
+        write(self.root / "export.jsonl", '{"email": "jane.doe@example.com"}')
+        write(self.root / "export.clean.jsonl", '{"email": "<EMAIL_1>"}')
+        write(self.root / "notes" / "customers.csv", "jane")
+        write(self.root / "genome" / "cases" / "imported.jsonl", "{}")
+        write(self.root / "genome" / "verifiers" / "check.sh", "exit 0")
+        write(self.root / "sandbox.py", "class S: pass")
+        write(self.root / "helpers" / "util.py", "")
+        write(self.root / "scripts" / "train.sh", "")
+        write(self.root / "data" / "extra.txt", "")
+        project = config.Project(self.root, {"models": {"t": {"path": "weights"}},
+                                             "episodes": {"sandbox": "sandbox.py:S"},
+                                             "trainer": {"command": ["bash", "scripts/train.sh", "{dataset}"]},
+                                             "modal": {"include": ["data/*"]}})
+        names = self.names(remote.pack(project)[0])
+        self.assertFalse({"export.jsonl", "export.clean.jsonl", "notes/customers.csv"} & names, names)
+        for wanted in ("graft.toml", "genome/cases/imported.jsonl", "genome/verifiers/check.sh", "sandbox.py",
+                       "helpers/util.py", "scripts/train.sh", "data/extra.txt", "weights/config.json"):
+            self.assertIn(wanted, names)
+        with self.assertRaises(remote.RemoteError):
+            remote.pack(config.Project(self.root, {"modal": {"include": "data/*"}}))
+
     def test_a_run_in_progress_takes_its_adapters_along(self):
         current = self.root / ".graft" / "grafts" / "t" / "0002-bbbb"
         write(current / "state.json", json.dumps({"target": "t", "run": "0002-bbbb", "status": "conflict"}))

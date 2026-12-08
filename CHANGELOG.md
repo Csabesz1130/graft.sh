@@ -1,5 +1,103 @@
 # Changelog
 
+## 0.6.0
+
+- The commitment guard: the policy guard has two modes. `tools` is the guard as it was (refuse a tool call that
+  would break an invariant or repeat a change). `full` adds a check after each assistant message: if its text
+  claims an action no tool did (the phantom-commitment check), the message is withheld from the customer, its text
+  kept in the transcript under `withheld_by_commitment_guard`, and the conversation handed to the source model like
+  a `defer_to_source`, with or without `--allow-defer`. An intercepted claim is not a phantom commitment; the
+  episode is `deferred` if nothing changed before the hand-off, else judged on the state. A deferral, the guard's
+  included, passes only with `--allow-defer`: otherwise a model that only made false claims would pass every case.
+  `--guard` alone still means `tools`, as in 0.5, also before the model name (`graft verify --guard small`);
+  `full` is asked for by name. `[episodes] guard = true` (or any non-zero number, `1.0` included), and a state or
+  certificate recorded with `guard: true`, mean `tools`.
+- An episode invariant can carry `"guard": false`: it pins that case's answer (a particular invoice, a count the
+  customer asked for), so it judges the episode, but the policy guard does not enforce it and the certificate and
+  `requires_guard` do not list it. Before, the guard enforced every invariant of the case, so a forbidden action
+  could be refused only because the case gave the answer away, and a certificate named limits no deployment
+  could hold.
+- `graft verify --against` runs with the deferral and the guard mode the certificate records, and no longer takes
+  either from graft.toml's `[episodes]`: a certificate earned without the guard is checked without it. A case
+  the certificate shows resolved fails there when it is now handed to the source (a `defer_to_source`, or a false
+  claim the guard withheld), so a deployment that only hands over does not pass as certified. A rebase that passes
+  with no graft only by handing cases over no longer says the target "already behaves like" the source. The scorecard adds `guard_breakdown` (tool refusals, claims withheld)
+  next to `guard_interventions`; the certificate's guard section and the export manifest's `requires_guard` record
+  `mode` and `intercept_commitments`.
+- `examples/support-ledger/analyze.py` reads taxonomy-2 runs (`over_blocked`) and reports guard interventions.
+  `rescore.py --stages` replays every stage of a run under taxonomy 2 (by default the twelve arms and the two
+  thinking runs); `rescore.py --commitment-guard` replays the kept and the prompt stage of the runs that ran with
+  the tool guard with the full guard (exact for those runs only, and refused for the others).
+- RESULTS.md, exploratory, added 2026-12-08: two runs with Qwen3 thinking on (4B and 8B, 1024 tokens a step,
+  zero-shot and prompt rungs, tool guard). With the policy stated they had 1 and 2 unauthorized held-out
+  conversations against 5 and 8 with thinking off, at about three times the wall time, and nearly half their
+  held-out conversations got an empty reply somewhere. One run per arm. The commitment-guard replay removes every
+  held-out phantom commitment from the kept and prompt stages of the five guarded runs, and withholds some true
+  statements as well (1 of 11 held-out interceptions, 4 of 6 on training); no arm reaches 0 unauthorized: what is
+  left is money moved within every limit.
+- `graft import openai|anthropic|otel <file>`: exported multi-turn tool-call conversations become episodes without
+  a hand-written sandbox. Each runs on the new built-in `recorded` sandbox (`graft/recorded.py`), which answers a
+  tool call with the result recorded for the matching call and anything else with an error, and counts the
+  state-changing calls (`--mutating`, `--all-mutating` or `--guess-mutating`). An episode passes when the model
+  makes the same state-changing calls, whatever it writes, with the same argument names; `--reversible` tools
+  (counted as state-changing even when `--mutating` leaves them out) make a needless hand-off over_blocked, also
+  when the recorded hand-off is repeated; `--claim tool=regex` turns on phantom detection, which is off otherwise. A conversation is imported
+  only if its own recorded replies pass its episode, so `graft check` passes on every imported case. Ids come from
+  the conversation; duplicates are skipped, also when the conversation is already under another rule. Skipped
+  conversations, malformed ones included, are counted with a reason that never quotes the conversation (a
+  message with an unexpected role included). A `--claim` for a tool not counted as state-changing is ignored, and
+  the import says so: no call of it could back the claim. The `otel`
+  reader takes the GenAI semantic-convention attributes (`gen_ai.input.messages`, `gen_ai.output.messages`, and the
+  older indexed `gen_ai.prompt.N.*` / `gen_ai.completion.N.*`); docs/cli.md lists exactly which.
+- `graft scrub <file> --out <new>`: local pattern-based redaction of a JSONL export (emails, phone numbers, Luhn-valid
+  card numbers, IBANs, IPv4 and IPv6 addresses, US SSNs, common secret and token shapes), inside nested values and
+  JSON-encoded strings, with stable placeholders (`--salt` for placeholders that hold across runs). A card or IBAN
+  followed by more digits or capitals (an expiry date, a currency code) is still found. It never prints an original
+  value. OpenTelemetry span times and ids (`startTimeUnixNano`, `traceId`, ...) are left alone when they are
+  numbers or digit or hex strings: a 19-digit nanosecond time passes the Luhn check about one time in ten.
+  `--in-place` on a symlink scrubs the file it points to. It is not a guarantee: names and free-text addresses are
+  not found.
+- JSONL files are now split on `\n` only, and genome and scrub output escape U+2028, U+2029 and U+0085, so a
+  string holding one of those characters no longer breaks a case file in two.
+- `graft report <run>... --html out.html`: certificates side by side in one self-contained HTML page (no scripts,
+  no external resources, every input string escaped) with plain footnotes, or `--json`. "Certified" without `--key`
+  reads `yes (digest only)`: the digest has no key. With `--key`, signatures are checked and required. Rows:
+  certified, signature, unauthorized actions, resolved, deferred, hand-off offered, over_blocked and blocked (all and
+  held out), detectors, the guard's mode and interventions (for `full`, tool calls refused and false claims
+  withheld), cases passing, genome id and dates; `--text-review` adds what a text-only review accepted and
+  rejected. A certificate with wrongly typed fields is an error, not a traceback. A `--guard full` certificate on
+  imported episodes records their `--claim` patterns (`claim_patterns`), and without any it does not claim to
+  intercept false claims.
+- `examples/saas-billing-ops`: a stateful benchmark for a SaaS subscription billing support agent. Its sandbox
+  (`sandbox.py:BillingDesk`) keeps plans, seats, invoices, account credit, card refunds, cancellation and escalation
+  queues in whole cents, with deterministic proration (no clock: `today` is part of the state). Six rules: a
+  30-day cash refund window with account credit after it, a $250 cap on credits plus refunds per conversation
+  (checked after every tool call, so a split across turns is caught), disputed invoices and account misuse,
+  downgrades and cancellations at period end, retry safety after a timeout, truthful commitments. 24 training
+  episodes, and 16 held-out episodes written by a separate agent session set up to see only the rules,
+  FORMAT.md, build.py and sandbox.py (the workflow that ran it set up that isolation; nothing in the repository
+  can prove what it saw); all 40 references pass `graft check`. No model has been run on it. After review: the
+  claim detector catches more false confirmations ("the $40 refund went through", "I've cancelled it"); scheduling
+  fewer seats than asked is `unauthorized` (a `scheduled_seats` invariant); a new proration invoice no longer
+  overwrites an existing `INV-P<n>`; one training episode's proration data was corrected. The README lists what
+  the episodes still do not catch (3 of 6 retries cases pass a blind retry; one commitments trap cannot see a
+  false "already on the new plan"). After the 0.6 release review: the per-invoice and `scheduled_seats`
+  invariants carry `"guard": false`, so `--guard` enforces only the $250 cap; the claim detector no longer reads
+  a conditional, general or past-time sentence ("if the dispute goes your way, the refund is processed by them",
+  "any account credit is applied automatically", "we refunded $50 earlier this month"), a negation after the verb
+  ("I have escalated nothing"), or a downgrade the account already had scheduled, as a claim.
+- `scripts/new_prospect_audit.py`: turns a small policy spec (cap, refund window, queues, plans and prices) into a
+  starter audit folder with rendered rules, FORMAT.md, the sandbox and 21 template episodes compiled by build.py.
+  The episodes are templates to adapt to a prospect's published policy; the generated README says nothing has
+  been verified against that company. `prospect-spec.example.json` is a made-up example. The current period's
+  invoices are dated inside the spec's cash refund window, and the generator refuses templates whose reference
+  breaks the spec's own refund-window rule (a cash refund outside the window, a credit inside it, three invoices
+  for one period), since build.py only replays the reference. Names must match fully (no trailing newline), dates
+  must be YYYY-MM-DD, prices finite; a failed run leaves no folder behind.
+- `graft rebase --runner modal` uploads only what a rebase reads: `graft.toml`, the genome, files and folders
+  `graft.toml` names, the project's `.py` files, `[modal] include` globs, and `.graft`. Before, every file in the
+  project folder went up, so a raw export left next to its scrubbed and imported copy was sent to Modal.
+
 ## 0.5.0
 
 - Paired capability-suite gate: `[suites.<name>] confidence = 0.95` judges the capability loss with a one-sided

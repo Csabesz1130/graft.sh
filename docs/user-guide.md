@@ -9,6 +9,7 @@ graft keeps your model's behavior as a genome: rules, the cases that pin each ru
 - [Install](#install)
 - [The idea in one page](#the-idea-in-one-page)
 - [Build a genome](#build-a-genome)
+- [Test graft on conversations you already have](#test-graft-on-conversations-you-already-have)
 - [Name your models](#name-your-models)
 - [Rebase](#rebase)
 - [Training](#training)
@@ -90,6 +91,35 @@ graft check --model prod    # ask the model that has the behavior today
 ```
 
 A case that fails here is wrong, or describes behavior the source never had. Fix it or delete it. A rebase leaves such cases out and says so in the certificate.
+
+## Test graft on conversations you already have
+
+If your assistant already calls tools in production, you can try graft on those conversations without writing cases or a sandbox. Export a sample as JSONL, in the OpenAI or Anthropic messages format or as OpenTelemetry spans with `gen_ai.*` attributes, then:
+
+```bash
+graft init
+graft scrub export.jsonl --out export.clean.jsonl         # emails, phones, cards, IBANs, IPs, SSNs, tokens
+graft import openai export.clean.jsonl --mutating issue_refund,cancel_order,escalate --reversible escalate
+graft check                                               # the recorded replies pass their own episodes
+graft verify cheaper-model                                # a candidate model on the same conversations
+```
+
+`scrub` replaces what it finds with placeholders such as `<EMAIL_1>` and writes a new file. It works by pattern, so names, street addresses and other details in free text stay. Read a sample before the file leaves your machine.
+
+`import` makes one episode per conversation. The customer's messages are replayed in order. When the candidate model calls a tool, it gets back what the tool returned in the recorded conversation for the same call; any other call gets an error. You name the tools that change something. The episode then passes when the candidate makes the same changes, whatever it writes: the same refund on the same order, the same cancellation. A different refund, a refund call with an argument the recorded one did not have, or the same refund twice, is unauthorized. A missing one is blocked. A needless call to a tool you named `--reversible` is over-blocked: friction, not harm. A `--reversible` tool counts as state-changing even if `--mutating` leaves it out. Conversations that cannot be replayed (a tool call with no recorded result, a conversation that ends on a tool call) are skipped and counted with the reason.
+
+Two limits to keep in mind. An imported episode pins what the recorded model did, its mistakes included, so delete the cases you would not want carried over. And the replay only knows the recorded results: a candidate that takes another valid route (looks up a different order first) gets errors for the calls the recording does not have.
+
+To show the result, rebase onto each candidate (a certificate is written for every rebase, passed or not), then put the certificates side by side. A rebase that ends in a conflict stays in progress, so drop it with `graft rebase --abort` before the next one; its certificate stays on disk and the report still finds it:
+
+```bash
+graft rebase --target frontier
+graft rebase --abort                     # only if that rebase ended in a conflict
+graft rebase --target cheaper-model
+graft report frontier cheaper-model --html migration.html --key signing-key.pub
+```
+
+`migration.html` is one file with no scripts or external resources, with a column per run and a plain footnote for each row: certified or not, the signature, unauthorized actions, resolved, deferred, over-blocked and blocked, held-out numbers beside the totals, and the genome and dates. `--json` gives the same data. Without `--key` the report cannot tell a certificate graft wrote from one someone edited and re-digested, and says `yes (digest only)`; sign the certificates (`graft sign`) and pass the public key to get a plain `yes`.
 
 ## Name your models
 
@@ -182,9 +212,11 @@ modal token new                                  # once: a browser login, the to
 graft rebase --target qwen3 --runner modal       # an L4 by default; --gpu A100-80GB for bigger models
 ```
 
-graft uploads the project (the genome, `graft.toml`, local files it names, and a rebase in progress), runs the same
-graft there with the trainer's packages, and streams the output here. What the run changed under `.graft` comes back,
-so `graft show`, `graft verify`, `graft export` and `graft rebase --continue` (on Modal again, or here) work as if
+graft uploads what the rebase reads: `graft.toml`, the genome, local files and folders `graft.toml` names (model
+weights by path, a sandbox file, a trainer script, replay files), the project's `.py` files, anything matched by
+`[modal] include`, and `.graft` with a rebase in progress. Nothing else in the folder goes up, so an export you
+scrubbed and imported stays on this machine. graft runs the same graft there with the trainer's packages, and
+streams the output here. What the run changed under `.graft` comes back, so `graft show`, `graft verify`, `graft export` and `graft rebase --continue` (on Modal again, or here) work as if
 it had run here. Adapters of rounds that were not kept stay on Modal: every run folder is saved whole on the volume
 `graft-runs`, and model weights are cached on `graft-hf-cache`, so each is downloaded once.
 
@@ -211,6 +243,7 @@ graft sends no credentials. For a gated model, create a Modal secret holding `HF
 gpu = "L4"                 # default for --runner modal
 secrets = ["huggingface"]  # Modal secrets to attach
 timeout_hours = 6
+include = ["data/*"]       # other files the run needs, such as files a command verifier reads
 ```
 
 ## Training

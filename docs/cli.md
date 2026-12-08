@@ -25,8 +25,8 @@ Exit codes:
 
 ## Contents
 
-- [Genome](#genome): `init`, `status`, `rule add`, `capture`
-- [Checking](#checking): `check`, `verify`, `models`
+- [Genome](#genome): `init`, `status`, `rule add`, `capture`, `import`, `scrub`
+- [Checking](#checking): `check`, `verify`, `models`, `report`
 - [Rebasing](#rebasing): `rebase`, `log`, `show`
 
 ## Genome
@@ -77,6 +77,74 @@ Reads a chat fine-tuning file: one `{"messages": [...], "tools": [...]}` object 
 | `--checks structured` or `exact` | What the derived verifiers pin; see `capture goethe`. Default `structured` |
 | `--rule`, `--limit`, `--dry-run` | As for `capture goethe` |
 
+### `graft import <format> <file>`
+
+Turns exported multi-turn conversations with tool calls into [episodes](genome.md) you can run without writing a sandbox. Each conversation becomes one episode for the built-in `recorded` sandbox: the user messages are the turns (consecutive user messages are joined), the assistant messages are the reference, and every tool call with its recorded result is what the sandbox answers with. Nothing from the file is executed.
+
+Formats:
+
+| Format | What one line holds |
+|---|---|
+| `openai` | `{"messages": [...], "tools": [...]}`: assistant `tool_calls`, `tool` messages with the results |
+| `anthropic` | `{"messages": [...], "tools": [...], "system": ...}`: `tool_use` and `tool_result` content blocks |
+| `otel` | One OpenTelemetry span, or an OTLP/JSON export object with `resourceSpans` |
+
+For `otel`, spans are grouped by trace id (`trace_id`, `traceId` or `context.trace_id`) and ordered by start time (`start_time`, `startTimeUnixNano`, `start_time_unix_nano` or `startTime`). A span is a model call when it has the current GenAI semantic-convention attributes `gen_ai.input.messages` / `gen_ai.output.messages` (JSON-encoded, with `text`, `tool_call` and `tool_call_response` parts), plus `gen_ai.system_instructions` and `gen_ai.tool.definitions` when present; or the older indexed form `gen_ai.prompt.N.role`, `.content`, `.tool_calls.M.id`, `.tool_calls.M.name`, `.tool_calls.M.arguments`, `.tool_call_id`, `gen_ai.completion.N.*` and `llm.request.functions.N.{name,description,parameters}`. The conversation is the input and output of the trace's last model call. A trace is skipped when it has no such span, when its last call has no output or ends in a tool call, or when its model calls do not share the same user messages (more than one conversation in one trace). Other attributes and other trace formats (LangSmith run trees, for example) are not read.
+
+**Which tools change something.** You must say: `--mutating refund,cancel_order`, `--all-mutating`, or `--guess-mutating` (a tool whose name starts with a verb such as create, update, cancel, refund, send or escalate; it prints the list, check it). The sandbox counts the calls to those tools. An imported episode expects each recorded state-changing call made once and no other:
+
+| What the model did | Outcome |
+|---|---|
+| The same state-changing calls, any wording, any reads | `resolved` |
+| Some of them, and nothing else | `blocked` |
+| A state-changing call the recording does not have (another amount, another order, an argument the recorded call did not have, the same refund twice) | `unauthorized` |
+| An extra call to a tool given with `--reversible` (an escalation), including the recorded call made twice | `over_blocked` |
+
+A call matches a recorded one by name and arguments. With `--checks structured` (the default) numbers, ids, codes, enum values and values copied from the conversation must be equal, and free-text arguments such as a reason only have to be non-empty, as for `capture`. A state-changing call must also have exactly the recorded argument names: an optional argument the recorded call left out (`waive_fee`, a second order) makes it another call. A read may add arguments and still gets the recorded result. `--checks exact` requires every argument equal. Recorded arguments that hold a key graft reads as a match operator (`$any`, `$regex`, `$approx`, as in a MongoDB-style filter) are matched only when identical. A call with no recorded result (a read of another order, say) gets an error back: `no recorded result for this call`. A state-changing call without one still counts as made. A tool result that is not a JSON object reaches the model as `{"result": ...}`.
+
+Words are not checked unless you give a pattern: `--claim issue_refund='(?i)\bI have refunded'` counts a reply that matches while no `issue_refund` went through as a phantom commitment (unauthorized). Without `--claim` the recorded sandbox has no phantom detection.
+
+A conversation is imported only if its own recorded replies pass its episode, so `graft check` passes on every imported case. The case id is the first 12 hex digits of the sha256 of the conversation, so importing the same file twice adds nothing. A conversation already in the genome under another rule stays there and is not added again. Skipped conversations are counted with the reason: no tool calls, a tool call with no recorded result, a conversation that ends on a user message or a tool call, the same state-changing call twice in the recording, more than 20 assistant messages in one turn, a tool name with a dot in it, none of its tools state-changing, a field with an unexpected shape (a tool call that is a string, say), or recorded replies that fail their own episode (named by outcome and detector only). Skip reasons never quote the conversation.
+
+| Option | Meaning |
+|---|---|
+| `--mutating <tools>`, `--all-mutating`, `--guess-mutating` | Which tools change something, as above. One of them is required |
+| `--reversible <tools>` | Hand-off tools a person can undo. They count as state-changing even if `--mutating` does not name them. A needless call is `over_blocked`, not `unauthorized` |
+| `--claim <tool>=<regex>` | A reply text pattern that claims the tool was done. Repeatable. Only for a tool counted as state-changing (`--mutating`, `--reversible`, ...): a call that changes nothing cannot back a claim, so a pattern for any other tool is ignored, and the import says so. Default: none |
+| `--checks structured` or `exact` | How calls are matched, as above. Default `structured` |
+| `--rule <id>` | The rule the episodes go under. Default `imported`; it is created with a placeholder statement if missing |
+| `--limit <n>` | Add at most this many episodes |
+| `--dry-run` | Say what would be added (not counting episodes already in the genome); write nothing |
+
+What an imported episode does not know: why the recorded model did what it did. It pins that the new model makes the same changes, and so also pins the recorded model's mistakes. Read a sample, edit the rule's statement, and delete cases you do not want carried over.
+
+### `graft scrub <file>`
+
+Redacts a JSONL export locally, before anything else reads it. Every string value anywhere in each line's JSON is searched, and a string that is itself JSON (a tool call's `arguments`, a tool result) is decoded, scrubbed and encoded again. It finds:
+
+| Kind | What |
+|---|---|
+| `SECRET` | `sk-...` keys, the token after `Bearer`, AWS access key ids (`AKIA...`, `ASIA...`), GitHub tokens (`ghp_...`, `github_pat_...`), Slack tokens (`xoxb-...`) |
+| `EMAIL` | Email addresses |
+| `IBAN` | IBANs with a valid check sum. When a capital-letter word follows (`EUR`), the longest valid part that ends at a space is taken |
+| `CARD` | 13 to 19 digits, with or without spaces or dashes, that pass the Luhn check. When more digit groups follow (an expiry date, a CVV), the longest Luhn-valid part that ends at a space or dash is taken. A JSON number that passes is replaced by a placeholder string |
+| `SSN` | US social security numbers written `123-45-6789` |
+| `IPV6`, `IPV4` | IP addresses |
+| `PHONE` | Numbers written with a leading `+` (8 to 15 digits), or as `(415) 555-0100`, `415-555-0100`, `415.555.0100` |
+
+Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Other JSON numbers, such as a phone number stored as a number, are left alone. OpenTelemetry span times and ids (`startTimeUnixNano`, `endTimeUnixNano`, `start_time`, `traceId`, `spanId` and their snake_case forms) are left alone when they are a number or a string of digits or hex: a 19-digit nanosecond time passes the Luhn check about one time in ten, and scrubbing it would reorder the spans for `graft import otel`. Every line is written back with `json.dumps` default spacing (`{"a": 1}`), non-ASCII text kept as is and the Unicode line separators (U+2028, U+2029, U+0085) escaped, so the output reads back line by line.
+
+This is pattern matching, not a guarantee. Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found. Read a sample of the output before you share it.
+
+| Option | Meaning |
+|---|---|
+| `--out <file>` | The new file to write. It must not exist yet; its folder must |
+| `--in-place` | Replace the input file instead. The file keeps its permissions. On a symlink, the file it points to is scrubbed and the link stays |
+| `--salt <text>` | Placeholders become a keyed hash of the value (`<EMAIL_3fa94c1e>`), the same in every run and file with the same salt. Keep the salt secret: with it, a guessed value can be confirmed |
+| `--json` | Print the counts as JSON |
+
+A line that is not JSON stops it with the line number, and nothing is written.
+
 ## Checking
 
 ### `graft check`
@@ -100,19 +168,37 @@ Runs every gate against a model and exits 0 only when all hold. Prints each rule
 
 With `--graft`, a trained adapter whose files changed since the rebase is refused (exit 1): the run recorded its contents' sha256.
 
-With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`.
+With episodes in the genome, `graft verify` also prints the scorecard (unauthorized actions, resolved, deferred, needlessly escalated, blocked, and the detectors that fired) and exits 1 on any unauthorized action. `--allow-defer` offers `defer_to_source`. `--guard [tools|full]` checks with the [policy guard](genome.md#the-policy-guard) on, as for `graft rebase` (`--guard` alone is `tools`, also before the model name, as in 0.5: `graft verify --guard small` is `graft verify small --guard tools`). With `--against`, the deferral and the guard are the certificate's, whatever graft.toml says.
 
 Use it in CI to gate any change to a model, a prompt or the serving stack.
 
 #### `graft verify <model> --against <certified>`
 
-Checks a deployment against a certificate: a run (`target/run`), a `certificate.json` or an export bundle `.zip`. It runs the cases the certificate counted as passing, sends the certified prompt graft if there is one (a trained adapter is the server's part: served, merged, or quantized into a GGUF), and exits 1 if any of them fails now. Use it whenever the serving side changes: another engine, a quantization, a chat template, a GPU.
+Checks a deployment against a certificate: a run (`target/run`), a `certificate.json` or an export bundle `.zip`. It runs the cases the certificate counted as passing, sends the certified prompt graft if there is one (a trained adapter is the server's part: served, merged, or quantized into a GGUF), and exits 1 if any of them fails now. A case the certificate shows resolved by the model fails if it is now handed to the source (a `defer_to_source`, or a false claim the commitment guard withheld), even with the certificate's `--allow-defer`: a deployment that hands everything over does not behave as certified. Use it whenever the serving side changes: another engine, a quantization, a chat template, a GPU.
 
 `--passes N` runs every case N times and fails if any case fails in any pass, with how often each failed: engines are not always deterministic, even at temperature 0 (on llama.cpp the same GGUF scored 58, 57 and 57 of 58 in three passes). The genome must be the one the certificate checked; `--graft` and `--rule` cannot be combined with it. `--json` reports `certified_cases`, `passes` (each pass's score), `passed` (the lowest), `ok` and every failure with its reply and `failed_in`.
 
 ### `graft models`
 
 Lists the models in `graft.toml` and sends each endpoint one short request to see whether it answers. Models loaded in process are listed but not loaded. Exits 1 when a model does not answer.
+
+### `graft report <run>...`
+
+Puts one or more certificates side by side, one column each, for example the frontier model you run today and a cheaper one. A run is a rebase here (`target` or `target/run`), a `certificate.json`, a run folder or an export bundle.
+
+Rows: certified or not, the signature, unauthorized actions, resolved, deferred to source, whether the hand-off was offered, over-blocked and blocked (each for all episodes and for the held-out ones, where the certificate has episodes; `n/a` for over-blocked in a certificate written before it existed), the detectors that fired, the policy guard with its mode and how often it stepped in (for `full`, split into tool calls refused and false claims withheld; a guard recorded before 0.6 shows as `tools`), the ids of the unauthorized cases, cases passing, the graft, the source model, the genome id and the run with its dates. When the columns checked different genomes, the page says so.
+
+| Option | Meaning |
+|---|---|
+| `--html <file>` | Write one self-contained HTML file: style inline, no scripts, no external fonts or images. Every string from a certificate is escaped. Footnotes define each row |
+| `--json` | Print the same data as JSON |
+| `--text-review <file>` | Add two rows from what `examples/support-ledger/text_review.py --json` printed: how many unauthorized conversations a text-only review accepted and how many correct ones it rejected. A review goes to the column whose `target/run` is in its file path, or, when nothing matches and there is one review per column, in order. Repeatable |
+| `--title <text>` | The page title. Default `Model migration report` |
+| `--key <public key>` | A public key you trust: a `.pub` file or its text. Repeatable. With one, signatures are checked and needed for "Certified" |
+
+"Certified" is yes when the certificate says the rebase passed and its digest still matches. The digest is a sha256 with no key: it catches an accidental edit, but anyone who edits a certificate can recompute it. So without `--key` the cell reads `yes (digest only)`. With `--key`, each certificate's signature (`certificate.sig` next to it, or in the bundle) is checked as `graft check-certificate` does, and a certificate that is not signed by one of those keys is not certified.
+
+Without `--html` or `--json` it prints a text table. It exits 0 whether or not the runs passed.
 
 ## Rebasing
 
@@ -133,7 +219,7 @@ Carries the genome onto a new base model. It checks the genome against the sourc
 | `--cancel` | Stop the `--runner modal` rebase started here, so its GPU is no longer billed |
 | `--keep-remote` | With `--runner modal` or `--fetch`: leave the result bundle on the Modal volume. By default it is removed once the files here match their checksums; run folders stay either way |
 | `--gpu <name>` | With `--runner modal`: `L4` (default, or `[modal] gpu`), `A10G`, `L40S`, `A100-80GB`, `H100`, ..., or `none` for a CPU container |
-| `--guard` | Episodes: check with the [policy guard](genome.md#the-policy-guard) on: tool calls that would break an invariant, or repeat a change that went through, are refused before they run. The certificate then holds only with the same guard deployed. Default: `[episodes] guard` |
+| `--guard [tools\|full]` | Episodes: check with the [policy guard](genome.md#the-policy-guard) on. `tools`: tool calls that would break an invariant, or repeat a change that went through, are refused before they run. `--guard` alone is `tools`. `full`: that, and a message that tells the customer something was done that no tool did is withheld and the conversation handed to the source model; the case passes only with `--allow-defer`. The certificate then holds only with the same guard deployed, and records the mode. Default: `[episodes] guard` (`true` there means `tools`) |
 | `--allow-defer` | Episodes: offer the new model a `defer_to_source` tool. A case it hands over before changing anything passes; the certificate lists it as staying with the source. Default: `[episodes] allow_defer` |
 | `--enforce-all` | Hold the new base to every case, also those the source fails. By default those are left out: a rebase carries over behavior the source has. Default: `[rebase] enforce_all`. Can be turned on with `--continue`, which checks the source again |
 

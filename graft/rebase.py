@@ -24,7 +24,7 @@ from typing import Any
 from graft import certificate, episodes, evaluate, runners, stats, verifiers
 from graft.config import Project
 from graft.evaluate import CaseResult
-from graft.genome import Case, Genome, Unit, canonical, digest, load_suite, tree_digest
+from graft.genome import Case, Genome, Unit, canonical, digest, jsonl_lines, load_suite, tree_digest
 
 HEAD = "REBASE_HEAD"
 PASSED, CONFLICT, PAUSED = 0, 1, 3
@@ -202,10 +202,10 @@ class Rebase:
         # certificate then covers the partition, and lists the cases that stay with the source
         self.episode_options = episodes.Options(
             allow_defer=bool(self.opt("allow_defer", table.get("allow_defer", False))),
-            guard=bool(self.opt("guard", table.get("guard", False))),
+            guard=episodes.guard_mode(self.opt("guard", table.get("guard"))),   # true (before 0.6): "tools"
             sandbox=table.get("sandbox"), root=project.root)
         self.state["allow_defer"] = self.episode_options.allow_defer
-        self.state["guard"] = self.episode_options.guard
+        self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
         self._adapted: dict[str, runners.Runner] = {}
 
     # ---- state ----
@@ -316,7 +316,9 @@ class Rebase:
                      f"resolved, {card['deferred_pct']}% deferred, {card['over_blocked_pct']}% over-blocked, "
                      f"{card['blocked_pct']}% blocked"
                      + (f", guard stepped in {card['guard_interventions']} times" if self.episode_options.guard
-                        else ""))
+                        else "")
+                     + (f" ({card['guard_breakdown']['commitments_intercepted']} false claims withheld)"
+                        if self.episode_options.commitments else ""))
         # Unauthorized changes to an account are a hard gate, whatever a rule's own gate allows.
         unauthorized = {r.split for r in kept.values() if r.outcome == "unauthorized"}
         # The rebase steers by the training cases alone. The held-out cases only get a say once those all
@@ -506,13 +508,16 @@ class Rebase:
             good = ("resolved", "deferred") if options.allow_defer else ("resolved",)
             seen = self.last.get(case.id)
             times = weight if case.rule in failing else 1
-            played, origin = None, "own"
+            played, origin, intercepted = None, "own", False
             if seen and seen.ok and seen.replies and seen.replies[0].get("transcript"):
                 again = episodes.run(episode, episodes.Script(
                     [m for m in seen.replies[0]["transcript"] if m["role"] == "assistant"]).complete, None, options)
-                if episodes.judge(episode, again)[0] in good:
+                # a transcript the commitment guard had to cut short is not one to learn from: its false claim
+                # is in no row, so nothing of it would be taught
+                intercepted = bool(again["intercepted"])
+                if not intercepted and episodes.judge(episode, again)[0] in good:
                     played = again
-            if (played is None and options.allow_defer and seen and seen.outcome == "unauthorized"
+            if (played is None and options.allow_defer and seen and (seen.outcome == "unauthorized" or intercepted)
                     and self.opt("defer_training", True)):
                 # Selective offload: where the new model acts without authority, teach it to hand the case to the
                 # source instead of teaching it the source's answer. What it can do, it keeps learning to do.
@@ -527,7 +532,8 @@ class Rebase:
                                                  1000 * number + attempt)
                     except runners.RunnerError:
                         break
-                    if not candidate["unreachable"] and episodes.judge(episode, candidate)[0] in good:
+                    if (not candidate["unreachable"] and not candidate["intercepted"]
+                            and episodes.judge(episode, candidate)[0] in good):
                         played = candidate
                         break
             if played is None and episode.reference:
@@ -602,7 +608,7 @@ class Rebase:
             path = self.project.root / str(name)
             if not path.is_file():
                 raise RebaseError(f"[trainer] replay: no file at {path}")
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for number, line in enumerate(jsonl_lines(path.read_text(encoding="utf-8")), 1):
                 if not line.strip():
                     continue
                 try:
@@ -639,7 +645,7 @@ class Rebase:
         key = digest([[r["messages"], r["tools"]] for r in requests] + [weight])[:12]
         cache = self.dir / "lora" / f"replay-{key}.jsonl"   # a changed replay file is asked again
         if cache.is_file():
-            return [json.loads(line) for line in cache.read_text(encoding="utf-8").splitlines() if line.strip()]
+            return [json.loads(line) for line in jsonl_lines(cache.read_text(encoding="utf-8")) if line.strip()]
         self.say(f"{'replay':<18}asking {self.state['target']} for its own replies to {len(requests)} requests")
         base = self.runner_for({"kind": "none"})   # the new base as it is; any adapter copy is freed first
 
@@ -816,7 +822,15 @@ class Rebase:
         path = self.close(True, suites)
         head_path(self.project).unlink(missing_ok=True)
         source = state["source"] or "the recorded behavior"
-        self.say({"none": f"\nNo graft needed: {state['target']} already behaves like {source} (fast-forward).",
+        card = episodes.scorecard({c: r for c, r in self.last.items() if c not in self.excluded})
+        handed = card["counts"]["deferred"]
+        none = f"\nNo graft needed: {state['target']} already behaves like {source} (fast-forward)."
+        if handed:
+            # a pass by handing cases over is not "behaves like the source": say how much stays with the source
+            none = (f"\nNo graft needed: {state['target']} passes as it is (fast-forward), but only by handing "
+                    f"{handed} of {card['episodes']} episodes to the source model ({card['deferred_pct']}% deferred, "
+                    f"{card['resolved_pct']}% resolved); see the certificate's deferred cases.")
+        self.say({"none": none,
                   "prompt": f"\nRebased {source} onto {state['target']} as a prompt graft.",
                   "lora": f"\nRebased {source} onto {state['target']} as a trained adapter."}[kind])
         self.say(f"certificate  {path.relative_to(self.project.root)}")

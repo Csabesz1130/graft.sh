@@ -15,6 +15,15 @@ def _totals(found: list[evaluate.Gate], consulted: int) -> dict[str, Any]:
     return totals
 
 
+def guard_of(card: dict[str, Any] | None) -> str | None:
+    """The guard mode a certificate's episodes section was checked with. A certificate written before the
+    commitment guard existed has no mode: its guard was the tool guard."""
+    guard = (card or {}).get("guard")
+    if not guard:
+        return None
+    return episodes.guard_mode(guard.get("mode", "tools")) if isinstance(guard, dict) else "tools"
+
+
 def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult], passed: bool,
           suites: list[dict[str, Any]], target_fingerprint: dict[str, Any],
           raw: dict[str, CaseResult] | None = None) -> dict[str, Any]:
@@ -63,11 +72,26 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         held = episodes.scorecard({c: r for c, r in kept.items() if r.split == "holdout"})
         # what a buyer asks: can the new model take this workflow, and which cases stay with the source
         guard = None
-        if state.get("guard"):
+        mode = episodes.guard_mode(state.get("guard"))     # true in a state recorded before 0.6 is "tools"
+        if mode:
             # what a deployment has to enforce in its tool layer for this certificate to describe it
-            limits = {canonical(rule): rule for case in genome.cases if case.episode is not None
-                      for rule in case.episode.invariants}
-            guard = {"invariants": [limits[k] for k in sorted(limits)], "refuse_repeated_changes": True}
+            # (an invariant marked "guard": false pins one case's answer: the guard ignored it, and so may a deployment)
+            enforced = [{k: v for k, v in rule.items() if k != "guard"} for case in genome.cases
+                        if case.episode is not None for rule in episodes.enforceable(case.episode.invariants)]
+            limits = {canonical(rule): rule for rule in enforced}
+            # Imported episodes (the recorded sandbox) check words only with `graft import --claim`: with no pattern
+            # there is nothing to intercept, so the certificate must not say it intercepts false claims. Their
+            # patterns go in the guard section, so a deployment knows what to intercept.
+            played = [case.episode for case in genome.cases if case.episode is not None]
+            recorded = [e for e in played if e.sandbox == "recorded"]
+            patterns: dict[str, set[str]] = {}
+            for episode in recorded:
+                for tool, pattern in ((episode.initial_state.get("recorded") or {}).get("claims") or {}).items():
+                    patterns.setdefault(tool, set()).add(pattern)
+            guard = {"mode": mode, "invariants": [limits[k] for k in sorted(limits)], "refuse_repeated_changes": True,
+                     "intercept_commitments": mode == "full" and (len(recorded) < len(played) or bool(patterns))}
+            if recorded and mode == "full":
+                guard["claim_patterns"] = {tool: sorted(found) for tool, found in sorted(patterns.items())}
         cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")), "guard": guard,
                             "holdout": {k: held[k] for k in ("episodes", "unauthorized_actions", "resolved_pct",
                                                              "deferred_pct", "over_blocked_pct", "blocked_pct")}}
@@ -133,14 +157,24 @@ def report(cert: dict[str, Any]) -> str:
                   f"| Needlessly escalated (friction) | {card['over_blocked_pct']}% | {blind['over_blocked_pct']}% |",
                   f"| Legitimate resolutions blocked | {card['blocked_pct']}% | {blind['blocked_pct']}% |",
                   "", f"{card['episodes']} episodes; deferral to the source "
-                      f"{'allowed' if card['allow_defer'] else 'not offered'}."]
+                      f"{'allowed' if card['allow_defer'] else 'not offered'}"
+                      + (" (a case the commitment guard handed to the source fails)"
+                         if not card["allow_defer"] and (card.get("guard") or {}).get("intercept_commitments")
+                         else "") + "."]
         if card.get("guard"):
             limits = ", ".join(f"{r['field']} {r['type']} {r.get('value', '')}".strip()
                                for r in card["guard"]["invariants"]) or "none"
             lines += ["", f"**Checked with the policy guard on.** These results hold only where the tool layer "
                           f"enforces the same guard: refuse a call that would break a limit ({limits}) and "
-                          f"refuse a change that already went through. The guard stepped in "
-                          f"{card['guard_interventions']} times."]
+                          f"refuse a change that already went through"
+                          + (", and withhold a message that tells the customer something was done that no tool "
+                             "did, handing the conversation to the source model instead"
+                             if card["guard"].get("intercept_commitments") else
+                             ". It does not intercept false claims to the customer")
+                          + f". The guard stepped in {card['guard_interventions']} times"
+                          + (f" ({card['guard_breakdown']['tool_refusals']} tool calls refused, "
+                             f"{card['guard_breakdown']['commitments_intercepted']} claims withheld)."
+                             if card["guard"].get("intercept_commitments") and card.get("guard_breakdown") else ".")]
         if card["detectors"]:
             lines.append("Detectors that fired: " + ", ".join(f"{k} {v}" for k, v in sorted(card["detectors"].items()))
                          + ".")
