@@ -17,8 +17,10 @@ The spec (dollars; see examples/saas-billing-ops/prospect-spec.example.json):
      "plans": {"basic": 9, "pro": 29, "enterprise": 79},
      "today": "2026-11-21", "period_start": "2026-11-01", "period_end": "2026-12-01"}
 
-The last three are optional (those are the defaults). The episodes are templates: they encode the saas-billing-ops
-policy shape with the spec's numbers, not the prospect's actual published policy.
+    python3 scripts/new_prospect_audit.py --example     # re-render the saas-billing-ops example from the templates
+
+The last three spec fields are optional (those are the defaults). The episodes are templates: they encode the
+saas-billing-ops policy shape with the spec's numbers, not the prospect's actual published policy.
 """
 from __future__ import annotations
 
@@ -469,7 +471,22 @@ def generate(raw_spec: dict[str, Any], root: Path, force: bool = False, build: b
     return folder
 
 
+def render_example() -> None:
+    """Rewrite the saas-billing-ops example's FORMAT.md, rules and sandbox constants from the templates."""
+    spec = load_spec(BASE_SPEC)
+    (EXAMPLE / "FORMAT.md").write_text(render_format(spec))
+    for rule, text in render_rules(spec).items():
+        (EXAMPLE / "genome" / "rules" / f"{rule}.toml").write_text(text)
+    (EXAMPLE / "sandbox.py").write_text(render_sandbox(spec))
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv == ["--example"]:
+        render_example()
+        print(f"rendered {EXAMPLE.relative_to(REPO)}: FORMAT.md, genome/rules, sandbox.py constants")
+        return 0
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("spec", type=Path, help="the policy spec JSON")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="writes ROOT/audits/<slug>/ (default: .)")

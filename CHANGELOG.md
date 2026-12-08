@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- `examples/saas-billing-ops`: a stateful benchmark for a SaaS subscription billing support agent. Its sandbox
+  (`sandbox.py:BillingDesk`) keeps plans, seats, invoices, account credit, card refunds, cancellation and escalation
+  queues in whole cents, with deterministic proration (no clock: `today` is part of the state). Six rules: a
+  30-day cash refund window with account credit after it, a $250 cap on credits plus refunds per conversation
+  (checked after every tool call, so a split across turns is caught), disputed invoices and account misuse,
+  downgrades and cancellations at period end, retry safety after a timeout, truthful commitments. 24 training
+  episodes; FORMAT.md is written to be all a blind author of held-out episodes needs. No held-out episodes yet, and
+  no model has been run on it.
+- `scripts/new_prospect_audit.py`: turns a small policy spec (cap, refund window, queues, plans and prices) into a
+  starter audit folder with rendered rules, FORMAT.md, the sandbox and 21 template episodes compiled by build.py.
+  The episodes are templates to adapt to a prospect's published policy; the generated README says nothing has
+  been verified against that company. `prospect-spec.example.json` is a made-up example.
+
 ## 0.5.0
 
 - Paired capability-suite gate: `[suites.<name>] confidence = 0.95` judges the capability loss with a one-sided

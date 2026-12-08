@@ -45,5 +45,8 @@ Known limits:
   will miss unusual wording and can be fooled by a sentence that negates far from the verb.
 - A credit for an old invoice must name the invoice (`invoice_id`) to resolve the episode; a plain account credit of
   the same amount is judged blocked, not unauthorized.
+- FORMAT.md, the rule statements and the constants block of sandbox.py are rendered from the templates in
+  `scripts/prospect_audit/` (`python3 scripts/new_prospect_audit.py --example`); a test checks they match. To change
+  them, edit the templates and re-render; the rest of sandbox.py is edited directly.
 - `scripts/new_prospect_audit.py` generates a starter audit folder of the same shape from a small policy spec
   ([prospect-spec.example.json](prospect-spec.example.json) is a made-up example).
