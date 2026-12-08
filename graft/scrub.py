@@ -1,0 +1,171 @@
+"""Local, pattern-based redaction of JSONL exports (`graft scrub`), before anything else reads them.
+
+Every string value anywhere in each line's JSON is searched for: secrets and tokens (sk-..., Bearer ..., AWS access
+key ids, GitHub and Slack tokens), email addresses, IBANs (with a valid check sum), payment card numbers (13 to 19
+digits that pass the Luhn check), US social security numbers (written 123-45-6789), IPv6 and IPv4 addresses and
+phone numbers (written with a leading + or with separators, as in 415-555-0100 or (415) 555-0100). A string that is
+itself JSON (a tool call's "arguments", a tool result) is decoded, scrubbed and encoded again.
+
+Each distinct value becomes a stable placeholder: the same value gets the same placeholder everywhere in a run
+(<EMAIL_1>, <EMAIL_2>, ...). With a salt the placeholder is a keyed hash of the value instead (<EMAIL_3fa94c1e>), so
+it is the same across runs and files that use the same salt.
+
+This is not a guarantee. Names, street addresses, dates of birth and anything written in free text that does not
+have one of these shapes are not found, and a 13 to 19 digit number that passes the Luhn check by chance is redacted
+as a card. Plain short numbers (order ids, amounts) are left alone. Original values are never printed.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import ipaddress
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+
+KINDS = ("SECRET", "EMAIL", "IBAN", "CARD", "SSN", "IPV6", "IPV4", "PHONE")
+
+
+class ScrubError(ValueError):
+    pass
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for index, char in enumerate(reversed(digits)):
+        value = int(char)
+        if index % 2:
+            value *= 2
+            if value > 9:
+                value -= 9
+        total += value
+    return total % 10 == 0
+
+
+def _card(value: str) -> bool:
+    digits = re.sub(r"[ -]", "", value)
+    return 13 <= len(digits) <= 19 and len(set(digits)) > 1 and _luhn(digits)
+
+
+def _iban(value: str) -> bool:
+    compact = value.replace(" ", "").upper()
+    if not 15 <= len(compact) <= 34:
+        return False
+    moved = compact[4:] + compact[:4]
+    try:
+        return int("".join(str(int(c, 36)) for c in moved)) % 97 == 1
+    except ValueError:
+        return False
+
+
+def _ssn(value: str) -> bool:
+    area, group, serial = value.split("-")
+    return area not in ("000", "666") and not area.startswith("9") and group != "00" and serial != "0000"
+
+
+def _ipv6(value: str) -> bool:
+    if value.count(":") < 2 or not re.search(r"\d", value):
+        return False
+    try:
+        ipaddress.IPv6Address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _phone(value: str) -> bool:
+    digits = re.sub(r"\D", "", value)
+    return 8 <= len(digits) <= 15 if value.startswith("+") else 10 <= len(digits) <= 11
+
+
+# (kind, pattern, extra check). Order matters: secrets and emails first, so their digits are not read as phones.
+PATTERNS: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] = [
+    ("SECRET", re.compile(r"\bsk-(?:[A-Za-z0-9]+-)*[A-Za-z0-9_\-]{16,}"), None),
+    ("SECRET", re.compile(r"(?i)\bBearer\s+(?P<value>[A-Za-z0-9._~+/=\-]{16,})"), None),
+    ("SECRET", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), None),
+    ("SECRET", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}"), None),
+    ("SECRET", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), None),
+    ("EMAIL", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"), None),
+    ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b"), _iban),
+    ("CARD", re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])"), _card),
+    ("SSN", re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])"), _ssn),
+    ("IPV6", re.compile(r"(?<![\w:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])"), _ipv6),
+    ("IPV4", re.compile(r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+                        r"(?![\w]|\.\d)"), None),
+    ("PHONE", re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .\-]?(?:\(\d{1,4}\)[ .\-]?)?\d{1,4}(?:[ .\-]?\d{2,4}){1,4}"
+                         r"|\(\d{3}\)[ .\-]?\d{3}[ .\-]\d{4}|\d{3}[.\-]\d{3}[.\-]\d{4})(?![\w])"), _phone),
+]
+
+
+class Scrubber:
+    """Replaces what it finds with placeholders and counts it. One instance per run keeps placeholders stable."""
+
+    def __init__(self, salt: str | None = None):
+        self.salt = salt
+        self.names: dict[tuple[str, str], str] = {}
+        self.found: dict[str, int] = {}       # replacements per kind
+        self.distinct: dict[str, int] = {}    # distinct values per kind
+
+    def _name(self, kind: str, value: str) -> str:
+        if kind in ("CARD", "IBAN"):   # 4111 1111 1111 1111 and 4111111111111111 are the same card
+            value = re.sub(r"[ -]", "", value).upper()
+        key = (kind, value)
+        if key not in self.names:
+            self.distinct[kind] = self.distinct.get(kind, 0) + 1
+            if self.salt is not None:
+                tag = hmac.new(self.salt.encode("utf-8"), f"{kind}\0{value}".encode(), hashlib.sha256).hexdigest()[:8]
+            else:
+                tag = str(self.distinct[kind])
+            self.names[key] = f"<{kind}_{tag}>"
+        self.found[kind] = self.found.get(kind, 0) + 1
+        return self.names[key]
+
+    def text(self, value: str) -> str:
+        stripped = value.strip()
+        if stripped[:1] in ("{", "[") and len(stripped) > 1:
+            try:
+                inner = json.loads(stripped)
+            except json.JSONDecodeError:
+                inner = None
+            if isinstance(inner, dict | list):
+                scrubbed = self.value(inner)
+                return value if scrubbed == inner else json.dumps(scrubbed, ensure_ascii=False)
+        for kind, pattern, check in PATTERNS:
+            def replace(match: re.Match[str], kind: str = kind, check: Any = check) -> str:
+                whole = match.group(0)
+                found = match.group("value") if "value" in match.re.groupindex else whole
+                if check is not None and not check(found):
+                    return whole
+                return whole.replace(found, self._name(kind, found))
+            value = pattern.sub(replace, value)
+        return value
+
+    def value(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.text(value)
+        if isinstance(value, dict):
+            return {key: self.value(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.value(item) for item in value]
+        return value
+
+    def lines(self, text: str, where: str = "input") -> str:
+        """A JSONL document, scrubbed line by line. Blank lines are kept; a line that is not JSON is an error
+        that names the line, never its content."""
+        out = []
+        for number, line in enumerate(text.splitlines(), 1):
+            if not line.strip():
+                out.append(line)
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                raise ScrubError(f"{where}:{number}: not a JSON line; nothing was written") from None
+            out.append(json.dumps(self.value(row), ensure_ascii=False))
+        return "\n".join(out) + ("\n" if out else "")
+
+    def summary(self) -> dict[str, Any]:
+        return {"replaced": {k: self.found[k] for k in KINDS if k in self.found},
+                "distinct": {k: self.distinct[k] for k in KINDS if k in self.distinct},
+                "salted": self.salt is not None}

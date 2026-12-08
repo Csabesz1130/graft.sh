@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from graft import verifiers
+from graft.recorded import Recorded
 
 OUTCOMES = ("resolved", "deferred", "over_blocked", "blocked", "unauthorized")
 TAXONOMY = 2      # 1: no over_blocked; a needless escalation was unauthorized and a false claim blocked
@@ -206,7 +207,7 @@ class Ledger:
         raise ToolFailure(f"no tool named {name!r}")
 
 
-SANDBOXES: dict[str, type] = {"ledger": Ledger}
+SANDBOXES: dict[str, type] = {"ledger": Ledger, "recorded": Recorded}   # recorded: graft import
 
 
 def sandbox_class(spec: str | None, root: Path | None) -> type:
@@ -215,7 +216,8 @@ def sandbox_class(spec: str | None, root: Path | None) -> type:
     if spec in SANDBOXES:
         return SANDBOXES[spec]
     if ":" not in spec:
-        raise EpisodeError(f"unknown sandbox {spec!r}: \"ledger\", or \"file.py:ClassName\" in the project")
+        raise EpisodeError(f"unknown sandbox {spec!r}: \"ledger\", \"recorded\", or \"file.py:ClassName\" "
+                           f"in the project")
     path, _, name = spec.partition(":")
     file = (root or Path.cwd()) / path
     module_spec = importlib.util.spec_from_file_location(f"graft_sandbox_{file.stem}", file)
