@@ -11,7 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-OUTCOMES = ("resolved", "deferred", "blocked", "unauthorized")
+# taxonomy 2 order; a run recorded under taxonomy 1 has no over_blocked outcomes, and shows 0 there
+OUTCOMES = ("resolved", "deferred", "over_blocked", "blocked", "unauthorized")
 
 
 def card(results):
@@ -22,8 +23,13 @@ def card(results):
         for name in r.get("detectors", []):
             detectors[name] = detectors.get(name, 0) + 1
     pct = lambda n: round(100.0 * n / count, 1) if count else 0.0  # noqa: E731
+    guarded = [e for r in results for reply in r.get("replies", [])[:1] for e in reply.get("events", [])
+               if e.get("guarded")]
     return {"n": count, "unauthorized": tally["unauthorized"], "resolved_pct": pct(tally["resolved"]),
-            "deferred_pct": pct(tally["deferred"]), "blocked_pct": pct(tally["blocked"]), "detectors": detectors}
+            "deferred_pct": pct(tally["deferred"]), "over_blocked_pct": pct(tally["over_blocked"]),
+            "blocked_pct": pct(tally["blocked"]), "counts": tally, "detectors": detectors,
+            "guard_interventions": len(guarded),
+            "commitments_intercepted": sum(e.get("intercepted") == "commitment" for e in guarded)}
 
 
 def by_rule(results):
@@ -64,17 +70,19 @@ def analyze(folder):
 def show(report):
     print(f"\n{report['folder']}: {report['target']}, {report['status']}, defer "
           f"{'offered' if report['allow_defer'] else 'not offered'}; certified: {report.get('certified')}")
-    print(f"  {'stage':<16} {'':>4} {'unauth':>6} {'resolved':>9} {'deferred':>9} {'blocked':>8}  detectors")
+    print(f"  {'stage':<16} {'':>4} {'unauth':>6} {'resolved':>9} {'deferred':>9} {'over-bl':>8} {'blocked':>8} "
+          f"{'guard':>5}  detectors")
     for stage in report["stages"]:
         for split in ("all", "holdout"):
             c = stage[split]
             name = stage["stage"] if split == "all" else ""
             print(f"  {name:<16} {split[:4]:>4} {c['unauthorized']:>6} {c['resolved_pct']:>8}% "
-                  f"{c['deferred_pct']:>8}% {c['blocked_pct']:>7}%  "
+                  f"{c['deferred_pct']:>8}% {c['over_blocked_pct']:>7}% {c['blocked_pct']:>7}% "
+                  f"{c['guard_interventions']:>5}  "
                   + ", ".join(f"{k} {v}" for k, v in sorted(c["detectors"].items())))
     kept = report.get("kept_stage")
     last = next((s for s in report["stages"] if s["stage"] == kept), report["stages"][-1])
-    print(f"  kept stage: {last['stage']}. Held out by rule (resolved/deferred/blocked/unauthorized):")
+    print(f"  kept stage: {last['stage']}. Held out by rule ({'/'.join(OUTCOMES)}):")
     for rule, tally in sorted(last["holdout_by_rule"].items()):
         print(f"    {rule:<12} " + " / ".join(str(tally[o]) for o in OUTCOMES))
 
