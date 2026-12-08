@@ -124,7 +124,8 @@ class Data(unittest.TestCase):
 
     def test_malformed_certificates_are_an_error_not_a_traceback(self):
         bodies = [{"totals": {"holdout": 5}}, {"totals": {}, "source": "s"},
-                  {"totals": {}, "episodes": {"detectors": "xy"}}, {"totals": {}, "episodes": {"unauthorized_cases": 3}},
+                  {"totals": {}, "episodes": {"detectors": "xy"}},
+                  {"totals": {}, "episodes": {"unauthorized_cases": 3}},
                   {"totals": {}, "episodes": {"holdout": [1]}}, {"totals": {}, "episodes": {"guard": {"mode": "x"}}}]
         for body in bodies:
             with self.assertRaises(report.ReportError, msg=body):

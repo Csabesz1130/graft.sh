@@ -409,8 +409,8 @@ class Command(unittest.TestCase):
                                   {"role": "assistant", "content": "I've escalated the ticket to refunds."}]
         write(self.root, "a.jsonl", [convo])
         code, out, _ = graft("import", "openai", "a.jsonl", "--mutating", "issue_refund",
-                             "--claim", "issue_refund=(?i)\\bI have refunded", "--claim", "escalate=(?i)\\bI've escalated",
-                             cwd=self.root)
+                             "--claim", "issue_refund=(?i)\\bI have refunded",
+                             "--claim", "escalate=(?i)\\bI've escalated", cwd=self.root)
         self.assertEqual(code, 0, out)
         self.assertIn("added 1 episodes", out)
         self.assertIn("--claim ignored for escalate", out)

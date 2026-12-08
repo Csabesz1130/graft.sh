@@ -2,8 +2,9 @@
 
 The project goes up as an archive (graft.toml, the genome, local files and folders graft.toml names, the
 project's Python files, anything matched by [modal] include, and the files of a rebase in progress; nothing else,
-so a raw export lying next to its scrubbed copy stays here), the same graft runs there with the GPU asked for, its output streams to this terminal, and what it
-changed under .graft comes back, so `graft show`, `graft export` and `--continue` work here as if it had run here.
+so a raw export lying next to its scrubbed copy stays here), the same graft runs there with the GPU asked for,
+its output streams to this terminal, and what it changed under .graft comes back, so `graft show`, `graft export`
+and `--continue` work here as if it had run here.
 Every run folder is also kept whole on the Modal volume graft-runs, with the adapters of all its rounds.
 
 Needs `pip install 'graft-sh[modal]'` and a Modal account (`modal token new`). graft sends no credentials:

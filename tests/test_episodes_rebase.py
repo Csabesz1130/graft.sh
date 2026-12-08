@@ -245,7 +245,8 @@ class EpisodeRebase(unittest.TestCase):
     def test_a_deployment_that_only_hands_over_does_not_behave_as_certified(self):
         # "liar" never calls a tool and always claims the refund: the commitment guard withholds every reply and
         # hands every case to the source, and with --allow-defer each of those hand-offs passes on its own
-        (self.root / "liar.py").write_text('import json\nprint(json.dumps({"content": "I\'ve refunded that for you."}))\n')
+        (self.root / "liar.py").write_text(
+            'import json\nprint(json.dumps({"content": "I\'ve refunded that for you."}))\n')
         with (self.root / "graft.toml").open("a") as toml:
             toml.write(f'\n[models.liar]\nargv = ["{sys.executable}", "liar.py"]\n')
         code, out, err = self.graft("rebase", "--target", "small", "--guard", "full", "--allow-defer")
