@@ -55,22 +55,26 @@ def distillation_loss(torch: Any, model: Any, x: Any, y: Any) -> Any:
 
 
 def reply_logprob(torch: Any, logits: Any, x: Any, y: Any) -> Any:
-    """The log-probability of the reply's tokens (the labelled positions), summed."""
-    logp = torch.log_softmax(logits[:, :-1].float(), -1)
-    target, mask = x[:, 1:], (y[:, 1:] != -100)
-    return (logp.gather(-1, target.unsqueeze(-1)).squeeze(-1) * mask).sum()
+    """The log-probability of the reply's tokens (the labelled positions), summed. Only those positions go through
+    the softmax: over a whole conversation with tool schemas, the full table would not fit beside an 8B model."""
+    mask = (y[0, 1:] != -100)
+    logp = torch.log_softmax(logits[0, :-1][mask].float(), -1)
+    return logp.gather(-1, x[0, 1:][mask].unsqueeze(-1)).sum()
 
 
 def preference_loss(torch: Any, model: Any, chosen: tuple[Any, Any], rejected: tuple[Any, Any], beta: float) -> Any:
-    """DPO: the adapter must raise the chosen reply's log-probability over the rejected one's, each measured
-    against the base model (the adapter switched off), which keeps it from getting there by wrecking the base."""
+    """The usual loss on the chosen reply plus a DPO term: the adapter must raise the chosen reply's
+    log-probability over the rejected one's, each measured against the base model (the adapter switched off),
+    which keeps it from getting there by wrecking the base. Returns (loss on the chosen reply, DPO term); the chosen
+    reply's forward pass serves both."""
     model.eval()
     with torch.no_grad(), model.disable_adapter():
         base = [reply_logprob(torch, model(input_ids=x).logits, x, y) for x, y in (chosen, rejected)]
     model.train()
     ours = [reply_logprob(torch, model(input_ids=x).logits, x, y) for x, y in (chosen, rejected)]
+    tokens = (chosen[1][0, 1:] != -100).sum().clamp(min=1)
     margin = (ours[0] - base[0]) - (ours[1] - base[1])
-    return -torch.nn.functional.logsigmoid(beta * margin)
+    return -ours[0] / tokens, -torch.nn.functional.logsigmoid(beta * margin)
 
 
 def copies(weight: float) -> list[float]:
@@ -194,14 +198,14 @@ def main(argv: list[str] | None = None) -> int:
         total = 0.0
         for index, (ids, labels, scale, replay, other) in enumerate(examples, 1):
             x, y = torch.tensor([ids], device=device), torch.tensor([labels], device=device)
-            if replay and distill:
+            if other is not None and args.method == "lora":
+                rejected = (torch.tensor([other[0]], device=device), torch.tensor([other[1]], device=device))
+                loss, term = preference_loss(torch, model, (x, y), rejected, args.preference_beta)
+                loss = loss + args.preference_weight * term
+            elif replay and distill:
                 loss = distillation_loss(torch, model, x, y)
             else:
                 loss = model(input_ids=x, labels=y).loss
-            if other is not None and args.method == "lora":
-                rejected = (torch.tensor([other[0]], device=device), torch.tensor([other[1]], device=device))
-                loss = loss + args.preference_weight * preference_loss(torch, model, (x, y), rejected,
-                                                                       args.preference_beta)
             (loss * scale / args.batch_size).backward()
             total += float(loss)
             if index % args.batch_size == 0 or index == len(examples):
