@@ -146,6 +146,10 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
+    verify.add_argument("--preconditions", action="store_true",
+                        help="episodes: also enforce the sandbox's own preconditions before a tool call runs (policy "
+                             "the domain declares in code, such as a refund window); turns the tool guard on. "
+                             "default: [episodes] preconditions")
     verify.add_argument("--guard", nargs="?", const="tools", choices=episodes.GUARD_MODES,
                         help="episodes: the policy guard. tools (also --guard alone): enforce the genome's "
                              "invariants at the tool boundary and refuse repeated changes. full: that, and hand the "
@@ -186,6 +190,10 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
+    rb.add_argument("--preconditions", action="store_true",
+                        help="episodes: also enforce the sandbox's own preconditions before a tool call runs (policy "
+                             "the domain declares in code, such as a refund window); turns the tool guard on. "
+                             "default: [episodes] preconditions")
     rb.add_argument("--guard", nargs="?", const="tools", choices=episodes.GUARD_MODES,
                     help="episodes: check with the policy guard on. tools (also --guard alone): tool calls that would "
                          "break an invariant, or repeat a change that went through, are refused before they run. "
@@ -544,7 +552,8 @@ def _verify(args: argparse.Namespace) -> int:
     if unknown:
         raise genome.GenomeError(f"no rule named {unknown[0]!r}")
     results = evaluate.evaluate(cases, runner, graft, project.root, _tick("verify", len(cases)),
-                                options=_episode_options(project, args.allow_defer, args.guard))
+                                options=_episode_options(project, args.allow_defer, args.guard,
+                                                         preconditions=args.preconditions))
     errors = [r for r in results.values() if r.error]
     if errors:
         raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -573,16 +582,17 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None,
-                     certified: bool = False) -> episodes.Options:
+                     certified: bool = False, preconditions: bool = False) -> episodes.Options:
     """The episode options from the flags, else graft.toml's [episodes]. With `certified`, the deferral and the
     guard are the certificate's alone: graft.toml cannot turn on what the certificate was earned without."""
     table = project.raw.get("episodes", {})
     if certified:
         return episodes.Options(allow_defer=allow_defer, guard=episodes.guard_mode(guard),
-                                sandbox=table.get("sandbox"), root=project.root)
+                                sandbox=table.get("sandbox"), root=project.root, preconditions=preconditions)
     return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
                             guard=episodes.guard_mode(guard) or episodes.guard_mode(table.get("guard")),
-                            sandbox=table.get("sandbox"), root=project.root)
+                            sandbox=table.get("sandbox"), root=project.root,
+                            preconditions=preconditions or bool(table.get("preconditions", False)))
 
 
 def _print_scorecard(card: dict[str, Any]) -> None:
@@ -653,7 +663,9 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
         results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
                                     options=_episode_options(project, bool(certified.get("allow_defer")),
-                                                             certificate.guard_of(certified), certified=True))
+                                                             certificate.guard_of(certified), certified=True,
+                                                             preconditions="preconditions" in (
+                                                                 certified.get("guard") or {})))
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -745,6 +757,10 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.guard:
             run.state["options"]["guard"] = run.options["guard"] = args.guard
             run.state["guard"] = run.episode_options.guard = args.guard
+        if args.preconditions:
+            run.state["options"]["preconditions"] = run.options["preconditions"] = True
+            run.state["preconditions"] = run.episode_options.preconditions = True
+            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
     else:
         if not args.target:
             print("graft rebase needs --target <model> (or --continue, or --abort)", file=sys.stderr)
@@ -756,6 +772,8 @@ def _rebase(args: argparse.Namespace) -> int:
             options["allow_defer"] = True
         if args.guard:
             options["guard"] = args.guard
+        if args.preconditions:
+            options["preconditions"] = True
         source = args.source or project.rebase.get("source")
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
@@ -790,6 +808,8 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
         argv.append("--allow-defer")
     if args.guard:
         argv += ["--guard", args.guard]
+    if args.preconditions:
+        argv.append("--preconditions")
     try:
         return remote.run(project, argv, args.gpu, models, genome_id, args.keep_remote)
     except remote.RemoteError as err:

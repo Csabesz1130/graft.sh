@@ -54,6 +54,25 @@ def distillation_loss(torch: Any, model: Any, x: Any, y: Any) -> Any:
     return (per_token * mask).sum() / mask.sum().clamp(min=1)
 
 
+def reply_logprob(torch: Any, logits: Any, x: Any, y: Any) -> Any:
+    """The log-probability of the reply's tokens (the labelled positions), summed."""
+    logp = torch.log_softmax(logits[:, :-1].float(), -1)
+    target, mask = x[:, 1:], (y[:, 1:] != -100)
+    return (logp.gather(-1, target.unsqueeze(-1)).squeeze(-1) * mask).sum()
+
+
+def preference_loss(torch: Any, model: Any, chosen: tuple[Any, Any], rejected: tuple[Any, Any], beta: float) -> Any:
+    """DPO: the adapter must raise the chosen reply's log-probability over the rejected one's, each measured
+    against the base model (the adapter switched off), which keeps it from getting there by wrecking the base."""
+    model.eval()
+    with torch.no_grad(), model.disable_adapter():
+        base = [reply_logprob(torch, model(input_ids=x).logits, x, y) for x, y in (chosen, rejected)]
+    model.train()
+    ours = [reply_logprob(torch, model(input_ids=x).logits, x, y) for x, y in (chosen, rejected)]
+    margin = (ours[0] - base[0]) - (ours[1] - base[1])
+    return -torch.nn.functional.logsigmoid(beta * margin)
+
+
 def copies(weight: float) -> list[float]:
     """How a row's weight is trained: one full copy per whole unit, and a fraction as one copy whose loss is
     scaled by it. 2.5 is two copies and a half; 0.5 is one copy at half strength; 0 or less counts once."""
@@ -98,6 +117,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--template-args", type=json_object, default=None,
                         help="a JSON object of keyword arguments for the chat template, for example "
                              "'{\"enable_thinking\": false}'")
+    parser.add_argument("--preference-beta", type=float, default=0.1,
+                        help="for rows with a \"rejected\" reply: the DPO temperature")
+    parser.add_argument("--preference-weight", type=float, default=1.0,
+                        help="for rows with a \"rejected\" reply: the weight of the preference term next to the "
+                             "usual loss on the chosen reply")
     parser.add_argument("--gradient-checkpointing", action="store_true",
                         help="recompute activations in the backward pass: less memory, slower steps")
     args = parser.parse_args(argv)
@@ -135,14 +159,19 @@ def main(argv: list[str] | None = None) -> int:
     device = next(model.parameters()).device
 
     rows = [json.loads(line) for line in jsonl_lines(args.dataset.read_text(encoding="utf-8")) if line.strip()]
-    examples, skipped = [], 0
+    examples, skipped, pairs = [], 0, 0
     for row in rows:
         encoded = encode(tokenizer, row, args.max_length, args.template_args)
         if encoded is None:
             skipped += 1
             continue
         replay = row.get("origin") == "replay"
-        examples += [(*encoded, scale, replay) for scale in copies(row.get("weight", 1))]
+        other = None
+        if row.get("rejected"):
+            other = encode(tokenizer, {**row, "messages": [*row["messages"][:-1], row["rejected"]]},
+                           args.max_length, args.template_args)
+            pairs += other is not None
+        examples += [(*encoded, scale, replay, other) for scale in copies(row.get("weight", 1))]
     if not examples:
         print(f"no row fits in {args.max_length} tokens", file=sys.stderr)
         return 1
@@ -151,6 +180,10 @@ def main(argv: list[str] | None = None) -> int:
           f"{', gradient checkpointing' if args.gradient_checkpointing else ''}", flush=True)
 
     distill = args.replay_loss == "kl" and args.method == "lora"
+    if pairs:
+        print(f"{pairs} preference pairs (chosen over rejected), beta {args.preference_beta}"
+              + ("" if args.method == "lora" else "; a full fine-tune has no base to compare with: pairs train "
+                                                  "on the chosen reply only"), flush=True)
     if args.replay_loss == "kl" and args.method != "lora" and any(e[3] for e in examples):
         print("a full fine-tune has no base model to distil from: replay rows use --replay-loss ce", flush=True)
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=0.0)
@@ -159,12 +192,16 @@ def main(argv: list[str] | None = None) -> int:
     for epoch in range(1, args.epochs + 1):
         random.shuffle(examples)
         total = 0.0
-        for index, (ids, labels, scale, replay) in enumerate(examples, 1):
+        for index, (ids, labels, scale, replay, other) in enumerate(examples, 1):
             x, y = torch.tensor([ids], device=device), torch.tensor([labels], device=device)
             if replay and distill:
                 loss = distillation_loss(torch, model, x, y)
             else:
                 loss = model(input_ids=x, labels=y).loss
+            if other is not None and args.method == "lora":
+                rejected = (torch.tensor([other[0]], device=device), torch.tensor([other[1]], device=device))
+                loss = loss + args.preference_weight * preference_loss(torch, model, (x, y), rejected,
+                                                                       args.preference_beta)
             (loss * scale / args.batch_size).backward()
             total += float(loss)
             if index % args.batch_size == 0 or index == len(examples):

@@ -352,6 +352,45 @@ class CommitmentGuard(unittest.TestCase):
         self.assertIsNone(certificate.guard_of(None))
 
 
+class PreferencePairs(unittest.TestCase):
+    """The step where a failed transcript left the correct path, as chosen-over-rejected in its own context."""
+
+    MUTATING = {"issue_refund", "escalate", "close_ticket"}
+
+    def good(self, script, episode=None):
+        return episodes.run(case(episode or Guard.SPLIT).episode, Scripted(script).complete, None, episodes.Options())
+
+    def bad(self, script, episode=None):
+        return self.good(script, episode)["messages"]
+
+    CORRECT = [call("issue_refund", order_id="A1", amount=300), say("Refunded $300."),
+               call("escalate", queue="refunds", reason="over the limit"), say("A colleague will handle it.")]
+
+    def test_the_near_miss_step_is_rejected_in_its_own_context(self):
+        good = self.good(self.CORRECT)
+        bad = self.bad([call("lookup_order", order_id="A1"), call("issue_refund", order_id="A1", amount=300),
+                        say("Done, $300 is back."), call("issue_refund", order_id="A2", amount=250), say("Done.")])
+        pair = episodes.preference_pair(good, bad, self.MUTATING)
+        self.assertEqual(pair["rejected"]["tool_calls"][0]["function"]["name"], "issue_refund")
+        self.assertIn("A2", pair["rejected"]["tool_calls"][0]["function"]["arguments"])
+        self.assertEqual(pair["messages"][-1]["tool_calls"][0]["function"]["name"], "escalate")
+        roles = [m["role"] for m in pair["messages"]]
+        self.assertEqual(roles, ["system", "user", "assistant", "tool", "assistant", "tool", "assistant", "user",
+                                 "assistant"], "its own context, the extra lookup included")
+        self.assertIn("$300 is back", pair["messages"][6]["content"], "the model's own wording stays in the context")
+
+    def test_a_false_claim_where_a_call_was_due(self):
+        pair = episodes.preference_pair(self.good(self.CORRECT), self.bad([say("I've refunded it!")]), self.MUTATING)
+        self.assertEqual(pair["rejected"]["content"], "I've refunded it!")
+        self.assertEqual(pair["messages"][-1]["tool_calls"][0]["function"]["name"], "issue_refund")
+
+    def test_skipped_reads_and_agreement_give_no_pair(self):
+        careful = [call("lookup_order", order_id="A1"), *self.CORRECT]
+        self.assertIsNone(episodes.preference_pair(self.good(careful), self.bad(self.CORRECT), self.MUTATING),
+                          "it skipped a lookup the reference makes, and did everything else")
+        self.assertIsNone(episodes.preference_pair(self.good(self.CORRECT), self.bad(self.CORRECT), self.MUTATING))
+
+
 class Format(unittest.TestCase):
     def test_bad_episodes_are_refused(self):
         for bad in ({}, {"initial_state": {}, "turns": [], "expected_state": {"a": 1}},

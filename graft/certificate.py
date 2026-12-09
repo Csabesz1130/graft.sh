@@ -92,6 +92,9 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
                      "intercept_commitments": mode == "full" and (len(recorded) < len(played) or bool(patterns))}
             if recorded and mode == "full":
                 guard["claim_patterns"] = {tool: sorted(found) for tool, found in sorted(patterns.items())}
+            if state.get("preconditions"):
+                # policy the sandbox enforces in code before a call runs; a deployment's tool layer must do the same
+                guard["preconditions"] = state.get("precondition_rules") or []
         cert["episodes"] = {**card, "allow_defer": bool(state.get("allow_defer")), "guard": guard,
                             "holdout": {k: held[k] for k in ("episodes", "unauthorized_actions", "resolved_pct",
                                                              "deferred_pct", "over_blocked_pct", "blocked_pct")}}
@@ -161,6 +164,10 @@ def report(cert: dict[str, Any]) -> str:
                       + (" (a case the commitment guard handed to the source fails)"
                          if not card["allow_defer"] and (card.get("guard") or {}).get("intercept_commitments")
                          else "") + "."]
+        if (card.get("guard") or {}).get("preconditions") is not None:
+            lines += ["", "**Checked with the sandbox's preconditions on.** The tool layer refused, before anything "
+                          "changed, a call that broke one of these; a deployment must enforce the same:", ""]
+            lines += [f"- {rule}" for rule in card["guard"]["preconditions"]] or ["- (the sandbox lists none)"]
         if card.get("guard"):
             limits = ", ".join(f"{r['field']} {r['type']} {r.get('value', '')}".strip()
                                for r in card["guard"]["invariants"]) or "none"

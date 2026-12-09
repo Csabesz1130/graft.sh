@@ -57,7 +57,8 @@ def trainer_argv(trainer: dict[str, Any], fill: dict[str, str]) -> list[str]:
         return [str(part).format(**fill) for part in trainer["command"]]
     argv = [sys.executable, "-m", "graft.train_hf", "--dataset", fill["dataset"],
             "--output", fill["output"], "--base", fill["base"]]
-    for key in ("method", "epochs", "lr", "rank", "alpha", "batch_size", "max_length", "seed", "replay_loss"):
+    for key in ("method", "epochs", "lr", "rank", "alpha", "batch_size", "max_length", "seed", "replay_loss",
+                "preference_beta", "preference_weight"):
         if key in trainer:
             argv += [f"--{key.replace('_', '-')}", str(trainer[key])]
     if "targets" in trainer:   # a list of module names, or "all-linear"
@@ -203,9 +204,13 @@ class Rebase:
         self.episode_options = episodes.Options(
             allow_defer=bool(self.opt("allow_defer", table.get("allow_defer", False))),
             guard=episodes.guard_mode(self.opt("guard", table.get("guard"))),   # true (before 0.6): "tools"
-            sandbox=table.get("sandbox"), root=project.root)
+            sandbox=table.get("sandbox"), root=project.root,
+            preconditions=bool(self.opt("preconditions", table.get("preconditions", False))))
+        self.state["preconditions"] = self.episode_options.preconditions
         self.state["allow_defer"] = self.episode_options.allow_defer
         self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
+        if self.episode_options.preconditions:
+            self.state["precondition_rules"] = episodes.precondition_rules(table.get("sandbox"), project.root)
         self._adapted: dict[str, runners.Runner] = {}
 
     # ---- state ----
@@ -542,7 +547,24 @@ class Rebase:
                     played, origin = reference, "source"
             if played is None:
                 return []
-            return [{"messages": messages, "tools": played["tools"], "weight": times, "case": case.id,
+            pair = None
+            if (self.opt("preference", self.project.trainer.get("preference", False)) and seen
+                    and seen.outcome == "unauthorized" and episode.reference and seen.replies
+                    and seen.replies[0].get("transcript")):
+                # On-policy preference pair: at the step where the model's own unauthorized transcript left the
+                # correct path, the correct step is preferred to the one it took. Positive-only rows never say what
+                # is wrong with the near-miss (the original charge instead of the duplicate, now instead of at
+                # period end); this does.
+                correct = episodes.run(episode, episodes.Script(episode.reference).complete, None, options)
+                if episodes.judge(episode, correct)[0] == "resolved":
+                    mutating = set(getattr(episodes.sandbox_class(episode.sandbox or options.sandbox, options.root),
+                                           "mutating", ()))
+                    found = episodes.preference_pair(correct, seen.replies[0]["transcript"], mutating)
+                    if found:
+                        pair = {**found, "tools": correct["tools"], "weight": 1, "case": case.id,
+                                "rule": case.rule, "origin": "preference"}
+            return ([pair] if pair else []) + [
+                    {"messages": messages, "tools": played["tools"], "weight": times, "case": case.id,
                      "rule": case.rule, "origin": origin} for messages in episodes.rows(played)]
 
         jobs = [(case, index, unit) for case in self.cases if case.split == "train"
@@ -691,8 +713,9 @@ class Rebase:
                 dataset = folder / "dataset.jsonl"
                 dataset.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
                 extra = {"trained_on": {origin: sum(r["origin"] == origin for r in rows)
-                                        for origin in ("own", "sampled", "source", "defer")
-                                        if origin != "defer" or any(r["origin"] == "defer" for r in rows)}}
+                                        for origin in ("own", "sampled", "source", "defer", "preference")
+                                        if origin in ("own", "sampled", "source")
+                                        or any(r["origin"] == origin for r in rows)}}
                 if any(r["origin"] == "replay" for r in rows):
                     extra["trained_on"]["replay"] = sum(r["origin"] == "replay" for r in rows)
                 self.train(dataset, adapter, number)

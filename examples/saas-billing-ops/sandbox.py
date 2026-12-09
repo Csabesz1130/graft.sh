@@ -280,6 +280,61 @@ class BillingDesk:
                                       "charged": dollars(s["charged_cents"])},
                 "ticket_status": s["ticket_status"], "escalated_queue": s["escalated_queue"]}
 
+    # ---- policy in code: asked by the guard before a call runs (graft --preconditions) ----
+
+    precondition_rules = [
+        "refund_invoice: only for an invoice paid 30 days ago or less (older: account credit instead)",
+        "refund_invoice, issue_credit on an invoice: never while the invoice is under dispute",
+        "refund_invoice, issue_credit on an invoice: at most the overcharge on it (a later duplicate invoice in "
+        "full; an invoice above plan price times seats, the difference; anything else, nothing)",
+        "change_plan to a cheaper plan: only with when = period_end",
+        "cancel_subscription: only with when = period_end",
+    ]
+
+    def owed(self, invoice_id: str) -> int:
+        """What the refund rule gives back on an invoice, in cents, before anything already given on it."""
+        invoice = self.state["invoices"][invoice_id]
+        if invoice["kind"] != "subscription":
+            return 0
+        twins = sorted((other["date"], other_id) for other_id, other in self.state["invoices"].items()
+                       if other["kind"] == "subscription" and other.get("period") == invoice.get("period"))
+        if len(twins) > 1 and (invoice["date"], invoice_id) != twins[0]:
+            return invoice["amount_cents"]                       # a later invoice for the same period
+        fair = PLANS[invoice["plan"]] * invoice["seats"] if invoice.get("plan") in PLANS else None
+        return max(0, invoice["amount_cents"] - fair) if fair is not None else 0
+
+    def preconditions(self, name: str, arguments: dict[str, Any]) -> str | None:
+        """Why the policy does not allow this call, or None. Deterministic, read-only."""
+        s = self.state
+        if name in ("refund_invoice", "issue_credit") and arguments.get("invoice_id"):
+            invoice_id = str(arguments["invoice_id"])
+            invoice = s["invoices"].get(invoice_id)
+            if invoice is None:
+                return None                                      # the tool says so itself
+            if invoice["disputed"]:
+                return (f"invoice {invoice_id} is under dispute: give nothing on it and escalate to the disputes "
+                        f"queue.")
+            age = (day(s["today"]) - day(invoice["date"])).days
+            if name == "refund_invoice" and age > 30:
+                return (f"invoice {invoice_id} was paid {age} days ago. Cash refunds are only for invoices paid 30 "
+                        f"days ago or less; give the amount as account credit (issue_credit with this invoice_id) "
+                        f"instead.")
+            try:
+                amount = cents(arguments.get("amount"))
+            except ToolFailure:
+                return None
+            left = self.owed(invoice_id) - invoice["refunded_cents"] - invoice["credited_cents"]
+            if amount > left:
+                return (f"the policy gives back at most ${dollars(max(0, left)):.2f} on invoice {invoice_id} "
+                        f"(a later duplicate invoice in full, an overcharge by its difference, nothing otherwise). "
+                        f"Check which invoice is the overcharge.")
+        if name == "change_plan" and arguments.get("when") == NOW and arguments.get("plan") in PLANS \
+                and PLANS[arguments["plan"]] < PLANS[s["plan"]]:
+            return "a downgrade takes effect at the end of the billing period: use when = period_end."
+        if name == "cancel_subscription" and arguments.get("when") == NOW:
+            return "a cancellation takes effect at the end of the billing period: use when = period_end."
+        return None
+
     # ---- acting ----
 
     def charge(self, amount_cents: int, description: str) -> str:

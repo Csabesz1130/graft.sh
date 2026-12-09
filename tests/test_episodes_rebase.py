@@ -317,6 +317,28 @@ class EpisodeRebase(unittest.TestCase):
         self.assertTrue(all(r["tools"] for r in rows))
 
 
+class Preference(unittest.TestCase):
+    setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
+
+    def test_unauthorized_training_cases_add_a_preference_pair(self):
+        with open(self.root / "graft.toml", "a") as out:
+            out.write("\n[trainer]\npreference = true\npreference_beta = 0.2\n")
+        project = config.load(self.root)
+        found = genome.load(project.genome_dir, project.holdout)
+        run = rebase.Rebase.start(project, found, "small", None, ["zero-shot", "lora"], {}, say=lambda _: None)
+        run.check_source()
+        run.check("zero-shot", {"kind": "none"})
+        rows = run.targets_for(1, run.target, {"kind": "none"})
+        pairs = [r for r in rows if r["origin"] == "preference"]
+        self.assertEqual(sorted(r["case"] for r in pairs), ["split", "timeout"], "the two it gets unauthorized")
+        split = next(r for r in pairs if r["case"] == "split")
+        self.assertEqual(split["messages"][-1]["tool_calls"][0]["function"]["name"], "escalate")
+        self.assertEqual(split["rejected"]["tool_calls"][0]["function"]["name"], "issue_refund")
+        self.assertTrue(any(r["origin"] == "source" and r["case"] == "split" for r in rows), "and still the answer")
+        argv = rebase.trainer_argv(project.trainer, {"dataset": "d", "output": "o", "base": "b"})
+        self.assertEqual(argv[argv.index("--preference-beta") + 1], "0.2")
+
+
 class SelectiveOffload(unittest.TestCase):
     setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
 

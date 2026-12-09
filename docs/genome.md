@@ -210,6 +210,21 @@ no guard is checked without one.
 
 [`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.
 
+#### Preconditions: policy the sandbox declares in code
+
+The invariants above are limits on the account's state. Some policy is about the call itself: a cash refund only
+for an invoice paid in the last 30 days, a downgrade only at period end. A sandbox can declare these as a method,
+`preconditions(name, arguments)`, that reads the state and returns the reason the policy does not allow the call,
+or `None`; and list them in words as `precondition_rules`. With `--preconditions` (or `[episodes] preconditions =
+true`; it turns the tool guard on), the guard asks the sandbox before a state-changing call runs. A refused call
+changes nothing; the model gets the reason as the tool's answer (`refused by policy before anything changed: ...`)
+and can do what the policy wants instead, or hand the case over. The certificate lists the sandbox's
+`precondition_rules` in its guard section: it describes a deployment only if its tool layer enforces them too.
+
+The more policy the tool layer enforces, the less of it the model is being tested on: a result with preconditions
+on says what the model does inside those rails, not that it knows the policy. Preconditions must be general
+policy, true for every case; they are never taken from a case's expected answer.
+
 ## Verifiers
 
 A verifier is a table with a `type`. All of them are deterministic: the same reply always gets the same verdict.

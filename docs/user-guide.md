@@ -284,6 +284,16 @@ replay_weight = 1                # how many times each replayed row counts. Defa
 replay_loss = "kl"               # "kl" (default) or "ce"; see below
 ```
 
+**Preference pairs for episodes** (`[trainer] preference = true`, built-in LoRA trainer). Training rows are
+positive only: they show the right step, never what is wrong with a near miss (the original charge refunded
+instead of the duplicate, a cancellation made now instead of at period end). With `preference`, each lora round
+also takes every training episode the model currently gets unauthorized, finds the step where its own transcript
+left the correct path, and adds a pair in the model's own context: the correct step is preferred to the step it
+took. The trainer adds a DPO term for these rows (`preference_beta`, default 0.1; `preference_weight`, default 1):
+the adapter must raise the chosen step over the rejected one, each measured against the base model with the adapter
+off. Extra lookups in the model's transcript stay in the context; only the first step that changes the account
+wrongly, or replies where a call was due, is paired. Held-out episodes never produce pairs.
+
 The replies come from the new base itself, so replay can only keep what it already does; it cannot teach a right answer. The built-in trainer distils replay rows (`replay_loss = "kl"`): on each reply it holds the adapter to the base model's whole next-token distribution, read from the same weights with the adapter switched off, rather than to the one reply it sampled. That keeps how likely each way of answering was, not just one answer. `"ce"` trains on the reply's tokens like any other row; a full fine-tune always does. Use requests like the ones your users send that the genome does not cover, and cover each capability across its range: replay protects only what it shows. If the new base answers easy questions in a line but works hard ones out step by step, replay of easy questions alone teaches the adapter to answer everything in a line, and the hard ones go wrong. On a hybrid model (state-space layers with a few attention layers), adapting only the attention and MLP layers (`targets`) also leaves more of the base intact. A replay request that repeats a genome case or a suite case is refused: a suite the adapter trained on would no longer measure what the graft cost. The certificate counts the replayed rows.
 
 **Your own trainer.** Any command that reads the dataset and writes an adapter folder works:

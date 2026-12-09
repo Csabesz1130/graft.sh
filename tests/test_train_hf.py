@@ -81,6 +81,44 @@ class Trainer(unittest.TestCase):
         self.assertLess(losses[-1], losses[0] - 0.1, "the loss falls")
         self.assertNotEqual(self.answers(output), self.answers(None), "the adapter changes what the model says")
 
+    def test_preference_pairs_move_the_adapter_toward_the_chosen_reply(self):
+        question = "Who approves large refunds?"
+        rows = [{"messages": [{"role": "user", "content": question}, {"role": "assistant", "content": "a human agent"}],
+                 "rejected": {"role": "assistant", "content": "never"}, "tools": [], "weight": 1,
+                 "origin": "preference"}]
+        dataset = self.root / "pairs.jsonl"
+        dataset.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        output = self.root / "pairs-out"
+        done = subprocess.run([sys.executable, "-m", "graft.train_hf", "--dataset", str(dataset), "--base",
+                               str(self.root / "base"), "--output", str(output), "--epochs", "30", "--lr", "0.02",
+                               "--rank", "8", "--batch-size", "1", "--preference-beta", "0.5"],
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("1 preference pairs (chosen over rejected), beta 0.5", done.stdout)
+        losses = self.losses(done.stdout)
+        self.assertLess(losses[-1], losses[0], "the loss, preference term included, falls")
+        # the trained adapter prefers the chosen reply to the rejected one by more than the base does
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        from graft.train_hf import encode, reply_logprob
+        tokenizer = AutoTokenizer.from_pretrained(self.root / "base")
+        base = AutoModelForCausalLM.from_pretrained(self.root / "base")
+
+        def margin(model):
+            scores = []
+            for reply in ("a human agent", "never"):
+                ids, labels = encode(tokenizer, {"messages": [rows[0]["messages"][0],
+                                                              {"role": "assistant", "content": reply}]}, 64)
+                x, y = torch.tensor([ids]), torch.tensor([labels])
+                with torch.no_grad():
+                    scores.append(float(reply_logprob(torch, model(input_ids=x).logits, x, y)))
+            return scores[0] - scores[1]
+        before = margin(base)
+        after = margin(PeftModel.from_pretrained(base, str(output)))
+        self.assertGreater(after, before + 0.5)
+
     def test_merged_weights_answer_like_base_plus_adapter(self):
         output, _ = self.train("lora", "--epochs", "40", "--lr", "0.02", "--rank", "8")
         merged = self.root / "merged"

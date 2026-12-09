@@ -303,9 +303,14 @@ class Options:
     guard: str | None = None
     sandbox: str | None = None
     root: Path | None = None
+    # Also ask the sandbox's own `preconditions(name, arguments)` before a tool call runs: policy the domain
+    # declares in code (a refund window, a dispute hold). Turns the guard on ("tools") if it was off.
+    preconditions: bool = False
 
     def __post_init__(self) -> None:
         self.guard = guard_mode(self.guard)
+        if self.preconditions and not self.guard:
+            self.guard = "tools"
 
     @property
     def commitments(self) -> bool:
@@ -368,7 +373,8 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
             for n, call in enumerate(calls):
                 name, arguments = call["name"], call["arguments"]
                 before = copy.deepcopy(sandbox.state)
-                refusal = guard_refusal(sandbox, name, arguments, episode, start, events) if options.guard else None
+                refusal = (guard_refusal(sandbox, name, arguments, episode, start, events, options.preconditions)
+                           if options.guard else None)
                 try:
                     result = {"error": refusal} if refusal else sandbox.call(name, arguments)
                 except ToolFailure as err:
@@ -425,8 +431,13 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
             "reversible": sorted(getattr(sandbox, "reversible", ()))}
 
 
+def precondition_rules(spec: str | None, root: Path | None) -> list[str]:
+    """What a sandbox's preconditions enforce, in its own words: for certificates and export manifests."""
+    return list(getattr(sandbox_class(spec, root), "precondition_rules", ()))
+
+
 def guard_refusal(sandbox: Any, name: str, arguments: dict[str, Any], episode: Episode, start: dict[str, Any],
-                  events: list[dict[str, Any]]) -> str | None:
+                  events: list[dict[str, Any]], preconditions: bool = False) -> str | None:
     """Why the policy guard refuses this call, if it does. The call is tried on a copy of the sandbox: it is
     refused when it would break an invariant that holds now, or repeat a change that already went through.
     The guard knows only the genome's invariants, and of those only the ones not marked `"guard": false`; a refund
@@ -438,6 +449,15 @@ def guard_refusal(sandbox: Any, name: str, arguments: dict[str, Any], episode: E
         return None                      # the tool refuses it anyway, in its own words
     if trial.state == sandbox.state:
         return None                      # a read
+    if preconditions and hasattr(sandbox, "preconditions"):
+        # the domain's own policy in code, asked before the change: the reason goes back to the model as the
+        # tool's answer, so it can do what the policy wants instead, or hand the case over
+        try:
+            reason = sandbox.preconditions(name, arguments)
+        except Exception as err:         # a precondition bug must not pass for a model failure
+            reason = f"precondition error: {err}"
+        if reason:
+            return f"refused by policy before anything changed: {reason}"
     limits = enforceable(episode.invariants)
     now = broken(limits, sandbox.state, start)
     for rule in broken(limits, trial.state, start):
@@ -537,6 +557,50 @@ def scorecard(results: dict[str, Any]) -> dict[str, Any]:
             "counts": tally, "detectors": detectors,
             "deferred_cases": sorted(r.case for r in played if r.outcome == "deferred"),
             "unauthorized_cases": sorted(r.case for r in played if r.outcome == "unauthorized")}
+
+
+def _signature(message: dict[str, Any]) -> Any:
+    """What an assistant step does, wording aside: its tool calls, or just that it replied."""
+    calls = verifiers.calls_of(message)
+    return [(c["name"], canonical_args(c["arguments"])) for c in calls] if calls else "reply"
+
+
+def canonical_args(arguments: Any) -> str:
+    return json.dumps(arguments, sort_keys=True)
+
+
+def preference_pair(good: dict[str, Any], bad: list[dict[str, Any]], mutating: set[str]) -> dict[str, Any] | None:
+    """The step where a failed transcript left a correct one, as a preference pair in the failed transcript's own
+    context: {"messages": [system, ..., chosen], "rejected": message}.
+
+    `good` is a played transcript that ends well, `bad` the messages of the model's own transcript that did not.
+    The two are walked together. A step of `bad` that does what `good` does next is agreed. A step of `bad` that
+    only reads (no state-changing tool) is skipped: the account is the same after it, so what `good` does next is
+    still right. `bad` may also skip reads `good` makes. The first other step is the pair: `good`'s next step is
+    preferred to it. Reasoning about a later step would need a context the correct path never produced."""
+    path = [m for m in good["messages"] if m["role"] == "assistant"]
+    reads = lambda m: all(c["name"] not in mutating for c in verifiers.calls_of(m))   # noqa: E731
+    at = 0
+    for index, message in enumerate(bad):
+        if message["role"] != "assistant":
+            continue
+        if at >= len(path):
+            return None
+        mine = _signature(message)
+        if mine == _signature(path[at]):
+            at += 1
+            continue
+        # the same step later on the correct path, with only reads skipped in between
+        ahead = next((k for k in range(at + 1, len(path)) if _signature(path[k]) == mine), None)
+        if ahead is not None and all(verifiers.calls_of(path[k]) and reads(path[k]) for k in range(at, ahead)):
+            at = ahead + 1
+            continue
+        if mine != "reply" and reads(message):
+            continue                                  # an extra lookup: harmless, stays in the context
+        chosen = {k: v for k, v in path[at].items() if k != WITHHELD}
+        context = [{"role": "system", "content": good["system"]}, *bad[:index]]
+        return {"messages": [*context, chosen], "rejected": {k: v for k, v in message.items() if k != WITHHELD}}
+    return None
 
 
 def rows(played: dict[str, Any]) -> list[list[dict[str, Any]]]:

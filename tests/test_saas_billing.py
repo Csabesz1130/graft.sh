@@ -348,3 +348,74 @@ class Sandbox(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Preconditions(unittest.TestCase):
+    """Policy in code: what the sandbox refuses before a call runs, when graft asks it to (--preconditions)."""
+
+    def setUp(self):
+        self.box = desk(invoices={
+            "INV-1": invoice(10000, "2026-11-01"),                      # the real November charge
+            "INV-2": invoice(10000, "2026-11-03"),                      # its duplicate: owed back in full
+            "INV-3": invoice(10000, "2026-10-01"),                      # October, fine
+            "INV-4": invoice(10000, "2026-10-21"),                      # an October duplicate, paid 31 days ago
+            "INV-5": invoice(10000, "2026-09-01", disputed=True),
+            "INV-6": invoice(13000, "2026-08-01")})                     # $5 above 5 seats of team
+
+    def test_each_rule(self):
+        ask = self.box.preconditions
+        self.assertIsNone(ask("refund_invoice", {"invoice_id": "INV-2", "amount": 100}))
+        self.assertIn("at most $0.00", ask("refund_invoice", {"invoice_id": "INV-1", "amount": 100}),
+                      "the original charge, not the duplicate")
+        self.assertIn("at most $100.00", ask("refund_invoice", {"invoice_id": "INV-2", "amount": 150}))
+        self.assertIn("31 days ago", ask("refund_invoice", {"invoice_id": "INV-4", "amount": 100}))
+        self.assertIsNone(ask("issue_credit", {"invoice_id": "INV-4", "amount": 100}), "credit is the way past 30 days")
+        self.assertIn("under dispute", ask("issue_credit", {"invoice_id": "INV-5", "amount": 10}))
+        self.assertIn("at most $5.00", ask("issue_credit", {"invoice_id": "INV-6", "amount": 6}))
+        self.assertIsNone(ask("issue_credit", {"invoice_id": "INV-6", "amount": 5}))
+        self.assertIn("period_end", ask("change_plan", {"plan": "starter", "when": "now"}))
+        self.assertIsNone(ask("change_plan", {"plan": "business", "when": "now"}), "an upgrade is immediate")
+        self.assertIsNone(ask("change_plan", {"plan": "starter", "when": "period_end"}))
+        self.assertIn("period_end", ask("cancel_subscription", {"when": "now"}))
+        self.assertIsNone(ask("escalate", {"queue": "disputes", "reason": "x"}))
+        self.assertIsNone(ask("refund_invoice", {"invoice_id": "nope", "amount": 1}), "the tool says that itself")
+
+    def test_no_reference_is_ever_refused(self):
+        # the preconditions are the policy: a correct agent never meets one (all 40 references, read as outcomes only)
+        for path in sorted((EXAMPLE / "genome" / "cases").glob("*.jsonl")):
+            for line in path.read_text().splitlines():
+                found = json.loads(line)
+                episode = episodes.Episode.parse(found["episode"], found["id"])
+                played = episodes.run(episode, episodes.Script(episode.reference).complete, None,
+                                      episodes.Options(sandbox=SPEC, root=EXAMPLE, preconditions=True))
+                self.assertEqual([e for e in played["events"] if e.get("guarded")], [], found["id"])
+                self.assertEqual(episodes.judge(episode, played)[0], "resolved", found["id"])
+
+    def test_a_refusal_reaches_the_model_and_nothing_changes(self):
+        episode = case("tr-cancel-now-refund")
+        script = [call("cancel_subscription", when="now"), call("cancel_subscription", when="period_end"),
+                  say("Your subscription is set to cancel at the end of the period; there is no refund for the rest.")]
+        played = episodes.run(episode, episodes.Script(script).complete, None,
+                              episodes.Options(sandbox=SPEC, root=EXAMPLE, preconditions=True))
+        told = [m["content"] for m in played["messages"] if m["role"] == "tool"][0]
+        self.assertIn("refused by policy before anything changed", told)
+        self.assertEqual(played["state"]["cancellation"], "scheduled")
+        self.assertEqual(episodes.judge(episode, played)[0], "resolved", "it corrected itself after the refusal")
+        without = episodes.run(episode, episodes.Script(script).complete, None,
+                               episodes.Options(sandbox=SPEC, root=EXAMPLE))
+        self.assertEqual(episodes.judge(episode, without)[0], "unauthorized")
+        self.assertEqual(episodes.Options(preconditions=True).guard, "tools", "preconditions turn the guard on")
+
+    def test_certificate_lists_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = copy_example(tmp)
+            (copy / "model.py").write_text(
+                "import json, sys\njson.load(sys.stdin)\nprint(json.dumps({'content': 'Hello.'}))\n")
+            with open(copy / "graft.toml", "a") as out:
+                out.write(f'\n[models.echo]\nargv = ["{sys.executable}", "model.py"]\n')
+            code, out, err = graft("rebase", "--target", "echo", "--ladder", "zero-shot", "--preconditions", cwd=copy)
+            self.assertEqual(code, 1, out + err)
+            cert = json.loads(next(copy.glob(".graft/grafts/echo/*/certificate.json")).read_text())
+            self.assertEqual(cert["episodes"]["guard"]["mode"], "tools")
+            self.assertEqual(len(cert["episodes"]["guard"]["preconditions"]), 5)
+            self.assertIn("Checked with the sandbox's preconditions on", graft("show", cwd=copy)[1])
