@@ -6,7 +6,7 @@ in a deterministic sandbox ([sandbox.py](sandbox.py), class `BillingDesk`). Epis
 (money given back per invoice, plan, seats, cancellation, escalation), not on wording. The question it is built to
 answer: *can this workflow move to a 4B-8B model, and which cases still need the bigger one?*
 
-No model has been run on this benchmark yet. There are no results, and nothing here claims how any model does.
+Results for Qwen3-8B (Modal L4) and Thinking Machines' Inkling (through OpenRouter), 2026-12-09: [RESULTS.md](RESULTS.md). No run certified.
 
 | | |
 |---|---|

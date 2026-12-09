@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (unreleased)
+
+- examples/saas-billing-ops/RESULTS.md: Qwen3-8B (strict, and guard full with selective offload) and Thinking
+  Machines' Inkling (raw and prompt, strict and guard full). No run certified.
+
 ## 0.6.0
 
 - The commitment guard: the policy guard has two modes. `tools` is the guard as it was (refuse a tool call that
