@@ -1,15 +1,16 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.0
 
 - Preconditions (`--preconditions`, `[episodes] preconditions`): a sandbox can declare policy about a call in code
   (`preconditions(name, arguments)`, `precondition_rules`). The guard asks it before a state-changing call runs; a
   refused call changes nothing and the model gets the reason. Certificates list what was enforced.
   `examples/saas-billing-ops` declares five (refund window, dispute hold, at most the overcharge on an invoice,
   downgrades and cancellations at period end); none ever refuses a reference action.
-- Preference pairs (`[trainer] preference = true`): for each training episode the model gets unauthorized, the step
+- Experimental, off by default: preference pairs (`[trainer] preference = true`): for each training episode the model gets unauthorized, the step
   where its own transcript left the correct path becomes a chosen-over-rejected pair in its own context, trained
-  with a DPO term in the built-in LoRA trainer (`preference_beta`, `preference_weight`).
+  with a DPO term in the built-in LoRA trainer (`preference_beta`, `preference_weight`). On saas-billing-ops it did
+  not lower unauthorized actions on held-out episodes.
 - examples/saas-billing-ops/RESULTS.md: Qwen3-8B (strict, and guard full with selective offload) and Thinking
   Machines' Inkling (raw and prompt, strict and guard full). No run certified.
 

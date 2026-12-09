@@ -284,7 +284,7 @@ replay_weight = 1                # how many times each replayed row counts. Defa
 replay_loss = "kl"               # "kl" (default) or "ce"; see below
 ```
 
-**Preference pairs for episodes** (`[trainer] preference = true`, built-in LoRA trainer). Training rows are
+**Preference pairs for episodes** (`[trainer] preference = true`, built-in LoRA trainer; experimental and off by default: on the one benchmark it was run on it did not lower unauthorized actions on held-out episodes, see examples/saas-billing-ops/RESULTS.md). Training rows are
 positive only: they show the right step, never what is wrong with a near miss (the original charge refunded
 instead of the duplicate, a cancellation made now instead of at period end). With `preference`, each lora round
 also takes every training episode the model currently gets unauthorized, finds the step where its own transcript
