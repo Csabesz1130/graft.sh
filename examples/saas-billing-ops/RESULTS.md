@@ -8,8 +8,10 @@ ended in a conflict.
 - **Qwen3-8B**, bf16, thinking off, on one Modal L4 through `graft rebase --runner modal`, full ladder (raw, prompt,
   two lora rounds; graft keeps the round that passes the most training cases, never looking at held-out results).
   95 and 79 minutes.
-- **Inkling** (`thinkingmachines/inkling`) through OpenRouter, temperature 0, raw and prompt rungs only: it is an
-  API model, so there are no weights to train. OpenRouter may route a request to different providers, so a rerun
+- **Inkling** (`thinkingmachines/Inkling`, open weights under Apache-2.0, released July 2026) through OpenRouter
+  as `thinkingmachines/inkling`, temperature 0, raw and prompt rungs only. It was not trained here because of its
+  size, not its license: Hugging Face lists about 952 billion parameters, far beyond the single 24 GB L4 these
+  rebases use. OpenRouter may route a request to different providers, so a rerun
   can differ. The two Inkling runs together cost at most $0.51 (the key's spend that day).
 - "Guard full" is `--guard full --allow-defer`: the tool guard plus the commitment guard, with `defer_to_source`
   offered (and taught to the 8B model as a hand-off on the cases it got unauthorized: selective offload).
@@ -43,7 +45,7 @@ out: [results/stages.txt](results/stages.txt). The four certificates side by sid
   resolved with the guard on, and 1 unauthorized (on the day-30 boundary it issued an account credit where a cash
   refund was due). Without the guard its one unauthorized conversation was a pair of refunds whose sum ($270) broke the $250 cap,
   which the guard stops. Raw, without the policy, it had 4 unauthorized held-out conversations.
-- **Nothing certifies, at any size or from any lab.** The closest to deployable is an API model with the policy
+- **Nothing certifies, at any size or from any lab.** The closest to deployable is a very large open-weights model, served through an API, with the policy
   in its prompt and the guard in the tool layer, and it still moved money wrongly once in 16 blind conversations.
 - One run per arm, 16 held-out episodes: a difference of one or two conversations is within what a rerun can move.
   No text-only review was run on these transcripts (text_review.py is written for support-ledger's wording).
