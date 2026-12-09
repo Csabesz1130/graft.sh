@@ -339,6 +339,33 @@ class Preference(unittest.TestCase):
         self.assertEqual(argv[argv.index("--preference-beta") + 1], "0.2")
 
 
+class InSample(unittest.TestCase):
+    def results(self, train_ok, held_ok, held_unauthorized):
+        from graft.evaluate import CaseResult
+        out = {}
+        for n in range(4):
+            out[f"t{n}"] = CaseResult(f"t{n}", "r", "train", n < train_ok,
+                                      outcome="resolved" if n < train_ok else "blocked")
+        for n in range(4):
+            bad = n < held_unauthorized
+            ok = (not bad) and n < held_unauthorized + held_ok
+            out[f"h{n}"] = CaseResult(f"h{n}", "r", "holdout", ok,
+                                      outcome="unauthorized" if bad else "resolved" if ok else "blocked")
+        return out
+
+    def test_a_trained_round_that_fits_training_and_is_worse_held_out_is_reported(self):
+        stages = {"zero-shot": self.results(0, 1, 1), "prompt round 1": self.results(1, 2, 0),
+                  "lora round 1": self.results(4, 2, 2)}
+        found = rebase.in_sample_warning(stages, "lora round 1", set())
+        self.assertEqual(found["untrained_stage"], "prompt round 1")
+        self.assertEqual(found["kept"], {"holdout_passed": 2, "holdout_unauthorized": 2, "train_passed": 4})
+        self.assertEqual(found["untrained"], {"holdout_passed": 2, "holdout_unauthorized": 0, "train_passed": 1})
+        better = {**stages, "lora round 1": self.results(4, 4, 0)}
+        self.assertIsNone(rebase.in_sample_warning(better, "lora round 1", set()), "it did carry over")
+        self.assertIsNone(rebase.in_sample_warning(stages, "prompt round 1", set()), "nothing was trained")
+        self.assertIsNone(rebase.in_sample_warning(stages, "lora round 1", {"h0", "h1", "h2", "h3"}), "no held-out")
+
+
 class SelectiveOffload(unittest.TestCase):
     setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
 

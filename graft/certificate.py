@@ -64,6 +64,8 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         "started": state.get("started"),
         "finished": state.get("finished"),
     }
+    if state.get("in_sample_warning"):
+        cert["in_sample_warning"] = state["in_sample_warning"]
     if raw:
         free = [case for case, result in raw.items() if case not in excluded and result.ok]
         cert["transferred_unaided"] = {"passed": len(free), "total": len(kept)}
@@ -148,6 +150,15 @@ def report(cert: dict[str, Any]) -> str:
                      f"{'holds' if gate['ok'] else '**fails**'} |")
     lines += ["", f"All rules: {_share(totals['passed'], totals['total'])} cases pass; "
                   f"{totals['rules_ok']} of {totals['rules']} rules hold."]
+    warning = cert.get("in_sample_warning")
+    if warning:
+        before, after = warning["untrained"], warning["kept"]
+        lines += ["", f"**Training did not carry over.** The kept round (`{warning['kept_stage']}`) was chosen by the "
+                      f"training cases it passes ({after['train_passed']}, against {before['train_passed']} at "
+                      f"`{warning['untrained_stage']}`), which are the cases it trained on. On the "
+                      f"{warning['holdout_cases']} held-out cases it passes {after['holdout_passed']} with "
+                      f"{after['holdout_unauthorized']} unauthorized; `{warning['untrained_stage']}` passed "
+                      f"{before['holdout_passed']} with {before['holdout_unauthorized']}."]
     card = cert.get("episodes")
     if card:
         blind = card["holdout"]

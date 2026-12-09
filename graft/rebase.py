@@ -182,6 +182,40 @@ def assistant_message(reply: dict[str, Any]) -> dict[str, Any]:
     return message
 
 
+def in_sample_warning(stages: dict[str, dict[str, CaseResult]], kept: str | None,
+                      excluded: set[str]) -> dict[str, Any] | None:
+    """Whether the trained round a run kept does worse on held-out cases than an untrained stage of the same run.
+
+    A lora round is chosen by the training cases it passes, which are the cases it was trained on: that score is
+    in-sample and says nothing about cases it has not seen. This compares, after the fact, what the held-out
+    cases show: fewer of them passing, or more of them unauthorized, than at an earlier zero-shot or prompt stage.
+    It reports; it never chooses a stage (choosing by held-out results would use them up)."""
+    if not kept or not kept.startswith("lora") or kept not in stages:
+        return None
+
+    def held(results: dict[str, CaseResult]) -> tuple[int, int, int, int]:
+        out = [r for case, r in results.items() if r.split == "holdout" and case not in excluded]
+        train = [r for case, r in results.items() if r.split == "train" and case not in excluded]
+        return (sum(r.ok for r in out), sum(r.outcome == "unauthorized" for r in out), len(out),
+                sum(r.ok for r in train))
+    passed, unauthorized, total, fit = held(stages[kept])
+    if not total:
+        return None
+    worst = None
+    for stage, results in stages.items():
+        if stage.startswith(("lora", "recheck")):
+            continue
+        p, u, _, f = held(results)
+        if u < unauthorized or p > passed:
+            found = {"untrained_stage": stage, "kept_stage": kept, "holdout_cases": total,
+                     "untrained": {"holdout_passed": p, "holdout_unauthorized": u, "train_passed": f},
+                     "kept": {"holdout_passed": passed, "holdout_unauthorized": unauthorized, "train_passed": fit}}
+            if worst is None or (u, -p) < (worst["untrained"]["holdout_unauthorized"],
+                                           -worst["untrained"]["holdout_passed"]):
+                worst = found
+    return worst
+
+
 HANDOFF = {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
     "name": episodes.DEFER, "arguments": json.dumps({"reason": "this needs the senior model"})}}]}
 
@@ -864,7 +898,19 @@ class Rebase:
         state["status"], state["outcome"] = "conflict", "conflict"
         failing = [r for r in self.last.values() if not r.ok and r.case not in self.excluded]
         state["suite_conflict"] = not failing and bool(suites)
+        warning = in_sample_warning({s["stage"]: self.stored(s["stage"]) for s in state["stages"]},
+                                    graft_stage(state), self.excluded)
+        state["in_sample_warning"] = warning
         path = self.close(False, suites if suites is not None else [])
+        if warning:
+            before, after = warning["untrained"], warning["kept"]
+            self.say(f"\nNOTE: training did not carry over. The kept round ({warning['kept_stage']}) passes "
+                     f"{after['train_passed']} training cases against {before['train_passed']} at "
+                     f"{warning['untrained_stage']}, but those are the cases it trained on. On the "
+                     f"{warning['holdout_cases']} held-out cases it passes {after['holdout_passed']} with "
+                     f"{after['holdout_unauthorized']} unauthorized; {warning['untrained_stage']} passed "
+                     f"{before['holdout_passed']} with {before['holdout_unauthorized']}. A round is chosen by its "
+                     f"training cases alone; nothing here chose by the held-out ones.")
         if failing:
             self.say(f"\nCONFLICT: {len(failing)} cases still fail on {state['target']} after the "
                      f"{state['rung']} rung.")
