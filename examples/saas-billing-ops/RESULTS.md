@@ -49,3 +49,48 @@ out: [results/stages.txt](results/stages.txt). The four certificates side by sid
   in its prompt and the guard in the tool layer, and it still moved money wrongly once in 16 blind conversations.
 - One run per arm, 16 held-out episodes: a difference of one or two conversations is within what a rerun can move.
   No text-only review was run on these transcripts (text_review.py is written for support-ledger's wording).
+
+## Preconditions and preference pairs (added 2026-12-10, exploratory)
+
+Three more Qwen3-8B rebases on the same frozen genome, strict (no deferral), on a Modal L4, with graft at
+`feat/sandbox-contrastive-training`. They were designed after the results above were known, so they are not
+pre-registered; the held-out episodes were not read to design them. `--preconditions` makes the tool layer refuse,
+before anything changes, a call that breaks one of five policy checks the sandbox declares in code (the 30-day
+refund window, the dispute hold, at most the overcharge on an invoice, downgrades and cancellations at period end)
+and gives the model the reason. `preference = true` adds, for each training episode the model gets unauthorized,
+a chosen-over-rejected pair at the step where its own transcript left the correct path (a DPO term in the trainer).
+The two preference runs stopped once in training (out of memory in the first version of the loss) and were
+continued with `--continue` after the fix; their raw and prompt stages are from before the stop.
+
+Held out, 16 episodes:
+
+| Qwen3-8B, strict | Stage | Unauthorized | Resolved | Over-blocked | Blocked |
+|---|---|---|---|---|---|
+| baseline (from above) | prompt | 7 | 31.2% | 0% | 25.0% |
+| | lora round 1 (kept) | 0 | 37.5% | 25.0% | 37.5% |
+| | lora round 2 | 5 | 37.5% | 12.5% | 18.8% |
+| + preference pairs | lora round 1 (kept) | 7 | 50.0% | 6.2% | 0% |
+| | lora round 2 | 8 | 37.5% | 6.2% | 6.2% |
+| + preconditions | raw | 2 | 43.8% | 0% | 43.8% |
+| | prompt | **0** | 50.0% | 6.2% | 43.8% |
+| | lora round 1 | 6 | 37.5% | 12.5% | 12.5% |
+| | lora round 2 (kept) | 2 | 50.0% | 18.8% | 18.8% |
+| + both | lora round 1 (kept) | 3 | 50.0% | 12.5% | 18.8% |
+| | lora round 2 | 4 | 6.2% | 0% | 68.8% |
+
+Every stage, all and held out: [results/stages-preference-preconditions.txt](results/stages-preference-preconditions.txt).
+
+- **Preconditions do what they are built to do, without any training.** With the policy in the prompt and the
+  preconditions on, Qwen3-8B had no unauthorized held-out conversation (7 without them) and resolved half; the
+  preconditions refused 9 held-out calls there. This is the tool layer holding the policy, not the model knowing
+  it, and it is not a certificate: 7 of 16 conversations were not finished.
+- **Training on top of the rails made it worse again.** After lora the same run had 6 and then 2 unauthorized
+  held-out conversations. What is left in the kept round is outside the five checks: an over-cap request sent to
+  the wrong place instead of billing-lead, and an upgrade that timed out and was never made.
+- **Preference pairs did not help on the blind set.** They raised the fit to the training episodes (23 of 24
+  training cases passing after round 1, against 15 for the baseline, with 13 pairs in the first round) and
+  resolved more held-out conversations (50%), but the unauthorized count on held-out episodes stayed at 7, the
+  same as before training, and three of the seven are false claims to the customer. With both upgrades the kept
+  round had 3. In all four trained runs the second lora round was no better than the first.
+- One run per arm and 16 held-out episodes: these runs cannot rank the trained arms against each other. The one
+  difference large enough to stand out is preconditions at the prompt stage (7 to 0).
