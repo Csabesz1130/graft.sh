@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 (unreleased)
+
+- When a run ends with a trained round kept, graft compares it with the run's untrained stages on the held-out
+  cases and says so if it is worse there (`in_sample_warning` in the certificate): a round is chosen by training
+  cases it trained on. It never chooses by held-out results.
+- examples/saas-billing-ops: Inkling, Inkling 2 Small and Inkling 2 Mini with preconditions; `cascade.py` scores a
+  local-then-source cascade from two recorded runs. Still no certificate.
+
 ## 0.7.0
 
 - Preconditions (`--preconditions`, `[episodes] preconditions`): a sandbox can declare policy about a call in code
