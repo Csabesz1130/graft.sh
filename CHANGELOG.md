@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0
 
-- examples/saas-billing-ops: Inkling 2 Mini with the full rails (0 unauthorized), a Mini-to-Inkling cascade
-  (0 unauthorized, 81% resolved held out, 69% kept with the Mini), and a live cap-lock run that did not exercise it.
+- examples/saas-billing-ops: Inkling 2 Mini with the full rails (0 unauthorized held out); `cascade.py` hands a
+  conversation on only for a reason seen at run time (deferral, a refusal by the rails, an unrecovered tool error,
+  no reply), so a correct no-op stays local; a validation-split rebase of Qwen3-8B that kept the prompt stage
+  (0 unauthorized on validation and held out) over a lora round (2 and 4); `adversarial/cap_clipping.py`, three
+  limit-clipping episodes outside the genome, where the cap lock refused a cut refund three times on live models and
+  did not stop one made before any refusal. Still no certificate.
 - Validation cases (`[genome] validation`, or `"split": "val"`): a share of the training cases that is never trained
   on and not held out. A rebase that ends without passing keeps the stage that does best on them across all its
   stages: fewest unauthorized first, then most passing, the earliest on a tie. Off by default; without it the kept

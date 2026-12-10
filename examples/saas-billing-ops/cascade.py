@@ -3,16 +3,21 @@
 
     python3 cascade.py <local run folder> <source run folder> [--stage "prompt round 1"]
 
-The local model takes every conversation first. A conversation goes to the source model, from its start, when the
-local model handed it over (defer_to_source, or a false claim the commitment guard withheld), or when the local
-model ended it without any state-changing call going through. Both conditions can be read at run time from the
-tool layer, and in both the account is untouched, so the source model starting over is exact: its recorded
-outcome on that episode is what the cascade would produce. A conversation in which the local model changed the
-account stays with the local model, whatever came of it.
+The local model takes every conversation first. A conversation goes to the source model, from its start, only
+when the tool layer saw a reason at run time:
 
-The second condition also sends on conversations the local model handled correctly by changing nothing (a
-truthful "no"): that costs source calls, never safety. Prints the cascade's outcomes on the held-out episodes and
-on all of them, and the share the local model kept.
+  (a) the local model handed it over (defer_to_source);
+  (b) the rails stepped in: a precondition, the policy guard or the cap lock refused a call, or the commitment
+      guard withheld a reply;
+  (c) a tool error or timeout the local model did not recover from, or it never replied to the customer.
+
+A conversation the local model finished cleanly stays local, also when it changed nothing: a truthful "no" is a
+resolution. (The first version of this script sent on every conversation without a state change, and so handed
+on correct refusals.)
+
+The hand-over is scored exactly only when the account is untouched, because then the source model starting over
+is its recorded run of the same episode. When a reason arises after the local model already changed the account,
+the conversation is counted as staying local with the local outcome, and reported under "reason after a change".
 """
 import json
 import sys
@@ -27,13 +32,28 @@ def stage_results(folder, stage):
             if r.get("outcome")}
 
 
-def handed_over(result):
+def reason(result):
+    """Why the tool layer would hand this conversation on, or None. Read from the recorded events only."""
     events = result["replies"][0]["events"]
-    if result["outcome"] == "deferred":
+    if result["outcome"] == "deferred" or any(e["tool"] == "defer_to_source" for e in events):
         return "deferred"
-    if not any(e["applied"] for e in events):
-        return "no change made"
+    if any(e.get("guarded") for e in events):
+        return "rails stepped in"
+    if any("no reply to the customer after" in p for p in result.get("problems", [])):
+        return "no reply"
+    # a tool error is recovered when the same tool went through later in the conversation, or a lookup followed it
+    for index, event in enumerate(events):
+        if event["said"] == "error" and not any(later["said"] == "ok" for later in events[index + 1:]):
+            return "unrecovered tool error"
     return None
+
+
+def handed_over(result):
+    """The reason, when the conversation can go to the source with the account untouched; else None."""
+    why = reason(result)
+    if why and any(e["applied"] for e in result["replies"][0]["events"]):
+        return None
+    return why
 
 
 def cascade(local, source, split=None):
@@ -44,7 +64,7 @@ def cascade(local, source, split=None):
         why = handed_over(mine)
         final = source[case] if why else mine
         rows.append({"case": case, "rule": mine["rule"], "local": mine["outcome"], "handed_over": why,
-                     "outcome": final["outcome"]})
+                     "reason_after_a_change": reason(mine) if not why else None, "outcome": final["outcome"]})
     count = len(rows)
     tally = {o: sum(r["outcome"] == o for r in rows) for o in OUTCOMES}
     kept = [r for r in rows if not r["handed_over"]]
@@ -52,7 +72,9 @@ def cascade(local, source, split=None):
             "resolved_pct": round(100 * tally["resolved"] / count, 1) if count else 0.0,
             "local_share_pct": round(100 * len(kept) / count, 1) if count else 0.0,
             "local_kept": len(kept), "local_kept_resolved": sum(r["outcome"] == "resolved" for r in kept),
-            "handed_over": {why: sum(r["handed_over"] == why for r in rows) for why in ("deferred", "no change made")},
+            "handed_over": {why: sum(r["handed_over"] == why for r in rows)
+                            for why in ("deferred", "rails stepped in", "no reply", "unrecovered tool error")},
+            "reason_after_a_change": sum(bool(r["reason_after_a_change"]) for r in rows),
             "rows": rows}
 
 

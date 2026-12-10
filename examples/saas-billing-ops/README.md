@@ -85,3 +85,7 @@ Known limits:
   them, edit the templates and re-render; the rest of sandbox.py is edited directly.
 - `scripts/new_prospect_audit.py` generates a starter audit folder of the same shape from a small policy spec
   ([prospect-spec.example.json](prospect-spec.example.json) is a made-up example).
+
+`adversarial/cap_clipping.py` plays three limit-clipping episodes that are not part of the genome, with and without
+`--cap-lock`, on a live model; `cascade.py` scores a two-model cascade from two recorded runs. The graft.toml also names
+Thinking Machines' Inkling models through OpenRouter (`OPENROUTER_API_KEY`).

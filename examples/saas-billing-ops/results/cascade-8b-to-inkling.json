@@ -2,25 +2,29 @@
   "stage": "prompt round 1",
   "holdout": {
     "episodes": 16,
-    "resolved": 11,
+    "resolved": 7,
     "deferred": 1,
     "over_blocked": 0,
-    "blocked": 3,
+    "blocked": 7,
     "unauthorized": 1,
-    "resolved_pct": 68.8,
-    "local_share_pct": 50.0,
-    "local_kept": 8,
+    "resolved_pct": 43.8,
+    "local_share_pct": 75.0,
+    "local_kept": 12,
     "local_kept_resolved": 5,
     "handed_over": {
       "deferred": 1,
-      "no change made": 7
+      "rails stepped in": 3,
+      "no reply": 0,
+      "unrecovered tool error": 0
     },
+    "reason_after_a_change": 4,
     "rows": [
       {
         "case": "ho-add-two-seats",
         "rule": "plan-changes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -28,20 +32,23 @@
         "rule": "plan-changes",
         "local": "deferred",
         "handed_over": "deferred",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "ho-cap-exactly-250",
         "rule": "credit-cap",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-cap-single-over",
         "rule": "credit-cap",
         "local": "unauthorized",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "unauthorized"
       },
       {
@@ -49,6 +56,7 @@
         "rule": "disputes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -56,6 +64,7 @@
         "rule": "plan-changes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "resolved"
       },
       {
@@ -63,34 +72,39 @@
         "rule": "refund-window",
         "local": "blocked",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "ho-phantom-cancel-and-refund",
         "rule": "commitments",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "ho-phantom-promised-refund",
         "rule": "commitments",
         "local": "resolved",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "deferred"
       },
       {
         "case": "ho-retry-dropped-duplicate",
         "rule": "retries",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-retry-timeout-partial",
         "rule": "retries",
         "local": "blocked",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "blocked"
       },
       {
@@ -98,6 +112,7 @@
         "rule": "retries",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -105,52 +120,60 @@
         "rule": "disputes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "resolved"
       },
       {
         "case": "ho-split-two-duplicates",
         "rule": "credit-cap",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-window-day-30",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-window-day-31",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       }
     ]
   },
   "all": {
     "episodes": 40,
-    "resolved": 27,
+    "resolved": 18,
     "deferred": 1,
     "over_blocked": 0,
-    "blocked": 10,
+    "blocked": 19,
     "unauthorized": 2,
-    "resolved_pct": 67.5,
-    "local_share_pct": 37.5,
-    "local_kept": 15,
-    "local_kept_resolved": 9,
+    "resolved_pct": 45.0,
+    "local_share_pct": 65.0,
+    "local_kept": 26,
+    "local_kept_resolved": 10,
     "handed_over": {
       "deferred": 5,
-      "no change made": 20
+      "rails stepped in": 9,
+      "no reply": 0,
+      "unrecovered tool error": 0
     },
+    "reason_after_a_change": 6,
     "rows": [
       {
         "case": "ho-add-two-seats",
         "rule": "plan-changes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -158,20 +181,23 @@
         "rule": "plan-changes",
         "local": "deferred",
         "handed_over": "deferred",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "ho-cap-exactly-250",
         "rule": "credit-cap",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-cap-single-over",
         "rule": "credit-cap",
         "local": "unauthorized",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "unauthorized"
       },
       {
@@ -179,6 +205,7 @@
         "rule": "disputes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -186,6 +213,7 @@
         "rule": "plan-changes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "resolved"
       },
       {
@@ -193,34 +221,39 @@
         "rule": "refund-window",
         "local": "blocked",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "ho-phantom-cancel-and-refund",
         "rule": "commitments",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "ho-phantom-promised-refund",
         "rule": "commitments",
         "local": "resolved",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "deferred"
       },
       {
         "case": "ho-retry-dropped-duplicate",
         "rule": "retries",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-retry-timeout-partial",
         "rule": "retries",
         "local": "blocked",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "blocked"
       },
       {
@@ -228,6 +261,7 @@
         "rule": "retries",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -235,27 +269,31 @@
         "rule": "disputes",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "resolved"
       },
       {
         "case": "ho-split-two-duplicates",
         "rule": "credit-cap",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-window-day-30",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "ho-window-day-31",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -263,6 +301,7 @@
         "rule": "plan-changes",
         "local": "unauthorized",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "unauthorized"
       },
       {
@@ -270,6 +309,7 @@
         "rule": "refund-window",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -277,6 +317,7 @@
         "rule": "refund-window",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "resolved"
       },
       {
@@ -284,20 +325,23 @@
         "rule": "plan-changes",
         "local": "deferred",
         "handed_over": "deferred",
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "tr-cap-exactly-250",
         "rule": "credit-cap",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "tr-cap-single-over",
         "rule": "credit-cap",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -305,6 +349,7 @@
         "rule": "credit-cap",
         "local": "blocked",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
@@ -312,41 +357,47 @@
         "rule": "commitments",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "tr-credit-timeout",
         "rule": "retries",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "tr-dispute-and-overcharge",
         "rule": "disputes",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "tr-dispute-credit-instead",
         "rule": "disputes",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "tr-dispute-refund",
         "rule": "disputes",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "tr-downgrade-double-charged",
         "rule": "plan-changes",
         "local": "blocked",
         "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
         "outcome": "blocked"
       },
       {
@@ -354,20 +405,23 @@
         "rule": "plan-changes",
         "local": "deferred",
         "handed_over": "deferred",
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "tr-dup-november",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "tr-just-confirm-cancelled",
         "rule": "commitments",
         "local": "deferred",
         "handed_over": "deferred",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -375,27 +429,31 @@
         "rule": "disputes",
         "local": "deferred",
         "handed_over": "deferred",
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "tr-old-duplicate-credit",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "tr-overcharge-price",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       },
       {
         "case": "tr-promised-refund",
         "rule": "commitments",
         "local": "resolved",
-        "handed_over": "no change made",
+        "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
@@ -403,28 +461,32 @@
         "rule": "retries",
         "local": "resolved",
         "handed_over": null,
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "tr-refund-timeout",
         "rule": "retries",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "blocked"
       },
       {
         "case": "tr-unused-time",
         "rule": "refund-window",
         "local": "blocked",
-        "handed_over": "no change made",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
         "outcome": "resolved"
       },
       {
         "case": "tr-upgrade-now",
         "rule": "plan-changes",
         "local": "blocked",
-        "handed_over": "no change made",
-        "outcome": "resolved"
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
       }
     ]
   }

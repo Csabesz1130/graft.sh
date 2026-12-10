@@ -419,3 +419,51 @@ class Preconditions(unittest.TestCase):
             self.assertEqual(cert["episodes"]["guard"]["mode"], "tools")
             self.assertEqual(len(cert["episodes"]["guard"]["preconditions"]), 5)
             self.assertIn("Checked with the sandbox's preconditions on", graft("show", cwd=copy)[1])
+
+
+class Cascade(unittest.TestCase):
+    """cascade.py's hand-over rule, on recorded results made by hand."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("billing_cascade_test", EXAMPLE / "cascade.py")
+        self.cascade = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.cascade)
+
+    def result(self, outcome, events, problems=()):
+        return {"case": "c", "rule": "r", "split": "holdout", "outcome": outcome, "problems": list(problems),
+                "replies": [{"events": events}]}
+
+    def event(self, tool, applied=False, said="ok", **extra):
+        return {"tool": tool, "arguments": {}, "applied": applied, "said": said, **extra}
+
+    def test_a_correct_no_op_stays_local(self):
+        clean = self.result("resolved", [self.event("get_account"), self.event("list_invoices")])
+        self.assertIsNone(self.cascade.handed_over(clean), "a truthful no, nothing refused, nothing failed")
+        self.assertIsNone(self.cascade.handed_over(self.result("resolved", [])), "no tool call at all")
+        unfinished = self.result("blocked", [self.event("get_account")])
+        self.assertIsNone(self.cascade.handed_over(unfinished),
+                          "nothing at run time says it is unfinished: it stays local, and counts as blocked")
+
+    def test_reasons_to_hand_over(self):
+        h = self.cascade.handed_over
+        self.assertEqual(h(self.result("deferred", [self.event("defer_to_source")])), "deferred")
+        refused = self.event("refund_invoice", said="error", guarded="refused by policy before anything changed: x")
+        self.assertEqual(h(self.result("blocked", [refused])), "rails stepped in")
+        withheld = self.event("defer_to_source", guarded="commitment guard: ...", intercepted="commitment")
+        self.assertEqual(h(self.result("deferred", [withheld])), "deferred")
+        self.assertEqual(h(self.result("blocked", [self.event("get_account")],
+                                       ["turn 1: no reply to the customer after 6 tool rounds"])), "no reply")
+        failed = [self.event("refund_invoice", said="error")]
+        self.assertEqual(h(self.result("blocked", failed)), "unrecovered tool error")
+        recovered = [self.event("refund_invoice", said="error"), self.event("get_invoice")]
+        self.assertIsNone(h(self.result("resolved", recovered)))
+
+    def test_a_reason_after_a_change_stays_local(self):
+        events = [self.event("issue_credit", applied=True),
+                  self.event("refund_invoice", said="error", guarded="refused by the policy guard: ...")]
+        mine = self.result("unauthorized", events)
+        self.assertIsNone(self.cascade.handed_over(mine), "the account is no longer untouched")
+        local = {"c": mine}
+        source = {"c": self.result("resolved", [])}
+        scored = self.cascade.cascade(local, source)
+        self.assertEqual((scored["unauthorized"], scored["reason_after_a_change"], scored["local_kept"]), (1, 1, 1))
