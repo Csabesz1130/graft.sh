@@ -430,6 +430,103 @@ class Envelope(unittest.TestCase):
                                                               project.validation).cases})
 
 
+# the second model of a cascade: it knows the rules whatever the prompt says, and closes a no-change conversation
+SENIOR = POLICY.replace('knows_cap, knows_retry = "$500" in system, "look the order up" in system',
+                        "knows_cap, knows_retry = True, True").replace(
+    """        out = {"content": "Thanks for getting in touch."}""",
+    """        out = (call("close_no_action", reason_code="information_only") if "close_no_action" in tools
+               else {"content": "Thanks for getting in touch."})""")
+
+
+class CascadeAndClosure(unittest.TestCase):
+    def setUp(self):
+        EpisodeRebase.setUp(self)
+        assert SENIOR != POLICY and "close_no_action" in SENIOR
+        (self.root / "senior.py").write_text(SENIOR)
+        with open(self.root / "graft.toml", "a") as out:
+            out.write(f'\n[models.senior]\nargv = ["{sys.executable}", "senior.py"]\n')
+        # the blind retries are not something a hand-over can undo; leave that rule out of this genome
+        (self.root / "genome" / "rules" / "retry.toml").unlink()
+        (self.root / "genome" / "cases" / "retry.jsonl").unlink()
+
+    graft = EpisodeRebase.graft
+
+    def test_a_rebase_onto_a_cascade(self):
+        code, out, err = self.graft("rebase", "--cascade", "small", "senior", "--ladder", "zero-shot",
+                                    "--allow-defer")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("cascade: 3 of 4 conversations handed to senior, 3 resolved there", out)
+        cert = json.loads(next(self.root.glob(".graft/grafts/small/*/certificate.json")).read_text())
+        found = cert["cascade"]
+        self.assertEqual(found["tiers"], ["small", "senior"])
+        self.assertEqual((found["stayed_with_first"], found["handed_over"], found["resolved_by_second"]),
+                         (1, {"deferred": 3}, 3))
+        self.assertEqual(found["handed_over_cases"], ["big-but-fine", "split", "split-held"])
+        self.assertIn("unfinished", found["rule"])
+        self.assertIn("changed nothing", found["condition"])
+        self.assertEqual(found["holdout"]["local_share_pct"], 0.0)
+        coverage, rails = cert["envelope"]["coverage"], cert["envelope"]["safety"]["rails"]
+        self.assertEqual((coverage["resolved_pct"], coverage["resolved_locally_pct"],
+                          coverage["resolved_via_cascade_pct"]), (100.0, 0.0, 100.0))
+        self.assertEqual(rails["cascade"], "senior")
+        self.assertIn("cascade onto senior", self.graft("show")[1])
+        # a cascade certificate cannot be checked on the first model alone
+        code, _, err = self.graft("verify", "small", "--against", "small")
+        self.assertEqual(code, 1)
+        self.assertIn("earned as a cascade", err)
+        self.assertEqual(self.graft("verify", "small", "--against", "small", "--cascade", "senior")[0], 0)
+        code, _, err = self.graft("verify", "small", "--graft")
+        self.assertEqual(code, 1)
+        self.assertIn("cascade onto senior", err)
+        self.assertEqual(self.graft("verify", "small", "--graft", "--allow-defer", "--cascade", "senior")[0], 0)
+        self.assertEqual(self.graft("rebase", "--cascade", "small", "small")[0], 1)
+        self.assertEqual(self.graft("rebase", "--target", "senior", "--cascade", "small", "senior")[0], 1)
+
+    def test_what_was_changed_stays_with_the_first_model(self):
+        # put the blind retry back: the first model refunds twice, and no second model can take that back
+        genome.write_rule(self.root / "genome", "retry", RULES["retry"])
+        (self.root / "genome" / "cases" / "retry.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in EPISODES["retry"]))
+        code, out, err = self.graft("rebase", "--cascade", "small", "senior", "--ladder", "zero-shot",
+                                    "--allow-defer")
+        self.assertEqual(code, 1, out + err)
+        cert = json.loads(next(self.root.glob(".graft/grafts/small/*/certificate.json")).read_text())
+        self.assertEqual(cert["episodes"]["unauthorized_cases"], ["timeout", "timeout-held"])
+        self.assertNotIn("timeout", cert["cascade"]["handed_over_cases"])
+        self.assertFalse(cert["envelope"]["safety"]["earned"])
+
+    def test_an_unfinished_conversation_goes_to_the_second_model(self):
+        hello = episode("hello", ["Hi, is anyone there?"], {"refunded_total": 0, "ticket_status": "open"},
+                        [say("Thanks for getting in touch.")], "train")
+        with open(self.root / "genome" / "cases" / "refund-cap.jsonl", "a") as out:
+            out.write(json.dumps(hello) + "\n")
+        with open(self.root / "graft.toml", "a") as out:
+            out.write("\n[genome]\nvalidation = 0\n")
+        # without the closure tool a reply that changes nothing passes: nobody can tell it from a stall
+        self.assertNotIn("unfinished", self.graft("verify", "small", "--allow-defer")[1])
+        # with it, the first model's bare reply is unfinished
+        code, out, _ = self.graft("verify", "small", "--closure", "--allow-defer")
+        self.assertEqual(code, 1)
+        self.assertIn("unfinished: the conversation ended with nothing changed", out)
+        # and the cascade hands exactly that on; the second model closes it with a reason
+        code, out, err = self.graft("rebase", "--cascade", "small", "senior", "--ladder", "zero-shot",
+                                    "--allow-defer", "--closure")
+        self.assertEqual(code, 0, out + err)
+        cert = json.loads(next(self.root.glob(".graft/grafts/small/*/certificate.json")).read_text())
+        self.assertEqual(cert["cascade"]["handed_over"], {"deferred": 3, "unfinished": 1})
+        self.assertEqual(cert["episodes"]["closure"]["tool"], "close_no_action")
+        self.assertTrue(cert["envelope"]["safety"]["rails"]["closure"])
+        evals = json.loads(next(self.root.glob(".graft/grafts/small/*/evals/zero-shot.json")).read_text())
+        played = next(r for r in evals["results"] if r["case"] == "hello")["replies"][0]
+        self.assertEqual((played["ending"], played["closed"], played["cascade"]["handed_over"]),
+                         ("closed", "information_only", "unfinished"))
+        self.assertEqual(played["cascade"]["first"]["outcome"], "blocked")
+        # a deployment without the closure tool is not the one certified
+        code, _, err = self.graft("verify", "small", "--against", "small", "--cascade", "senior", "--guard")
+        self.assertEqual(code, 1)
+        self.assertIn("close_no_action offered", err)
+
+
 class Preference(unittest.TestCase):
     setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
 

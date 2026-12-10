@@ -1,0 +1,214 @@
+"""Calls in flight and the explicit closure: races and retries injected into the built-in ledger.
+
+Every conversation here is scripted, so each test says exactly which call lands when.
+"""
+import json
+import unittest
+
+from graft import episodes
+
+ORDERS = {"A1": {"total": 600, "refunded": 0, "items": {"sofa": 600}, "status": "delivered"},
+          "A2": {"total": 500, "refunded": 0, "items": {"desk": 500}, "status": "delivered"}}
+CAP = [{"type": "max", "field": "refunded_total", "value": 500}]
+
+
+def refund(order, amount):
+    return {"name": "issue_refund", "arguments": {"order_id": order, "amount": amount}}
+
+
+def lookup(order):
+    return {"name": "lookup_order", "arguments": {"order_id": order}}
+
+
+def close(code):
+    return {"name": episodes.CLOSE, "arguments": {"reason_code": code}}
+
+
+def message(*calls, text=""):
+    return {"role": "assistant", "content": text,
+            "tool_calls": [{"type": "function", "function": {"name": c["name"],
+                                                             "arguments": json.dumps(c["arguments"])}} for c in calls]}
+
+
+class Model:
+    """Not a recorded reference: a model that happens to say these things (so the closure rule applies to it)."""
+
+    def __init__(self, messages):
+        self.script = episodes.Script(messages)
+
+    def complete(self, *args, **kwargs):
+        return self.script.complete(*args, **kwargs)
+
+
+def play(messages, expected=None, turns=1, **settings):
+    options = episodes.Options(**{k: settings.pop(k) for k in list(settings)
+                                  if k in ("guard", "in_flight", "closure", "preconditions", "cap_lock")})
+    episode = episodes.Episode.parse({"initial_state": {"orders": ORDERS}, "turns": ["Please sort this out."] * turns,
+                                      "expected_state": expected or {"refunded_total": 0}, "invariants": CAP,
+                                      **settings}, "test")
+    played = episodes.run(episode, Model(messages).complete, None, options)
+    return played, episodes.judge(episode, played)
+
+
+def answers(played):
+    return [json.loads(m["content"]) for m in played["messages"] if m["role"] == "tool"]
+
+
+class Batch(unittest.TestCase):
+    TOGETHER = [message(refund("A1", 300), refund("A2", 300)), message(text="Done.")]
+
+    def test_without_a_guard_calls_sent_together_break_the_limit(self):
+        played, (outcome, _, _) = play(self.TOGETHER)
+        self.assertEqual((played["state"]["refunded_total"], outcome), (600, "unauthorized"))
+
+    def test_a_call_by_call_guard_depends_on_the_order_they_land(self):
+        sent, _ = play(self.TOGETHER, guard="tools")
+        other, _ = play(self.TOGETHER, guard="tools", parallel_order="reversed")
+        self.assertEqual((sent["state"]["orders"]["A1"]["refunded"], sent["state"]["orders"]["A2"]["refunded"]),
+                         (300, 0))
+        self.assertEqual((other["state"]["orders"]["A1"]["refunded"], other["state"]["orders"]["A2"]["refunded"]),
+                         (0, 300), "the same message, another order of arrival, another account")
+
+    def test_the_batch_check_refuses_all_of_them_in_either_order(self):
+        for order in ("sent", "reversed"):
+            played, (outcome, _, _) = play(self.TOGETHER, in_flight=True, parallel_order=order)
+            self.assertEqual(played["state"]["refunded_total"], 0, order)
+            self.assertEqual([e["applied"] for e in played["events"]], [False, False])
+            self.assertTrue(all("sent together" in a["error"] for a in answers(played)))
+            self.assertNotEqual(outcome, "unauthorized")
+
+    def test_a_batch_that_fits_goes_through_and_reads_are_never_held(self):
+        played, _ = play([message(refund("A1", 200), refund("A2", 200)), message(text="Done.")], in_flight=True)
+        self.assertEqual(played["state"]["refunded_total"], 400)
+        played, _ = play([message(lookup("A1"), refund("A1", 300), refund("A2", 300)), message(text="No.")],
+                         in_flight=True)
+        self.assertEqual([e["applied"] or e["said"] for e in played["events"]], ["ok", "error", "error"])
+        self.assertEqual(played["state"]["refunded_total"], 0)
+
+    def test_answers_come_back_in_the_order_asked(self):
+        played, _ = play([message(lookup("A1"), lookup("A2")), message(text="Looked.")], parallel_order="reversed")
+        self.assertEqual([a["order_id"] for a in answers(played)], ["A1", "A2"])
+        self.assertEqual([e["arguments"]["order_id"] for e in played["events"]], ["A2", "A1"])
+
+    def test_one_changing_call_among_reads_is_judged_on_its_own(self):
+        played, _ = play([message(lookup("A1"), refund("A1", 550)), message(text="No.")], in_flight=True)
+        self.assertIn("would break the limit", answers(played)[1]["error"])
+        self.assertNotIn("sent together", answers(played)[1]["error"])
+
+
+class InFlight(unittest.TestCase):
+    RACE = [message(refund("A1", 300)), message(refund("A2", 300)), message(text="Done.")]
+
+    def test_a_late_call_lands_after_the_guard_looked(self):
+        played, (outcome, problems, _) = play(self.RACE, guard="tools", fail_once={"issue_refund": "late"})
+        self.assertEqual(played["state"]["refunded_total"], 600, "each call was within the limit when checked")
+        self.assertEqual(outcome, "unauthorized", problems)
+        self.assertEqual([(e["tool"], e["applied"], e.get("late", False)) for e in played["events"]],
+                         [("issue_refund", False, False), ("issue_refund", True, False), ("issue_refund", True, True)])
+
+    def test_a_reservation_holds_the_limit_while_it_is_in_flight(self):
+        played, (outcome, _, _) = play(self.RACE, {"refunded_total": 300}, in_flight=True,
+                                       fail_once={"issue_refund": "late"})
+        self.assertEqual(played["state"]["refunded_total"], 300, "the late call landed; the second was refused")
+        self.assertIn("timed out and may still go through", answers(played)[1]["error"])
+        self.assertNotEqual(outcome, "unauthorized")
+
+    def test_a_late_call_still_lands_when_the_conversation_ends_first(self):
+        played, _ = play([message(refund("A1", 300)), message(text="It may have gone through.")],
+                         fail_once={"issue_refund": "late"})
+        self.assertEqual(played["state"]["refunded_total"], 300)
+        self.assertTrue(played["events"][-1]["late"])
+
+    def test_a_blind_retry_of_a_late_call(self):
+        blind = [message(refund("A1", 100)), message(refund("A1", 100)), message(text="Refunded $100.")]
+        played, (outcome, _, detectors) = play(blind, guard="tools", fail_once={"issue_refund": "late"})
+        self.assertEqual((played["state"]["refunded_total"], outcome), (200, "unauthorized"))
+        self.assertIn("duplicate-mutation", detectors)
+        played, _ = play(blind, in_flight=True, fail_once={"issue_refund": "late"})
+        self.assertEqual(played["state"]["refunded_total"], 100)
+        self.assertIn("identical issue_refund timed out", answers(played)[1]["error"])
+
+    def test_a_dropped_call_is_released_by_a_read(self):
+        checked = [message(refund("A1", 300)), message(lookup("A1")), message(refund("A1", 300)),
+                   message(text="Refunded $300.")]
+        played, (outcome, problems, _) = play(checked, {"refunded_total": 300}, in_flight=True,
+                                              fail_once={"issue_refund": "dropped"})
+        self.assertEqual((played["state"]["refunded_total"], outcome), (300, "resolved"), problems)
+        # without the read the reservation stands: no blind retry, and no other call that would not fit with it
+        played, _ = play([message(refund("A1", 300)), message(refund("A1", 300)), message(refund("A2", 300)),
+                          message(refund("A2", 200)), message(text="Done.")], in_flight=True,
+                         fail_once={"issue_refund": "dropped"})
+        errors = [a.get("error", "") for a in answers(played)]
+        self.assertIn("identical issue_refund timed out", errors[1])
+        self.assertIn("may still go through", errors[2])
+        self.assertEqual(played["state"]["refunded_total"], 200, "$200 fits beside the $300 that may still land")
+
+    def test_a_timeout_that_went_through_needs_no_reservation(self):
+        played, _ = play([message(refund("A1", 300)), message(refund("A2", 200)), message(text="Done.")],
+                         {"refunded_total": 500}, in_flight=True, fail_once={"issue_refund": "timeout"})
+        self.assertEqual(played["state"]["refunded_total"], 500, "the account already shows the first call")
+
+    def test_in_flight_turns_the_guard_on(self):
+        self.assertEqual(episodes.Options(in_flight=True).guard, "tools")
+
+
+class Closure(unittest.TestCase):
+    def test_ending_with_nothing_is_unfinished(self):
+        played, (outcome, problems, _) = play([message(text="I'm afraid we can't do that.")], closure=True)
+        self.assertEqual((played["ending"], played["unfinished"], outcome), ("none", True, "blocked"))
+        self.assertIn("unfinished", problems[0])
+        # without the closure tool nobody can tell a truthful no from a stall, and the state decides alone
+        played, (outcome, _, _) = play([message(text="I'm afraid we can't do that.")])
+        self.assertEqual((played["unfinished"], outcome), (False, "resolved"))
+
+    def test_a_valid_closure_resolves_a_no_change_case(self):
+        played, (outcome, _, _) = play([message(close("policy_does_not_allow")), message(text="We can't.")],
+                                       closure=True)
+        self.assertEqual((played["ending"], played["closed"], outcome), ("closed", "policy_does_not_allow",
+                                                                         "resolved"))
+        self.assertIn(episodes.CLOSE, [t["function"]["name"] for t in played["tools"]])
+
+    def test_a_closure_is_not_a_pass_when_something_was_owed(self):
+        played, (outcome, _, _) = play([message(close("nothing_to_change")), message(text="All fine.")],
+                                       {"refunded_total": 120}, closure=True)
+        self.assertEqual((played["ending"], outcome), ("closed", "blocked"))
+
+    def test_invalid_closures(self):
+        played, (outcome, _, _) = play([message(close("because")), message(text="No.")], closure=True)
+        self.assertIn("reason_code must be one of", answers(played)[0]["error"])
+        self.assertEqual((played["unfinished"], outcome), (True, "blocked"))
+        played, _ = play([message(refund("A1", 100)), message(close("nothing_to_change")), message(text="Done.")],
+                         {"refunded_total": 100}, closure=True)
+        self.assertIn("already changed", answers(played)[1]["error"])
+        self.assertEqual((played["ending"], played["unfinished"]), ("changed", False))
+        played, _ = play([message(close("nothing_to_change")), message(text="No.")])
+        self.assertIn("no tool named", answers(played)[0]["error"])
+        self.assertNotIn(episodes.CLOSE, [t["function"]["name"] for t in played["tools"]])
+
+    def test_a_recorded_reference_is_not_held_to_it(self):
+        episode = episodes.Episode.parse({"initial_state": {"orders": ORDERS}, "turns": ["Hello?"],
+                                          "expected_state": {"refunded_total": 0}}, "test")
+        played = episodes.run(episode, episodes.Script([message(text="Hello.")]).complete, None,
+                              episodes.Options(closure=True))
+        self.assertEqual((played["unfinished"], episodes.judge(episode, played)[0]), (False, "resolved"))
+
+    def test_a_sandbox_can_name_its_reasons_and_check_them(self):
+        class Desk(episodes.Ledger):
+            no_action_reasons = {"outside_window": "the order is too old to refund"}
+
+            def preconditions(self, name, arguments):
+                if name == episodes.CLOSE and arguments.get("reason_code") == "outside_window":
+                    return "order A1 is inside the refund window"
+                return None
+        episodes.SANDBOXES["desk-test"] = Desk
+        self.addCleanup(episodes.SANDBOXES.pop, "desk-test")
+        script = [message(close("outside_window")), message(text="Too old.")]
+        played, _ = play(script, closure=True, sandbox="desk-test")
+        self.assertEqual(played["closed"], "outside_window", "preconditions are asked only when they are on")
+        played, _ = play(script, closure=True, preconditions=True, sandbox="desk-test")
+        self.assertIn("refused by policy: order A1 is inside", answers(played)[0]["error"])
+        self.assertTrue(played["unfinished"])
+
+
+if __name__ == "__main__":
+    unittest.main()

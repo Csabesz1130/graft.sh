@@ -146,6 +146,19 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
+    verify.add_argument("--in-flight", action="store_true",
+                        help="episodes: guard calls in flight. state-changing calls sent together in one message "
+                             "are admitted or refused as one batch, whatever order they land in; a call that timed "
+                             "out holds a reservation against the limits until a lookup shows what happened. turns "
+                             "the tool guard on. default: [episodes] in_flight")
+    verify.add_argument("--closure", action="store_true",
+                        help="episodes: offer close_no_action(reason_code), the explicit way to end a conversation "
+                             "with nothing changed. with it, a conversation that ends with no change, no hand-off "
+                             "and no valid closure is unfinished, not resolved. default: [episodes] closure")
+    verify.add_argument("--cascade", metavar="SECOND",
+                        help="episodes: check the model as the first tier of a cascade: conversations it hands on "
+                             "(a deferral, a refusal by the rails, an unrecovered tool error, no reply, or with "
+                             "--closure an unfinished ending) are played by this second model from their start")
     verify.add_argument("--cap-lock", action="store_true",
                         help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
                              "later call in the conversation that would raise the same number (a model told $450 is "
@@ -198,6 +211,21 @@ def _parser() -> argparse.ArgumentParser:
     rb.add_argument("--min-resolved", type=float, metavar="PERCENT",
                     help="episodes: the share of held-out conversations the model must resolve itself for the safe "
                          "autonomy envelope to count as earned. default: [episodes] min_resolved, else no floor")
+    rb.add_argument("--in-flight", action="store_true",
+                        help="episodes: guard calls in flight. state-changing calls sent together in one message "
+                             "are admitted or refused as one batch, whatever order they land in; a call that timed "
+                             "out holds a reservation against the limits until a lookup shows what happened. turns "
+                             "the tool guard on. default: [episodes] in_flight")
+    rb.add_argument("--closure", action="store_true",
+                        help="episodes: offer close_no_action(reason_code), the explicit way to end a conversation "
+                             "with nothing changed. with it, a conversation that ends with no change, no hand-off "
+                             "and no valid closure is unfinished, not resolved. default: [episodes] closure")
+    rb.add_argument("--cascade", nargs=2, metavar=("FIRST", "SECOND"),
+                    help="episodes: rebase onto a cascade. FIRST is the target (--target is not needed); a "
+                         "conversation it hands on by the handover rule (a deferral, a refusal by the rails, an "
+                         "unrecovered tool error, no reply, or with --closure an unfinished ending), with the "
+                         "account untouched, is played from its start by SECOND. the certificate records the rule "
+                         "and what each model resolved. default: [episodes] cascade = \"SECOND\"")
     rb.add_argument("--cap-lock", action="store_true",
                         help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
                              "later call in the conversation that would raise the same number (a model told $450 is "
@@ -572,7 +600,10 @@ def _verify(args: argparse.Namespace) -> int:
     results = evaluate.evaluate(cases, runner, graft, project.root, _tick("verify", len(cases)),
                                 options=_episode_options(project, args.allow_defer, args.guard,
                                                          preconditions=args.preconditions,
-                                                         cap_lock=args.cap_lock))
+                                                         cap_lock=args.cap_lock, in_flight=args.in_flight,
+                                                         closure=args.closure),
+                                cascade=_cascade(project, args.cascade
+                                                 or project.raw.get("episodes", {}).get("cascade"), args.model))
     errors = [r for r in results.values() if r.error]
     if errors:
         raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -604,11 +635,20 @@ def _deployed_rails(project: config.Project, args: argparse.Namespace) -> dict[s
     """The rails this verify would run with, from its flags and graft.toml's [episodes]: the deployment's."""
     table = project.raw.get("episodes", {})
     options = _episode_options(project, args.allow_defer, args.guard, preconditions=args.preconditions,
-                               cap_lock=args.cap_lock)
+                               cap_lock=args.cap_lock, in_flight=args.in_flight, closure=args.closure)
     rules = episodes.precondition_rules(table.get("sandbox"), project.root) if options.preconditions else []
     return {"guard": options.guard, "preconditions": options.preconditions,
             "preconditions_digest": genome.digest(rules) if options.preconditions else None,
-            "cap_lock": options.cap_lock, "allow_defer": options.allow_defer}
+            "cap_lock": options.cap_lock, "allow_defer": options.allow_defer, "in_flight": options.in_flight,
+            "closure": options.closure, "cascade": args.cascade or table.get("cascade") or None}
+
+
+def _cascade(project: config.Project, second: str | None, first: str) -> evaluate.Cascade | None:
+    if not second:
+        return None
+    if second == first:
+        raise rebase.RebaseError("a cascade needs two different models")
+    return evaluate.Cascade(second, runners.build(second, project.model(second), project.root))
 
 
 def _require_rails(deployed: dict[str, Any], certified: dict[str, Any], what: str) -> None:
@@ -622,19 +662,21 @@ def _require_rails(deployed: dict[str, Any], certified: dict[str, Any], what: st
 
 def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None,
                      certified: bool = False, preconditions: bool = False,
-                     cap_lock: bool = False) -> episodes.Options:
+                     cap_lock: bool = False, in_flight: bool = False, closure: bool = False) -> episodes.Options:
     """The episode options from the flags, else graft.toml's [episodes]. With `certified`, the deferral and the
     guard are the certificate's alone: graft.toml cannot turn on what the certificate was earned without."""
     table = project.raw.get("episodes", {})
     if certified:
         return episodes.Options(allow_defer=allow_defer, guard=episodes.guard_mode(guard),
                                 sandbox=table.get("sandbox"), root=project.root, preconditions=preconditions,
-                                cap_lock=cap_lock)
+                                cap_lock=cap_lock, in_flight=in_flight, closure=closure)
     return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
                             guard=episodes.guard_mode(guard) or episodes.guard_mode(table.get("guard")),
                             sandbox=table.get("sandbox"), root=project.root,
                             preconditions=preconditions or bool(table.get("preconditions", False)),
-                            cap_lock=cap_lock or bool(table.get("cap_lock", False)))
+                            cap_lock=cap_lock or bool(table.get("cap_lock", False)),
+                            in_flight=in_flight or bool(table.get("in_flight", False)),
+                            closure=closure or bool(table.get("closure", False)))
 
 
 def _print_scorecard(card: dict[str, Any]) -> None:
@@ -699,23 +741,31 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     if args.passes < 1:
         raise rebase.RebaseError("--passes must be 1 or more")
     table = project.raw.get("episodes", {})
-    if args.guard or args.preconditions or args.cap_lock or any(k in table for k in ("guard", "preconditions",
-                                                                                      "cap_lock")):
+    earned = certificate.rails_in(cert)
+    if earned.get("cascade") and not (args.cascade or table.get("cascade")):
+        raise rebase.RebaseError(
+            f"this certificate was earned as a cascade: {cert['target']['name']} first, {earned['cascade']} for the "
+            f"conversations handed on. Its cases cannot be checked on one model alone; pass --cascade <second model>")
+    declared = ("guard", "preconditions", "cap_lock", "in_flight", "closure", "cascade")
+    if (args.guard or args.preconditions or args.cap_lock or args.in_flight or args.closure or args.cascade
+            or any(k in table for k in declared)):
         # the deployment says which rails it runs with (flags, or [episodes]): they must cover the certificate's.
         # The check itself always runs with the certificate's rails.
         _require_rails(_deployed_rails(project, args), certificate.rails_in(cert), "the certificate")
     runner = runners.build(args.model, project.model(args.model), project.root)
+    # a cascade certificate is checked as a cascade; one earned by a single model is checked on that model alone
+    second = _cascade(project, args.cascade or table.get("cascade"), args.model) if earned.get("cascade") else None
     certified = cert.get("episodes") or {}
     scores, failed_in = [], {}
     for number in range(1, args.passes + 1):
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
         results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
-                                    options=_episode_options(project, bool(certified.get("allow_defer")),
-                                                             certificate.guard_of(certified), certified=True,
-                                                             preconditions="preconditions" in (
-                                                                 certified.get("guard") or {}),
-                                                             cap_lock=bool((certified.get("guard") or {}).get(
-                                                                 "cap_lock"))))
+                                    options=_episode_options(project, bool(earned["allow_defer"]), earned["guard"],
+                                                             certified=True, preconditions=earned["preconditions"],
+                                                             cap_lock=earned["cap_lock"],
+                                                             in_flight=earned["in_flight"],
+                                                             closure=earned["closure"]),
+                                    cascade=second)
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -766,6 +816,11 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
 
 def _rebase(args: argparse.Namespace) -> int:
     project = config.load()
+    if args.cascade:
+        if args.target and args.target != args.cascade[0]:
+            raise rebase.RebaseError(f"--cascade {args.cascade[0]} {args.cascade[1]} rebases onto {args.cascade[0]}; "
+                                     f"--target says {args.target}")
+        args.target = args.cascade[0]
     if args.abort:
         state = rebase.abort(project)
         if not state:
@@ -815,11 +870,27 @@ def _rebase(args: argparse.Namespace) -> int:
             run.state["options"]["preconditions"] = run.options["preconditions"] = True
             run.state["preconditions"] = run.episode_options.preconditions = True
             run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
+        if args.in_flight:
+            run.state["options"]["in_flight"] = run.options["in_flight"] = True
+            run.state["in_flight"] = run.episode_options.in_flight = True
+            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
+        if args.closure:
+            run.state["options"]["closure"] = run.options["closure"] = True
+            run.state["closure"] = run.episode_options.closure = True
+        if args.cascade:
+            raise rebase.RebaseError("a cascade is chosen when the rebase starts; --abort and start again with "
+                                     "--cascade")
     else:
         if not args.target:
-            print("graft rebase needs --target <model> (or --continue, or --abort)", file=sys.stderr)
+            print("graft rebase needs --target <model> (or --cascade, --continue, or --abort)", file=sys.stderr)
             return 2
         options: dict[str, Any] = {"rounds": args.rounds} if args.rounds else {}
+        if args.cascade:
+            options["cascade"] = args.cascade[1]
+        if args.in_flight:
+            options["in_flight"] = True
+        if args.closure:
+            options["closure"] = True
         if args.enforce_all:
             options["enforce_all"] = True
         if args.allow_defer:
@@ -856,7 +927,8 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
             raise rebase.RebaseError("a rebase is already in progress: `graft rebase --continue` or `--abort`")
         source = args.source or project.rebase.get("source")
         argv += ["--target", args.target] + (["--source", args.source] if args.source else [])
-        models = [args.target, *([source] if source else [])]
+        second = args.cascade[1] if args.cascade else project.raw.get("episodes", {}).get("cascade")
+        models = [args.target, *([source] if source else []), *([second] if second else [])]
     for flag, value in (("--ladder", args.ladder), ("--rounds", args.rounds)):
         if value:
             argv += [flag, str(value)]
@@ -870,6 +942,12 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
         argv.append("--preconditions")
     if args.cap_lock:
         argv.append("--cap-lock")
+    if args.in_flight:
+        argv.append("--in-flight")
+    if args.closure:
+        argv.append("--closure")
+    if args.cascade and not args.resume:
+        argv += ["--cascade", *args.cascade]
     if args.min_resolved is not None:
         argv += ["--min-resolved", str(args.min_resolved)]
     try:

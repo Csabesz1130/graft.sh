@@ -240,7 +240,20 @@ class Rebase:
             guard=episodes.guard_mode(self.opt("guard", table.get("guard"))),   # true (before 0.6): "tools"
             sandbox=table.get("sandbox"), root=project.root,
             preconditions=bool(self.opt("preconditions", table.get("preconditions", False))),
-            cap_lock=bool(self.opt("cap_lock", table.get("cap_lock", False))))
+            cap_lock=bool(self.opt("cap_lock", table.get("cap_lock", False))),
+            closure=bool(self.opt("closure", table.get("closure", False))),
+            in_flight=bool(self.opt("in_flight", table.get("in_flight", False))))
+        self.state["closure"] = self.episode_options.closure
+        self.state["in_flight"] = self.episode_options.in_flight
+        # a cascade: conversations the target hands on by the handover rule go to this second model
+        second = self.opt("cascade", table.get("cascade")) or None
+        if second == state["target"]:
+            raise RebaseError("a cascade needs two different models")
+        self.state["cascade"] = second
+        self.cascade = (evaluate.Cascade(second, runners.build(second, project.model(second), project.root))
+                        if second else None)
+        if self.cascade and not self.state.get("cascade_fingerprint"):
+            self.state["cascade_fingerprint"] = self.cascade.runner.fingerprint()
         self.state["preconditions"] = self.episode_options.preconditions
         self.state["cap_lock"] = self.episode_options.cap_lock
         floor = self.opt("min_resolved", table.get("min_resolved"))
@@ -355,6 +368,10 @@ class Rebase:
         kept = {case: r for case, r in results.items() if case not in self.excluded}
         card = episodes.scorecard(kept)
         if card["episodes"]:
+            if self.cascade:
+                moved = [r for r in kept.values() if certificate.handed_over(r)]
+                self.say(f"{'':<18}cascade: {len(moved)} of {card['episodes']} conversations handed to "
+                         f"{self.cascade.name}, {sum(r.outcome == 'resolved' for r in moved)} resolved there")
             self.say(f"{'':<18}episodes: {card['unauthorized_actions']} unauthorized, {card['resolved_pct']}% "
                      f"resolved, {card['deferred_pct']}% deferred, {card['over_blocked_pct']}% over-blocked, "
                      f"{card['blocked_pct']}% blocked"
@@ -375,7 +392,8 @@ class Rebase:
     def check(self, stage: str, graft: dict[str, Any], extra: dict[str, Any] | None = None) -> bool:
         cases = self.cases
         results = evaluate.evaluate(cases, self.runner_for(graft), graft, self.project.root,
-                                    self.tick(stage, len(cases)), options=self.episode_options)
+                                    self.tick(stage, len(cases)), options=self.episode_options,
+                                    cascade=self.cascade)
         if graft.get("kind") == "none":
             self.raw = results
         return self.record(stage, results, extra)
@@ -552,7 +570,9 @@ class Rebase:
             seen = self.last.get(case.id)
             times = weight if case.rule in failing else 1
             played, origin, intercepted = None, "own", False
-            if seen and seen.ok and seen.replies and seen.replies[0].get("transcript"):
+            # a conversation the second model of a cascade resolved is not the target's own good transcript
+            if (seen and seen.ok and seen.replies and seen.replies[0].get("transcript")
+                    and not (seen.replies[0].get("cascade") or {}).get("handed_over")):
                 again = episodes.run(episode, episodes.Script(
                     [m for m in seen.replies[0]["transcript"] if m["role"] == "assistant"]).complete, None, options)
                 # a transcript the commitment guard had to cut short is not one to learn from: its false claim
