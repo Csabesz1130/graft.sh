@@ -31,8 +31,12 @@ class Project:
         return value
 
     @property
-    def validation(self) -> float:
-        value = float(self.raw.get("genome", {}).get("validation", 0.0))
+    def validation(self) -> float | None:
+        """The share of training cases set aside for choosing the kept stage. None when graft.toml does not say:
+        a genome with episodes then gets 0.25, any other 0."""
+        if "validation" not in self.raw.get("genome", {}):
+            return None
+        value = float(self.raw["genome"]["validation"])
         if not 0.0 <= value < 1.0:
             raise ConfigError(f"[genome] validation must be at least 0 and below 1, got {value}")
         return value

@@ -19,11 +19,13 @@ DIRECT = {"f32", "f16", "bf16", "q8_0"}
 
 
 def bundle(project: Project, run: str | None, output: Path, target_format: str,
-           base_model: str | None, quant: str = "Q8_0", llama_cpp: Path | None = None) -> list[str]:
+           base_model: str | None, quant: str = "Q8_0", llama_cpp: Path | None = None,
+           envelope: bool = False) -> list[str]:
     """Write the bundle; returns the names (path, model id) the certified base goes by."""
     state = rebase.find_run(project, run, for_graft=True)
-    if state.get("status") != "passed":
-        raise rebase.RebaseError("only a passed rebase can be exported")
+    if state.get("status") != "passed" and not envelope:
+        raise rebase.RebaseError("only a passed rebase can be exported (a run that earned a safe autonomy envelope "
+                                 "without passing: --envelope)")
     folder = rebase.run_dir_of(project, state)
     if not folder.resolve().is_relative_to((project.state_dir / "grafts").resolve()):
         raise rebase.RebaseError("run path is outside the graft store")
@@ -31,7 +33,11 @@ def bundle(project: Project, run: str | None, output: Path, target_format: str,
     cert = json.loads(cert_bytes)
     graft = json.loads((folder / "graft.json").read_bytes())
     sealed = cert["graft"]
-    if (not certificate.intact(cert) or cert["passed"] is not True or cert["target"]["name"] != state["target"]
+    earned = (cert.get("envelope") or {}).get("earned") is True
+    if envelope and cert["passed"] is not True and not earned:
+        raise rebase.RebaseError("this run earned no safe autonomy envelope: there is nothing safe to export")
+    if (not certificate.intact(cert) or not (cert["passed"] is True or (envelope and earned))
+            or cert["target"]["name"] != state["target"]
             or cert["run"] != state["run"] or graft.get("kind") not in {"none", "prompt", "lora"}
             or graft["kind"] != sealed["kind"] or genome.digest({k: v for k, v in graft.items() if k != "adapter"})
             != sealed["sha256"] or graft.get("adapter") != sealed.get("adapter")):
@@ -66,6 +72,11 @@ def bundle(project: Project, run: str | None, output: Path, target_format: str,
                     "target": cert["target"]["name"], "graft": portable}
         if sig is not None:
             manifest["signed_by"] = sig.get("key_id")
+        if cert.get("envelope"):
+            # what the certificate claims, and under which rails: a deployment with weaker rails is outside it
+            manifest["envelope"] = {"earned": cert["envelope"]["earned"], "passed_every_gate": cert["passed"] is True,
+                                    "rails": cert["envelope"]["safety"]["rails"],
+                                    "coverage": cert["envelope"]["coverage"]}
         guard = (cert.get("episodes") or {}).get("guard")
         if guard:
             # the certificate was earned with these enforced at the tool boundary; a deployment must do the same

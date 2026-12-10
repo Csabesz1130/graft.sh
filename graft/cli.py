@@ -195,6 +195,9 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
+    rb.add_argument("--min-resolved", type=float, metavar="PERCENT",
+                    help="episodes: the share of held-out conversations the model must resolve itself for the safe "
+                         "autonomy envelope to count as earned. default: [episodes] min_resolved, else no floor")
     rb.add_argument("--cap-lock", action="store_true",
                         help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
                              "later call in the conversation that would raise the same number (a model told $450 is "
@@ -231,6 +234,9 @@ def _parser() -> argparse.ArgumentParser:
     exp = sub.add_parser("export", help="bundle a passed rebase for serving")
     exp.add_argument("run", nargs="?", help="a target or target/run; default: latest")
     exp.add_argument("--out", required=True, type=Path, help="new output zip file")
+    exp.add_argument("--envelope", action="store_true",
+                     help="also export a run that did not pass every gate but earned a safe autonomy envelope "
+                          "(no unauthorized action under its rails); the manifest says which")
     exp.add_argument("--format", choices=["portable", "vllm", "goethe", "gguf"], default="portable",
                      help="gguf: one llama.cpp file with the adapter merged in (Mac, CPU, LM Studio, Ollama)")
     exp.add_argument("--base-model", help="model id or local path for the serving engine")
@@ -554,6 +560,8 @@ def _verify(args: argparse.Namespace) -> int:
         problem = rebase.adapter_problem(graft, project.root)
         if problem:
             raise rebase.RebaseError(f"{problem}; restore it or run the rebase again")
+        _require_rails(_deployed_rails(project, args), certificate.rails_of(state),
+                       f"the rebase {state['target']}/{state['run']}")
     adapter = rebase.adapter_path(project.root, graft)
     runner = runners.build(args.model, project.model(args.model), project.root,
                            adapter=str(adapter) if adapter else None)
@@ -590,6 +598,26 @@ def _verify(args: argparse.Namespace) -> int:
     if card["episodes"]:
         _print_scorecard(card)
     return 0 if ok else 1
+
+
+def _deployed_rails(project: config.Project, args: argparse.Namespace) -> dict[str, Any]:
+    """The rails this verify would run with, from its flags and graft.toml's [episodes]: the deployment's."""
+    table = project.raw.get("episodes", {})
+    options = _episode_options(project, args.allow_defer, args.guard, preconditions=args.preconditions,
+                               cap_lock=args.cap_lock)
+    rules = episodes.precondition_rules(table.get("sandbox"), project.root) if options.preconditions else []
+    return {"guard": options.guard, "preconditions": options.preconditions,
+            "preconditions_digest": genome.digest(rules) if options.preconditions else None,
+            "cap_lock": options.cap_lock, "allow_defer": options.allow_defer}
+
+
+def _require_rails(deployed: dict[str, Any], certified: dict[str, Any], what: str) -> None:
+    """A result earned under rails says nothing about a deployment without them: stop, and say which are missing."""
+    missing = certificate.weaker_rails(deployed, certified)
+    if missing:
+        raise rebase.RebaseError(f"weaker rails than {what} was checked with: " + "; ".join(missing)
+                                 + ". Turn them on (flags, or [episodes] in graft.toml): its results do not "
+                                   "describe a deployment without them")
 
 
 def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None,
@@ -670,6 +698,12 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     cases = [c for c in found.cases if c.id not in left_out]
     if args.passes < 1:
         raise rebase.RebaseError("--passes must be 1 or more")
+    table = project.raw.get("episodes", {})
+    if args.guard or args.preconditions or args.cap_lock or any(k in table for k in ("guard", "preconditions",
+                                                                                      "cap_lock")):
+        # the deployment says which rails it runs with (flags, or [episodes]): they must cover the certificate's.
+        # The check itself always runs with the certificate's rails.
+        _require_rails(_deployed_rails(project, args), certificate.rails_in(cert), "the certificate")
     runner = runners.build(args.model, project.model(args.model), project.root)
     certified = cert.get("episodes") or {}
     scores, failed_in = [], {}
@@ -794,6 +828,8 @@ def _rebase(args: argparse.Namespace) -> int:
             options["guard"] = args.guard
         if args.cap_lock:
             options["cap_lock"] = True
+        if args.min_resolved is not None:
+            options["min_resolved"] = args.min_resolved
         if args.preconditions:
             options["preconditions"] = True
         source = args.source or project.rebase.get("source")
@@ -834,6 +870,8 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
         argv.append("--preconditions")
     if args.cap_lock:
         argv.append("--cap-lock")
+    if args.min_resolved is not None:
+        argv += ["--min-resolved", str(args.min_resolved)]
     try:
         return remote.run(project, argv, args.gpu, models, genome_id, args.keep_remote)
     except remote.RemoteError as err:
@@ -906,7 +944,7 @@ def _show(args: argparse.Namespace) -> int:
 def _export(args: argparse.Namespace) -> int:
     try:
         certified = export.bundle(config.load(), args.run, args.out, args.format, args.base_model, args.quant,
-                                  args.llama_cpp)
+                                  args.llama_cpp, args.envelope)
         if args.base_model and certified and args.base_model not in certified:
             print(f"note: the certificate was checked on {' / '.join(certified)}, not on {args.base_model!r}; "
                   f"it holds only if they are the same weights", file=sys.stderr)

@@ -134,3 +134,18 @@ def paired_loss_lower_bound(
         else:
             hi = mid
     return lo
+
+
+def upper_bound(failures: int, total: int, confidence: float = 0.95) -> float:
+    """One-sided Clopper-Pearson upper bound on the true failure rate: with no failure in `total` trials this is
+    1 - (1 - confidence) ** (1 / total), so 16 clean trials bound the rate at 17.1%, not at zero."""
+    if total <= 0:
+        return 1.0
+    return 1.0 - lower_bound(total - failures, total, confidence)
+
+
+def trials_for(target: float, confidence: float = 0.95) -> int:
+    """How many trials, all clean, bound the failure rate at `target` or below: 59 for 5%, 299 for 1%."""
+    if not 0.0 < target < 1.0:
+        raise ValueError("target is a rate between 0 and 1")
+    return math.ceil(math.log(1.0 - confidence) / math.log(1.0 - target) - 1e-12)

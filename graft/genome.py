@@ -221,7 +221,12 @@ def read_cases(path: Path, rule: str, inherited: list[dict[str, Any]], holdout: 
     return cases
 
 
-def load(folder: Path, holdout: float = 0.2, validation: float = 0.0) -> Genome:
+EPISODE_VALIDATION = 0.25    # the default share of validation cases for a genome with episodes
+
+
+def load(folder: Path, holdout: float = 0.2, validation: float | None = 0.0) -> Genome:
+    """`validation` None means the default: 0.25 for a genome with episodes (a trained round's score on its own
+    training cases chose worse grafts than its score on cases it had not seen), else 0."""
     if not folder.is_dir():
         raise GenomeError(f"no genome folder at {folder}; run `graft init`")
     rules: dict[str, Rule] = {}
@@ -247,7 +252,10 @@ def load(folder: Path, holdout: float = 0.2, validation: float = 0.0) -> Genome:
         if path.stem not in rules:
             raise GenomeError(f"{path}: no rule {path.stem!r}; add rules/{path.stem}.toml (`graft rule add`)")
         rule = rules[path.stem]
-        rule.cases = read_cases(path, rule.id, rule.verify, holdout, validation)
+        share = validation
+        if share is None:
+            share = EPISODE_VALIDATION if '"episode"' in path.read_text(encoding="utf-8") else 0.0
+        rule.cases = read_cases(path, rule.id, rule.verify, holdout, share)
         for case in rule.cases:
             if case.id in seen:
                 raise GenomeError(f"case id {case.id!r} is used in both {seen[case.id]} and {rule.id}")
