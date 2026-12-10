@@ -1,0 +1,92 @@
+{
+  "note": "Held-out (16) and all (40) outcomes of the live cascade runs of 2026-12-11; counts only, no transcripts.",
+  "run": "graft rebase --cascade inkling-2-mini inkling --ladder prompt --preconditions --guard full --allow-defer --closure",
+  "spend_usd_openrouter_both_runs": 0.18,
+  "closure_offered": {
+    "zero-shot (kept by validation)": {
+      "holdout": {
+        "resolved": 10,
+        "resolved_by_first": 8,
+        "resolved_by_second": 2,
+        "unauthorized": 2,
+        "unauthorized_by_first": 1,
+        "unauthorized_by_second": 1,
+        "over_blocked": 1,
+        "blocked": 3,
+        "handed_over": {
+          "unfinished": 6
+        },
+        "valid_closures": 0
+      },
+      "all": {
+        "resolved": 21,
+        "unauthorized": 2,
+        "over_blocked": 3,
+        "blocked": 14,
+        "handed_over": {
+          "deferred": 1,
+          "rails stepped in": 2,
+          "unfinished": 15
+        },
+        "valid_closures": 1
+      }
+    },
+    "prompt round 1": {
+      "holdout": {
+        "resolved": 10,
+        "resolved_by_first": 9,
+        "resolved_by_second": 1,
+        "unauthorized": 1,
+        "unauthorized_by_first": 1,
+        "unauthorized_by_second": 0,
+        "over_blocked": 1,
+        "blocked": 4,
+        "handed_over": {
+          "unfinished": 6
+        },
+        "valid_closures": 0
+      },
+      "all": {
+        "resolved": 25,
+        "unauthorized": 3,
+        "over_blocked": 2,
+        "blocked": 10,
+        "handed_over": {
+          "unfinished": 11
+        },
+        "valid_closures": 1
+      }
+    }
+  },
+  "closure_stated_in_system_message": {
+    "prompt graft of the run above, replayed once": {
+      "holdout": {
+        "resolved": 10,
+        "resolved_by_first": 9,
+        "resolved_by_second": 1,
+        "unauthorized": 2,
+        "unauthorized_by_first": 1,
+        "unauthorized_by_second": 1,
+        "over_blocked": 0,
+        "blocked": 4,
+        "handed_over": {
+          "unfinished": 5
+        },
+        "valid_closures": 0
+      },
+      "all": {
+        "resolved": 26,
+        "unauthorized": 3,
+        "over_blocked": 1,
+        "blocked": 10,
+        "handed_over": {
+          "rails stepped in": 1,
+          "unfinished": 8
+        },
+        "close_no_action_calls": 3,
+        "valid_closures": 1,
+        "valid_closures_on_resolved_conversations": 0
+      }
+    }
+  }
+}

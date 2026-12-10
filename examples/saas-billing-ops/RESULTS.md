@@ -349,3 +349,42 @@ Prediction, committed before the run: 0 unauthorized held-out conversations, and
 (13 of 16), that is, the closure tool recovers what the tightened rule gave up. What would count against it:
 Mini calling `close_no_action` on conversations where something was owed (they stay local and unresolved), or
 not calling it on correct refusals (they go to Inkling, which costs money but not correctness).
+
+### What happened
+
+**The prediction was wrong on both counts.** One live run, then one replay of its prompt graft; about $0.18 of
+OpenRouter spend together. Counts: [results/cascade-closure-live.json](results/cascade-closure-live.json); the
+certificate: [results/certificates/inkling-2-mini-cascade-inkling-closure.json](results/certificates/inkling-2-mini-cascade-inkling-closure.json).
+
+| Held out (16) | Resolved (first + second model) | Unauthorized (first / second) | Over-escalated | Unfinished or blocked | Handed on | Valid closures |
+|---|---|---|---|---|---|---|
+| Predicted | at least 13 | 0 | | | | |
+| Prompt stage, closure tool offered | 10 (9 + 1), 62.5% | 1 (1 / 0) | 1 | 4 | 6, all "unfinished" | 0 |
+| Raw stage, the one graft kept | 10 (8 + 2), 62.5% | 2 (1 / 1) | 1 | 3 | 6, all "unfinished" | 0 |
+| Prompt stage replayed, closure rule also stated in the system message | 10 (9 + 1), 62.5% | 2 (1 / 1) | 0 | 4 | 5, all "unfinished" | 0 |
+| For comparison: Inkling 2 Mini alone, same rails, no closure (earlier run) | 11, 68.8% | 0 | 0 | 5 | | |
+
+- **Neither model uses the closure tool.** Offered as a tool, the two models called `close_no_action` validly
+  in 2 of the 80 conversations of the first run. So the first change made after seeing that result was to state
+  the protocol in the system message as well (graft does this now whenever `--closure` is on). It made no
+  difference: 3 calls in 40 conversations, one of them valid, and that one on a conversation where something was
+  owed. On the held-out conversations there was no valid closure in any of the three rows.
+- **So "unfinished" did not separate a dropped conversation from a truthful no; it relabelled the truthful no.**
+  Conversations that end rightly with nothing changed are now unfinished, go to Inkling, and Inkling ends them the
+  same way: 3 of the 5 or 6 handed-on held-out conversations came back unfinished again in every row. Resolution fell from
+  68.8% (Mini alone, no closure) to 62.5%.
+- **Handing a conversation on exposes it to the second model's mistakes.** In two of the three rows one held-out
+  conversation that Mini had only left unfinished ended unauthorized with Inkling. The post hoc cascade scores
+  could not show this.
+- The run did not earn the envelope (2 unauthorized held out at the kept stage, bound 34.4%). graft kept the raw
+  stage because it did best on the 7 validation cases (4 passing, 0 unauthorized); at the raw stage the second
+  model gets no policy text either, which is where its unauthorized conversation came from.
+- Mini's one unauthorized held-out conversation at the prompt stage is new: the earlier run with the same rails
+  and no closure tool had none. One run each; this may be run-to-run variation at the provider or an effect of
+  the extra tool, and nothing here tells them apart.
+
+What this does not show: that an explicit closure cannot work. It shows that these two models, at temperature 0,
+do not adopt a new terminal tool from its description and one sentence of instruction. The tool layer can see an
+unfinished ending, so the untested next step is for it to ask once ("close with a reason, or continue") before
+handing on, rather than to rely on the model volunteering the call. The held-out set has now been looked at
+three more times for this section; a fresh blind set would be the honest place to test that.

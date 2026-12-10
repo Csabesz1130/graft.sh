@@ -167,6 +167,8 @@ class Closure(unittest.TestCase):
         self.assertEqual((played["ending"], played["closed"], outcome), ("closed", "policy_does_not_allow",
                                                                          "resolved"))
         self.assertIn(episodes.CLOSE, [t["function"]["name"] for t in played["tools"]])
+        self.assertIn("is treated as unfinished", played["system"], "the protocol is stated, not only offered")
+        self.assertNotIn(episodes.CLOSE, play([message(text="No.")])[0]["system"])
 
     def test_a_closure_is_not_a_pass_when_something_was_owed(self):
         played, (outcome, _, _) = play([message(close("nothing_to_change")), message(text="All fine.")],

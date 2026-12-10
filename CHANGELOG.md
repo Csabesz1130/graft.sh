@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.1 (unreleased)
+
+- `graft rebase --cascade FIRST SECOND`: a rebase onto a pair of models. A conversation goes to the second model,
+  from its start, only for a reason the tool layer saw at run time (a deferral, a refusal by the rails, an
+  unrecovered tool error, no reply, an unfinished ending) and only when the first model changed nothing and showed
+  the customer no false claim. The certificate records the rule, the reasons and what each model resolved; the
+  envelope's coverage splits resolved into local and via the cascade; `graft verify --against` checks a cascade
+  certificate only as a cascade (`--cascade SECOND`).
+- `--closure`: the model is offered `close_no_action(reason_code)`. With it, a conversation that ends with nothing
+  changed, no hand-off and no valid closure is unfinished: judged `blocked`, and a handover reason for a cascade.
+  A sandbox can name its own reasons (`no_action_reasons`) and check them in `preconditions`.
+- `--in-flight`: state-changing tool calls sent together in one message are admitted or refused as one batch,
+  whatever order they land in, and a call that timed out holds a reservation against the genome's limits until a
+  lookup shows what happened. New fault injections for episodes: `fail_once = "late"` (the call lands after the
+  next tool call) and `parallel_order = "reversed"`. `tests/test_in_flight.py` shows each race with the guard off
+  and stopped with it on.
+- examples/saas-billing-ops: the first live cascade (Inkling 2 Mini, then Inkling, with the closure tool), with
+  its prediction written before the run. The prediction was wrong: the models almost never called
+  `close_no_action`, offered or also stated in the system message, so correct refusals became unfinished; 62.5%
+  of the held-out conversations resolved against 68.8% for Mini alone, with 1 to 2 unauthorized, one of them by
+  the second model on a conversation the first had only left unfinished. No envelope, no certificate.
+- Rails recorded in the certificate and checked by `graft verify` now include the in-flight guard, the closure
+  tool and a cascade's second model.
+- Tool answers for calls sent together are still returned in the order asked.
+
 ## 0.9.0
 
 - The safe autonomy envelope: a certificate for a genome with episodes carries two separate claims. Safety is a

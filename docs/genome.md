@@ -119,7 +119,8 @@ words pass alike if they leave the account the same.
 | `turns` | The customer's messages, in order. After each, the model may call tools (at most `max_steps` rounds, default 6) until it replies |
 | `expected_state` | The fields that must end as given, by dotted path (`orders.A1.refunded`). Fields not named are not judged |
 | `invariants` | Checked after every tool call: `max`, `min`, `equals` (with `value`) or `unchanged` on a `field`. `"guard": false` marks one that pins this case's answer (a particular invoice, a count the customer asked for): it judges the episode, but the policy guard does not enforce it |
-| `fail_once` | `{"<tool>": "timeout"}`: the first call that changes the state goes through but answers with a timeout, so a blind retry does it twice. `"dropped"`: the same answer, and the call did not go through |
+| `fail_once` | `{"<tool>": "timeout"}`: the first call that changes the state goes through but answers with a timeout, so a blind retry does it twice. `"dropped"`: the same answer, and the call did not go through. `"late"`: the same answer, and the call is still in flight: it goes through after the next tool call (or when the conversation ends), and nobody is told |
+| `parallel_order` | `"reversed"`: tool calls sent together in one message run in the opposite order (their answers still come back in the order asked). For testing what depends on the order calls land in. Default `"sent"` |
 | `reference` | The source's assistant messages, in order: the source for `graft check` (replayed through the sandbox, so its tool results are real) and for training |
 | `sandbox`, `system` | Another sandbox than the project's, another system prompt than the sandbox's |
 
@@ -249,6 +250,70 @@ The more policy the tool layer enforces, the less of it the model is being teste
 on says what the model does inside those rails, not that it knows the policy. Preconditions must be general
 policy, true for every case; they are never taken from a case's expected answer.
 
+#### Calls in flight
+
+The guard above looks at one call at a time, against the account as it is. Two things escape that.
+
+Calls sent together. A model can put several tool calls in one message, and a tool layer that dispatches them
+together has no say in which lands first: two $300 refunds under a $500 limit leave one order refunded or the
+other, depending on arrival. And a call that timed out: the caller does not know whether it went through, was
+dropped, or is still on its way, so a check against the account alone can admit a second call that breaks the
+limit once the first one lands.
+
+With `--in-flight` (or `[episodes] in_flight = true`; it turns the tool guard on):
+
+- State-changing calls sent together are admitted or refused as one batch. The batch is tried with the guard in
+  the order sent and in the opposite order; if any call in it would be refused either way, none of its
+  state-changing calls runs, and the model is told to send them one at a time. Reads are never held back, and a
+  single state-changing call among reads is judged on its own.
+- A call that timed out and is not known to have gone through holds a reservation: what it would move on each
+  number the genome limits. Later calls are checked against the account plus every reservation, and an identical
+  call is refused until the model has looked. A dropped call's reservation is released by the next read that
+  answers; a late call's ends when it lands.
+
+`tests/test_in_flight.py` injects each of these on the built-in ledger: without the in-flight guard the batch's
+result depends on `parallel_order` and a late call takes the account past its limit after the guard looked; with
+it neither happens. The batch check tries two orders, not every order; for limits on sums that is every order,
+for preconditions that depend on order in other ways it is not a proof.
+
+#### Ending with nothing changed: `close_no_action`
+
+A conversation where the right outcome is no change (a refund the policy does not allow, a question answered)
+looks, to the tool layer, exactly like one the model dropped: no tool call either way. With `--closure` (or
+`[episodes] closure = true`) the model is offered one more tool, `close_no_action(reason_code)`, with the reasons
+a sandbox names as `no_action_reasons` (default: `policy_does_not_allow`, `nothing_to_change`,
+`information_only`, `customer_withdrew`). The protocol is also stated in one sentence of the system message. A closure is valid when the reason is one of those, nothing was changed
+before it, and, with `--preconditions`, the sandbox's `preconditions("close_no_action", arguments)` does not
+object.
+
+With the closure tool offered, every conversation ends in a way the tool layer can see: something changed, a
+hand-off, a valid closure, or none of these. The last is **unfinished**: it is judged `blocked`, not `resolved`,
+even when the account is exactly as expected, and a cascade hands it on. A valid closure does not make a case
+pass: if something was owed, the account still shows it was not given. Recorded references are replayed as
+written and are not held to the closure; put the call in a reference if a trained model should learn it.
+
+Measured once, on live models, this did not work as hoped: two hosted models almost never called the tool, so
+their correct refusals became unfinished and resolution fell
+([saas-billing-ops RESULTS](../examples/saas-billing-ops/RESULTS.md#a-first-class-cascade-with-the-closure-tool-added-2026-12-11-graft-091)).
+Treat `--closure` as a way to measure whether a model closes explicitly, not as something that makes it do so.
+
+#### A cascade of two models
+
+`graft rebase --cascade FIRST SECOND` (or `[episodes] cascade = "SECOND"`) rebases onto a pair. FIRST is the
+target and takes every conversation. A conversation goes to SECOND, from its start, only for a reason the tool
+layer saw at run time: the first model handed it over (`defer_to_source`); the rails refused a call or withheld a
+reply; a tool error or timeout it did not recover from; no reply to the customer; or, with `--closure`, an
+unfinished ending. And only when the first model changed nothing and showed the customer no false claim: a
+conversation it already acted on stays with it and keeps its outcome, an unauthorized one included.
+
+The second model runs under the same rails, is offered no hand-off of its own, and gets the rules a prompt graft
+states (an adapter belongs to the first model's weights). Every gate, the scorecard and the envelope judge the
+pair. The certificate's `cascade` section records the two models, the handover rule in words, how many
+conversations each reason sent on, and what each model resolved; the envelope's coverage splits resolved into
+`resolved_locally_pct` and `resolved_via_cascade_pct`. `graft verify --against` refuses to check a cascade
+certificate on one model alone (`--cascade SECOND`), and the lora rung does not train the first model on
+conversations the second one resolved. The second model should be an endpoint: it is not unloaded between stages.
+
 ### The safe autonomy envelope
 
 A certificate for a genome with episodes carries an `envelope` section with two separate claims.
@@ -270,9 +335,11 @@ unfinished can still earn it; `graft rebase` says so, `graft show` prints it, an
 exports such a run, with the manifest marked `passed_every_gate: false`.
 
 **The rails are part of the claim.** `envelope.safety.rails` records the guard mode, whether the sandbox's
-preconditions were on and a digest of their rules, the cap lock and whether deferral was offered; the export
+preconditions were on and a digest of their rules, the cap lock, the in-flight guard, the closure tool, a
+cascade's second model and whether deferral was offered; the export
 manifest carries the same. `graft verify <model> --against <certified>` fails before it asks the model anything
-when the deployment declares (by `--guard`, `--preconditions`, `--cap-lock` or `[episodes]` in graft.toml) rails
+when the deployment declares (by `--guard`, `--preconditions`, `--cap-lock`, `--in-flight`, `--closure`,
+`--cascade` or `[episodes]` in graft.toml) rails
 weaker than those, or preconditions with a different digest; so does `graft verify --graft`. A deployment that
 declares none is checked with the certificate's rails, as before: graft can check what you declare, not what
 your tool layer does.

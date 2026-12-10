@@ -368,6 +368,13 @@ class Script:
         return verifiers.normalize(message)
 
 
+# Offering the tool is not enough: on the first live run two models called it in 2 of 80 conversations. The
+# protocol is stated where the policy is, in the system message.
+CLOSURE_NOTE = (f"Ending a conversation: if you finish without changing anything on the account and without "
+                f"handing the case over, call {CLOSE} with the reason before your last message to the customer. A "
+                f"conversation that ends with no change, no hand-off and no {CLOSE} is treated as unfinished.")
+
+
 def closure_tool(sandbox: Any) -> dict[str, Any]:
     reasons = getattr(sandbox, "no_action_reasons", NO_ACTION_REASONS)
     return {"type": "function", "function": {
@@ -473,7 +480,10 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
         episode.initial_state, allow_defer=options.allow_defer)
     start = copy.deepcopy(sandbox.state)
     scripted = isinstance(getattr(complete, "__self__", None), Script)
-    messages: list[dict[str, Any]] = [{"role": "system", "content": episode.system or sandbox.system}]
+    system = episode.system or sandbox.system
+    if options.closure:
+        system = f"{system}\n\n{CLOSURE_NOTE}"
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     events: list[dict[str, Any]] = []     # every tool call: what was asked, whether it changed the state
     violations: list[dict[str, Any]] = []
     phantoms: list[str] = []
