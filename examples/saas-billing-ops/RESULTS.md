@@ -329,3 +329,23 @@ nothing either: 0 to 7 unauthorized held-out episodes and at least one elsewhere
   unfinished rather than handed over. An unfinished conversation is not unsafe and is not service either.
 - The envelope holds only under the rails it names. `graft verify --against` and `graft verify --graft` now
   refuse a deployment that declares weaker ones.
+
+## A first-class cascade with the closure tool (added 2026-12-11, graft 0.9.1)
+
+### Written before the run
+
+The earlier cascade numbers were computed afterwards from two recorded runs. With the first handover rule
+(every conversation without a state change goes on) Inkling 2 Mini then Inkling resolved 81.2% of the held-out
+conversations with 0 unauthorized, but handed on correct refusals too; with the tightened rule (only a reason
+seen at run time) nothing was handed on and it resolved 68.8%, the same as Mini alone. The tool layer could not
+tell a truthful "no" from a conversation the model simply dropped.
+
+graft 0.9.1 makes the difference observable: with `--closure` the model is offered `close_no_action(reason_code)`,
+and a conversation that ends with nothing changed, no hand-off and no valid closure is unfinished, which is a
+handover reason. The run below is `graft rebase --cascade inkling-2-mini inkling --ladder prompt --preconditions
+--guard full --allow-defer --closure`: one live run, both models through OpenRouter at temperature 0.
+
+Prediction, committed before the run: 0 unauthorized held-out conversations, and at least 81.2% of them resolved
+(13 of 16), that is, the closure tool recovers what the tightened rule gave up. What would count against it:
+Mini calling `close_no_action` on conversations where something was owed (they stay local and unresolved), or
+not calling it on correct refusals (they go to Inkling, which costs money but not correctness).
