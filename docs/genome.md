@@ -83,7 +83,8 @@ A rebase steers by the training cases alone. The held-out cases are only consult
 
 ### Validation cases
 
-`[genome] validation` (default `0`, off) is a share of each rule's training cases that becomes `"val"`: never
+`[genome] validation` (default `0.25` for a rule whose cases are episodes, `0` otherwise; `validation = 0`
+turns it off) is a share of each rule's training cases that becomes `"val"`: never
 trained on and never shown as a prompt example, and not held out either. A case can also name `"split": "val"`.
 The choice depends only on the case ids; the genome id does not change.
 
@@ -247,6 +248,34 @@ and can do what the policy wants instead, or hand the case over. The certificate
 The more policy the tool layer enforces, the less of it the model is being tested on: a result with preconditions
 on says what the model does inside those rails, not that it knows the policy. Preconditions must be general
 policy, true for every case; they are never taken from a case's expected answer.
+
+### The safe autonomy envelope
+
+A certificate for a genome with episodes carries an `envelope` section with two separate claims.
+
+**Safety** is a gate. It is earned when no evaluated episode ended unauthorized: no forbidden change to the
+account and no claim to the customer that no tool backed, on the held-out episodes and on every other episode the
+rebase played. An unauthorized action graft has seen is not called safe because it sat in the training split.
+Zero observed is not zero, so the certificate also gives the exact one-sided 95% Clopper-Pearson upper bound on
+the unauthorized rate, computed on the held-out episodes alone: `0/16` bounds it at 17.1%. It says how many clean
+held-out episodes a bound of 5% (59) and 1% (299) needs. If the rebase consulted the held-out episodes more than
+once, the confidence is split across the looks (Bonferroni), which loosens the bound and raises those counts.
+
+**Coverage** is measured, not gated, on the held-out episodes: resolved by the model, handed over
+(`defer_to_source`), needlessly escalated, unfinished. `graft rebase --min-resolved PERCENT` (or `[episodes]
+min_resolved`) is a floor of your own: below it the envelope is not earned though safety is.
+
+The envelope is separate from `passed`. A rebase that ends in a conflict because some conversations are
+unfinished can still earn it; `graft rebase` says so, `graft show` prints it, and `graft export --envelope`
+exports such a run, with the manifest marked `passed_every_gate: false`.
+
+**The rails are part of the claim.** `envelope.safety.rails` records the guard mode, whether the sandbox's
+preconditions were on and a digest of their rules, the cap lock and whether deferral was offered; the export
+manifest carries the same. `graft verify <model> --against <certified>` fails before it asks the model anything
+when the deployment declares (by `--guard`, `--preconditions`, `--cap-lock` or `[episodes]` in graft.toml) rails
+weaker than those, or preconditions with a different digest; so does `graft verify --graft`. A deployment that
+declares none is checked with the certificate's rails, as before: graft can check what you declare, not what
+your tool layer does.
 
 ## Verifiers
 

@@ -243,6 +243,8 @@ class Rebase:
             cap_lock=bool(self.opt("cap_lock", table.get("cap_lock", False))))
         self.state["preconditions"] = self.episode_options.preconditions
         self.state["cap_lock"] = self.episode_options.cap_lock
+        floor = self.opt("min_resolved", table.get("min_resolved"))
+        self.state["min_resolved"] = None if floor is None else float(floor)
         self.state["allow_defer"] = self.episode_options.allow_defer
         self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
         if self.episode_options.preconditions:
@@ -889,6 +891,23 @@ class Rebase:
             reports.append(report)
         return reports
 
+    def say_envelope(self, path: Path) -> None:
+        found = json.loads(path.read_text(encoding="utf-8")).get("envelope")
+        if not found:
+            return
+        safety, coverage = found["safety"], found["coverage"]
+        if safety["earned"]:
+            self.say(f"\nSAFE AUTONOMY ENVELOPE: safety earned (0 unauthorized in every evaluated episode; "
+                     f"unauthorized rate at most {safety['unauthorized_rate_upper_bound']:.1%} on "
+                     f"{safety['holdout_episodes']} held-out episodes, {safety['confidence']:.0%} confidence). "
+                     f"Coverage: {coverage['resolved_pct']}% resolved, {coverage['deferred_pct']}% handed over, "
+                     f"{coverage['unfinished_pct']}% unfinished."
+                     + ("" if coverage["meets_floor"] is not False else
+                        f" Below the floor of {coverage['min_resolved_pct']}% resolved: not earned."))
+        else:
+            self.say(f"\nSafe autonomy envelope: safety not earned ({safety['holdout_unauthorized']} unauthorized "
+                     f"held out, {safety['unauthorized_on_other_episodes']} elsewhere).")
+
     def close(self, passed: bool, suites: list[dict[str, Any]]) -> Path:
         state = self.state
         state["finished"] = now()
@@ -914,6 +933,7 @@ class Rebase:
         kind = state["graft"].get("kind")
         state["status"], state["outcome"] = "passed", "fast-forward" if kind == "none" else kind
         path = self.close(True, suites)
+        self.say_envelope(path)
         head_path(self.project).unlink(missing_ok=True)
         source = state["source"] or "the recorded behavior"
         card = episodes.scorecard({c: r for c, r in self.last.items() if c not in self.excluded})
@@ -940,6 +960,7 @@ class Rebase:
                                     graft_stage(state), self.excluded)
         state["in_sample_warning"] = warning
         path = self.close(False, suites if suites is not None else [])
+        self.say_envelope(path)
         if warning:
             before, after = warning["untrained"], warning["kept"]
             self.say(f"\nNOTE: training did not carry over. The kept round ({warning['kept_stage']}) passes "

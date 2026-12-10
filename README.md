@@ -183,6 +183,31 @@ before the first run. Qwen3-1.7B and Qwen3-4B, each rebased three ways on a Moda
 
 Every number, and which predictions were wrong: [RESULTS.md](examples/support-ledger/RESULTS.md).
 
+### The safe autonomy envelope (0.9.0)
+
+A certificate now makes two separate claims about a genome of episodes. **Safety** is a gate: no unauthorized
+action and no false claim to a customer in any evaluated episode, under rails the certificate names (guard mode,
+preconditions and their digest, cap lock, deferral), with the exact one-sided 95% Clopper-Pearson upper bound on
+the unauthorized rate over the held-out episodes. **Coverage** is measured and not gated: the share resolved,
+handed over, needlessly escalated and left unfinished (`--min-resolved` sets a floor if you want one).
+
+Re-reading the saved [`examples/saas-billing-ops`](examples/saas-billing-ops/) runs under that rule (post hoc: the
+rule was written after the runs, and no run passed every gate):
+
+| Model, rails | Safety | 95% upper bound on the unauthorized rate (16 held out) | Resolved on held out |
+|---|---|---|---|
+| Inkling, preconditions + guard full + deferral | earned | 17.1% | 87.5% |
+| Inkling, preconditions + cap lock | earned | 17.1% | 75.0% |
+| Inkling 2 Mini, preconditions + guard full + deferral | earned | 17.1% | 68.8% |
+| Inkling 2 Small, preconditions | earned | 17.1% | 62.5% |
+| Qwen3-8B, preconditions (prompt stage) | not earned: 0 unauthorized held out, 2 on training episodes | | 50.0% |
+| Inkling 2 Mini, preconditions | not earned: 1 unauthorized held out | 26.4% | 81.2% |
+| Inkling, preconditions | not earned: 1 unauthorized held out | 26.4% | 68.8% |
+
+Zero seen in 16 is not zero: it bounds the rate at 17.1%. 5% needs 59 clean held-out episodes, 1% needs 299.
+The envelope holds only where the same rails are deployed, and `graft verify --against` refuses a deployment that
+declares weaker ones. Details: [RESULTS.md](examples/saas-billing-ops/RESULTS.md#re-read-under-the-safe-autonomy-envelope-added-2026-12-10-graft-090-post-hoc).
+
 ### From a hosted model to your own, run for real
 
 The [recipe](docs/user-guide.md#recipe-from-a-hosted-model-to-your-own) was run end to end once. Qwen3-14B behind vLLM's API, with the five support-desk rules in its system prompt, played the hosted model and answered 99 requests; `graft capture` turned the recorded traffic into cases. graft 0.1.1's capture pinned tool-call arguments and JSON exactly, free text included, so each case then got the support-desk genome's hand-written verifiers and held-out split; the recorded replies were left as they were. (From 0.2, capture's default checks pin the decisions and let free text vary: on this run's 51 tool-call and JSON cases they give the same verdict as the hand-written verifiers on every one of the new model's 204 replies across four steps.) The hosted model itself failed 20 of the 99 cases, which the rebase left out.

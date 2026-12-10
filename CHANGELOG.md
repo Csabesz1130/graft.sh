@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.0
+
+- The safe autonomy envelope: a certificate for a genome with episodes carries two separate claims. Safety is a
+  gate (no unauthorized action and no false claim in any evaluated episode, held out or not) with the exact
+  one-sided 95% Clopper-Pearson upper bound on the unauthorized rate over the held-out episodes (`0/16` bounds it
+  at 17.1%), corrected for the number of looks, and the clean held-out episodes a 5% (59) and 1% (299) bound
+  needs. Coverage is measured, not gated: resolved, handed over, needlessly escalated, unfinished;
+  `--min-resolved` (`[episodes] min_resolved`) is an optional floor. A conflict that earned the envelope says so,
+  and `graft export --envelope` exports it, marked as not having passed every gate.
+- Rails are part of the certificate: guard mode, preconditions and a digest of their rules, cap lock and deferral
+  are recorded in the certificate and the export manifest. `graft verify --against` and `graft verify --graft`
+  fail, before asking the model, when the deployment declares weaker rails or other preconditions.
+  **Behavior change:** a graft.toml whose `[episodes]` declares weaker rails than a certificate now fails
+  `verify --against` instead of being overridden silently.
+- **Behavior change:** `[genome] validation` defaults to `0.25` for rules whose cases are episodes (it stays `0`
+  for other rules); a quarter of their training episodes are no longer trained on and choose the stage a
+  conflicting rebase keeps. `validation = 0` restores 0.8's behavior.
+- examples/saas-billing-ops: `envelope.py` re-reads the saved runs under the envelope, post hoc. Four hosted
+  Inkling configurations with preconditions earn the safety half (0 unauthorized on all 40 episodes, bound 17.1%,
+  62.5% to 87.5% resolved); Qwen3-8B with preconditions does not (0 unauthorized held out, 2 on training
+  episodes), nor do Inkling or Inkling 2 Mini with preconditions alone (1 held out each). No run passes every gate.
+
 ## 0.8.0
 
 - examples/saas-billing-ops: Inkling 2 Mini with the full rails (0 unauthorized held out); `cascade.py` hands a
