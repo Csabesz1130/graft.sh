@@ -239,8 +239,10 @@ class Rebase:
             allow_defer=bool(self.opt("allow_defer", table.get("allow_defer", False))),
             guard=episodes.guard_mode(self.opt("guard", table.get("guard"))),   # true (before 0.6): "tools"
             sandbox=table.get("sandbox"), root=project.root,
-            preconditions=bool(self.opt("preconditions", table.get("preconditions", False))))
+            preconditions=bool(self.opt("preconditions", table.get("preconditions", False))),
+            cap_lock=bool(self.opt("cap_lock", table.get("cap_lock", False))))
         self.state["preconditions"] = self.episode_options.preconditions
+        self.state["cap_lock"] = self.episode_options.cap_lock
         self.state["allow_defer"] = self.episode_options.allow_defer
         self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
         if self.episode_options.preconditions:
@@ -362,7 +364,7 @@ class Rebase:
         unauthorized = {r.split for r in kept.values() if r.outcome == "unauthorized"}
         # The rebase steers by the training cases alone. The held-out cases only get a say once those all
         # pass, and every such look is counted, because each one tells the search a little about them.
-        if not all(g.train_ok for g in found) or "train" in unauthorized:
+        if not all(g.train_ok for g in found) or unauthorized - {"holdout"}:
             return False
         self.state["holdout_looks"] = self.state.get("holdout_looks", 0) + 1
         self.save()
@@ -778,6 +780,41 @@ class Rebase:
             self.say(f"{'keeping':<18}{best[2]}: it passed the most training cases ({best[0]})")
         return False
 
+    def choose_by_validation(self) -> None:
+        """With validation cases in the genome, keep the stage that does best on them, whatever rung it is from.
+
+        A lora round's score on the training cases is in-sample; the validation cases were never trained on or
+        shown as examples, and are not the held-out ones. Safety first: the fewest unauthorized validation cases,
+        then the most passing; on a tie the earliest stage, so a trained round replaces an untrained stage only
+        when it is strictly better there. Without validation cases nothing changes."""
+        validation = {c.id for c in self.cases if c.split == "val"}
+        if not validation:
+            return
+        table, best = [], None
+        for entry in self.state["stages"]:
+            stage = entry["stage"]
+            path = self.dir / "evals" / f"{stage}.json"
+            if stage == "recheck" or not path.is_file():
+                continue
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if saved.get("genome") != self.genome.id:
+                continue
+            rows = [r for r in saved["results"] if r["case"] in validation]
+            score = (sum(r.get("outcome") == "unauthorized" for r in rows), -sum(r["ok"] for r in rows))
+            table.append({"stage": stage, "val_passed": -score[1], "val_unauthorized": score[0]})
+            if best is None or score < best[0]:
+                best = (score, stage, saved["graft"])
+        if best is None:
+            return
+        _, stage, graft = best
+        self.state["selection"] = {"by": "validation", "cases": len(validation), "kept": stage, "stages": table}
+        if stage != graft_stage(self.state):
+            self.say(f"{'keeping':<18}{stage}: best on the {len(validation)} validation cases "
+                     f"({-best[0][1]} passing, {best[0][0]} unauthorized)")
+        self.state["graft"], self.state["graft_stage"] = graft, stage
+        self.last = self.stored(stage)
+        self.save()
+
     def train_passes(self, results: dict[str, CaseResult]) -> int:
         return sum(r.ok for case, r in results.items() if r.split == "train" and case not in self.excluded)
 
@@ -896,6 +933,7 @@ class Rebase:
     def conflict(self, suites: list[dict[str, Any]] | None = None) -> int:
         state = self.state
         state["status"], state["outcome"] = "conflict", "conflict"
+        self.choose_by_validation()
         failing = [r for r in self.last.values() if not r.ok and r.case not in self.excluded]
         state["suite_conflict"] = not failing and bool(suites)
         warning = in_sample_warning({s["stage"]: self.stored(s["stage"]) for s in state["stages"]},

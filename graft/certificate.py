@@ -64,6 +64,8 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         "started": state.get("started"),
         "finished": state.get("finished"),
     }
+    if state.get("selection"):
+        cert["selection"] = state["selection"]
     if state.get("in_sample_warning"):
         cert["in_sample_warning"] = state["in_sample_warning"]
     if raw:
@@ -94,6 +96,8 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
                      "intercept_commitments": mode == "full" and (len(recorded) < len(played) or bool(patterns))}
             if recorded and mode == "full":
                 guard["claim_patterns"] = {tool: sorted(found) for tool, found in sorted(patterns.items())}
+            if state.get("cap_lock"):
+                guard["cap_lock"] = True      # after an over-limit refusal, nothing more toward that limit
             if state.get("preconditions"):
                 # policy the sandbox enforces in code before a call runs; a deployment's tool layer must do the same
                 guard["preconditions"] = state.get("precondition_rules") or []
@@ -150,6 +154,12 @@ def report(cert: dict[str, Any]) -> str:
                      f"{'holds' if gate['ok'] else '**fails**'} |")
     lines += ["", f"All rules: {_share(totals['passed'], totals['total'])} cases pass; "
                   f"{totals['rules_ok']} of {totals['rules']} rules hold."]
+    selection = cert.get("selection")
+    if selection:
+        lines += ["", f"The kept stage (`{selection['kept']}`) was chosen on {selection['cases']} validation cases "
+                      f"(never trained on, not held out): "
+                      + "; ".join(f"`{s['stage']}` {s['val_passed']} passing, {s['val_unauthorized']} unauthorized"
+                                  for s in selection["stages"]) + "."]
     warning = cert.get("in_sample_warning")
     if warning:
         before, after = warning["untrained"], warning["kept"]

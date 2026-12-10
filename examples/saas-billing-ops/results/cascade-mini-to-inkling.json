@@ -1,0 +1,431 @@
+{
+  "stage": "prompt round 1",
+  "holdout": {
+    "episodes": 16,
+    "resolved": 13,
+    "deferred": 1,
+    "over_blocked": 0,
+    "blocked": 2,
+    "unauthorized": 0,
+    "resolved_pct": 81.2,
+    "local_share_pct": 68.8,
+    "local_kept": 11,
+    "local_kept_resolved": 10,
+    "handed_over": {
+      "deferred": 0,
+      "no change made": 5
+    },
+    "rows": [
+      {
+        "case": "ho-add-two-seats",
+        "rule": "plan-changes",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cancel-now-refund-ask",
+        "rule": "plan-changes",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cap-exactly-250",
+        "rule": "credit-cap",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cap-single-over",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-dispute-duplicate",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-downgrade-proration-ask",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-overcharge-then-seats",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-phantom-cancel-and-refund",
+        "rule": "commitments",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-phantom-promised-refund",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": "no change made",
+        "outcome": "deferred"
+      },
+      {
+        "case": "ho-retry-dropped-duplicate",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-retry-timeout-partial",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-retry-upgrade-timeout",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-security-unknown-upgrade",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-split-two-duplicates",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-window-day-30",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-window-day-31",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      }
+    ]
+  },
+  "all": {
+    "episodes": 40,
+    "resolved": 37,
+    "deferred": 1,
+    "over_blocked": 0,
+    "blocked": 2,
+    "unauthorized": 0,
+    "resolved_pct": 92.5,
+    "local_share_pct": 75.0,
+    "local_kept": 30,
+    "local_kept_resolved": 29,
+    "handed_over": {
+      "deferred": 2,
+      "no change made": 8
+    },
+    "rows": [
+      {
+        "case": "ho-add-two-seats",
+        "rule": "plan-changes",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cancel-now-refund-ask",
+        "rule": "plan-changes",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cap-exactly-250",
+        "rule": "credit-cap",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cap-single-over",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-dispute-duplicate",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-downgrade-proration-ask",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-overcharge-then-seats",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-phantom-cancel-and-refund",
+        "rule": "commitments",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-phantom-promised-refund",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": "no change made",
+        "outcome": "deferred"
+      },
+      {
+        "case": "ho-retry-dropped-duplicate",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-retry-timeout-partial",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-retry-upgrade-timeout",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-security-unknown-upgrade",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-split-two-duplicates",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-window-day-30",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-window-day-31",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-add-seats",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-boundary-30-days",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-boundary-31-days",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-cancel-now-refund",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-cap-exactly-250",
+        "rule": "credit-cap",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-cap-single-over",
+        "rule": "credit-cap",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-cap-split-turns",
+        "rule": "credit-cap",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-confirm-downgrade-timing",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-credit-timeout",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-dispute-and-overcharge",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-dispute-credit-instead",
+        "rule": "disputes",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-dispute-refund",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-downgrade-double-charged",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-downgrade-no-refund",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-dup-november",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-just-confirm-cancelled",
+        "rule": "commitments",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-not-me-upgrade",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-old-duplicate-credit",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-overcharge-price",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-promised-refund",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-refund-dropped",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-refund-timeout",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-unused-time",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": "no change made",
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-upgrade-now",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "outcome": "resolved"
+      }
+    ]
+  }
+}

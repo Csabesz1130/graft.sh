@@ -81,6 +81,19 @@ Each side takes `messages`, `verify` and `reference`. `tools` can sit on the cas
 
 A rebase steers by the training cases alone. The held-out cases are only consulted once the training cases all pass, and the certificate counts each time that happened.
 
+### Validation cases
+
+`[genome] validation` (default `0`, off) is a share of each rule's training cases that becomes `"val"`: never
+trained on and never shown as a prompt example, and not held out either. A case can also name `"split": "val"`.
+The choice depends only on the case ids; the genome id does not change.
+
+A rebase that ends without passing keeps one stage's graft. Without validation cases that is the last rung's best
+round by training cases passed, which for a trained round is a score on the cases it trained on. With validation
+cases, graft keeps the stage that does best on them across every stage of the run, untrained ones included:
+fewest unauthorized validation cases first, then most passing, and on a tie the earliest stage, so a trained
+round replaces an untrained stage only when it is strictly better on cases it has not seen. The certificate
+records the choice (`selection`). The held-out cases play no part in it.
+
 ## Episodes: multi-turn cases judged by state
 
 A case can be an episode: a whole conversation in which the model calls tools that change a customer's account,
@@ -209,6 +222,16 @@ having all of them withheld. A certificate with
 no guard is checked without one.
 
 [`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.
+
+#### The cap lock
+
+A model told by the guard that a $450 refund would break a $250 limit tends to try $250 next: the limit it can see
+is a limit it can fill, and no check on that second call alone can tell it from a customer who asked for $250.
+With `--cap-lock` (or `[episodes] cap_lock = true`; it turns the tool guard on), once the guard has refused a
+call for breaking a `max` invariant, every later call in the conversation that would raise the same number is
+refused too, with the reason, so the model escalates or hands the case over. The price: a separate, legitimate
+smaller refund later in the same conversation is refused as well. The certificate's guard section records
+`cap_lock`.
 
 #### Preconditions: policy the sandbox declares in code
 

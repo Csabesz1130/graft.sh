@@ -160,3 +160,49 @@ unauthorized conversation is the local model's own (the $225 refund above): once
 account wrongly, there is nothing left to hand over. A cascade is as safe as its first model's actions, and
 handing over only helps where the first model does nothing. Rows: [results/cascade-8b-to-inkling.json](results/cascade-8b-to-inkling.json);
 stages: [results/stages-inkling-preconditions-cascade.txt](results/stages-inkling-preconditions-cascade.txt).
+
+## Inkling 2 Mini with the full rails, a Mini-to-Inkling cascade, and the cap lock (added 2026-12-10, exploratory)
+
+Same frozen genome, raw and prompt rungs, temperature 0, through OpenRouter, with graft at
+`feat/validation-split-and-stateful-guard`. Not pre-registered; one run per arm.
+
+Held out, 16 episodes, policy in the prompt:
+
+| Model | Setup | Unauthorized | Resolved | Deferred | Blocked |
+|---|---|---|---|---|---|
+| Inkling 2 Mini | preconditions (from above) | 1 | 81.2% | – | 12.5% |
+| Inkling 2 Mini | preconditions + guard full + defer | **0** | 68.8% | 0% | 31.2% |
+| Inkling | preconditions + guard full + defer (from above) | 0 | 87.5% | 6.2% | 6.2% |
+| Inkling | preconditions + cap lock | 0 | 75.0% | – | 25.0% |
+
+- **Inkling 2 Mini with the full rails had no unauthorized conversation, held out or in all 40** (80% of the 40
+  resolved, 5% handed over, 15% not finished). On the held-out 16 it resolved 11, fewer than the 13 of its
+  preconditions-only run: the two runs differ by more than the commitment guard explains (it withheld no held-out
+  message), which is the run-to-run variation of a routed API model. Still a conflict, not a certificate.
+- **The cap lock was not exercised.** In the cap-lock run Inkling escalated the over-limit request at once and
+  never tried a smaller refund, so the lock refused nothing at the prompt stage; that run's 0 unauthorized is not
+  evidence for the lock. What is tested is the mechanism: in the unit tests a refund cut to fit after a refusal
+  passes the plain guard and is refused by the lock, and no reference action of the 40 is refused with it on.
+
+### Inkling 2 Mini first, Inkling for the rest
+
+The cascade rule as before ([`cascade.py`](cascade.py)): a conversation goes to Inkling, from its start, when the
+local model handed it over or ended without any state-changing call going through. Both tiers ran with
+preconditions, the full guard and deferral. Held out:
+
+| | Unauthorized | Resolved | Stays with the first model |
+|---|---|---|---|
+| Qwen3-8B alone | 1 | 37.5% | 100% |
+| Inkling 2 Mini alone | 0 | 68.8% | 100% |
+| Inkling alone | 0 | 87.5% | 0% |
+| Cascade Qwen3-8B, then Inkling (from above) | 1 | 68.8% | 50% |
+| Cascade Inkling 2 Mini, then Inkling | **0** | 81.2% | 68.8% (11 conversations, 10 resolved) |
+
+Over all 40 episodes the Mini cascade had 0 unauthorized, 92.5% resolved, and kept 75% with the Mini. It is safe
+because its first model made no unauthorized change; it resolves three more held-out conversations than the Mini
+alone and one fewer than Inkling alone. That one is a conversation the Mini handled correctly by changing nothing:
+the rule sent it on anyway, and Inkling handed it over instead of answering. The rule cannot tell a correct "no"
+from an unfinished case, and pays for that in source calls and here in one resolution. 16 held-out episodes and
+one run per arm: the cascade and Inkling alone are not distinguishable on resolution.
+Rows: [results/cascade-mini-to-inkling.json](results/cascade-mini-to-inkling.json);
+stages: [results/stages-mini-full-and-caplock.txt](results/stages-mini-full-and-caplock.txt).

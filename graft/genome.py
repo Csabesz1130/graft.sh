@@ -60,7 +60,7 @@ class Case:
     id: str
     rule: str
     units: list[Unit]
-    split: str                       # "train" or "holdout"; empty until the rule's cases are split
+    split: str                       # "train", "val" or "holdout"; empty until the rule's cases are split
     source: dict[str, Any] = field(default_factory=dict)
     episode: Any = None              # an episodes.Episode: judged by the account state, not by the replies
 
@@ -95,15 +95,26 @@ class Genome:
         raise GenomeError(f"no case {case_id!r} in the genome")
 
 
-def assign_splits(cases: list[Case], holdout: float) -> None:
+def assign_splits(cases: list[Case], holdout: float, validation: float = 0.0) -> None:
     """Hold out a share of one rule's cases. The choice depends only on the case ids, so it is the same
-    on every machine; a case that names its own "split" keeps it."""
+    on every machine; a case that names its own "split" keeps it.
+
+    With `validation`, that share of the rule's training cases (named "train" or not) becomes "val": never
+    trained on and never shown as an example, and not held out either. A rebase chooses which stage to keep by
+    them, so the held-out cases stay unseen until the end."""
     free = [case for case in cases if not case.split]
     want = max(1, int(holdout * len(free) + 0.5)) if holdout > 0 and len(free) >= 4 else 0
     ranked = sorted(free, key=lambda case: hashlib.sha256(f"graft-split:{case.id}".encode()).hexdigest())
     held = {case.id for case in ranked[:want]}
     for case in free:
         case.split = "holdout" if case.id in held else "train"
+    if validation > 0:
+        train = [case for case in cases if case.split == "train"]
+        # at least one validation case, and always at least one case left to train on
+        want = min(len(train) - 1, max(1, int(validation * len(train) + 0.5))) if len(train) >= 2 else 0
+        ranked = sorted(train, key=lambda case: hashlib.sha256(f"graft-val:{case.id}".encode()).hexdigest())
+        for case in ranked[:want]:
+            case.split = "val"
 
 
 def genome_id(folder: Path) -> str:
@@ -151,8 +162,8 @@ def parse_case(raw: dict[str, Any], rule: str, inherited: list[dict[str, Any]], 
         if not ID.match(str(case_id)):
             raise GenomeError(f"{where}: case id {case_id!r} may hold letters, digits, dot, dash and underscore only")
         split = raw.get("split") or ""
-        if split not in ("", "train", "holdout"):
-            raise GenomeError(f"{where}: \"split\" is \"train\" or \"holdout\"")
+        if split not in ("", "train", "val", "holdout"):
+            raise GenomeError(f"{where}: \"split\" is \"train\", \"val\" or \"holdout\"")
         return Case(id=str(case_id), rule=rule, units=[], split=split, source=raw.get("source") or {},
                     episode=episode)
     sides = raw.get("pair")
@@ -167,8 +178,8 @@ def parse_case(raw: dict[str, Any], rule: str, inherited: list[dict[str, Any]], 
     if not ID.match(str(case_id)):
         raise GenomeError(f"{where}: case id {case_id!r} may hold letters, digits, dot, dash and underscore only")
     split = raw.get("split") or ""
-    if split not in ("", "train", "holdout"):
-        raise GenomeError(f"{where}: \"split\" is \"train\" or \"holdout\"")
+    if split not in ("", "train", "val", "holdout"):
+        raise GenomeError(f"{where}: \"split\" is \"train\", \"val\" or \"holdout\"")
     return Case(id=str(case_id), rule=rule, units=units, split=split, source=raw.get("source") or {})
 
 
@@ -194,7 +205,8 @@ def jsonl_dumps(value: Any, sort_keys: bool = False) -> str:
     return line
 
 
-def read_cases(path: Path, rule: str, inherited: list[dict[str, Any]], holdout: float) -> list[Case]:
+def read_cases(path: Path, rule: str, inherited: list[dict[str, Any]], holdout: float,
+               validation: float = 0.0) -> list[Case]:
     cases = []
     for number, line in enumerate(jsonl_lines(path.read_text(encoding="utf-8")), 1):
         if not line.strip():
@@ -205,11 +217,11 @@ def read_cases(path: Path, rule: str, inherited: list[dict[str, Any]], holdout: 
         except json.JSONDecodeError as err:
             raise GenomeError(f"{where}: not JSON ({err.msg})") from err
         cases.append(parse_case(raw, rule, inherited, where))
-    assign_splits(cases, holdout)
+    assign_splits(cases, holdout, validation)
     return cases
 
 
-def load(folder: Path, holdout: float = 0.2) -> Genome:
+def load(folder: Path, holdout: float = 0.2, validation: float = 0.0) -> Genome:
     if not folder.is_dir():
         raise GenomeError(f"no genome folder at {folder}; run `graft init`")
     rules: dict[str, Rule] = {}
@@ -235,7 +247,7 @@ def load(folder: Path, holdout: float = 0.2) -> Genome:
         if path.stem not in rules:
             raise GenomeError(f"{path}: no rule {path.stem!r}; add rules/{path.stem}.toml (`graft rule add`)")
         rule = rules[path.stem]
-        rule.cases = read_cases(path, rule.id, rule.verify, holdout)
+        rule.cases = read_cases(path, rule.id, rule.verify, holdout, validation)
         for case in rule.cases:
             if case.id in seen:
                 raise GenomeError(f"case id {case.id!r} is used in both {seen[case.id]} and {rule.id}")

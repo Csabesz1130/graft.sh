@@ -146,6 +146,11 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
+    verify.add_argument("--cap-lock", action="store_true",
+                        help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
+                             "later call in the conversation that would raise the same number (a model told $450 is "
+                             "over the limit otherwise tries $250); turns the tool guard on. default: [episodes] "
+                             "cap_lock")
     verify.add_argument("--preconditions", action="store_true",
                         help="episodes: also enforce the sandbox's own preconditions before a tool call runs (policy "
                              "the domain declares in code, such as a refund window); turns the tool guard on. "
@@ -190,6 +195,11 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
+    rb.add_argument("--cap-lock", action="store_true",
+                        help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
+                             "later call in the conversation that would raise the same number (a model told $450 is "
+                             "over the limit otherwise tries $250); turns the tool guard on. default: [episodes] "
+                             "cap_lock")
     rb.add_argument("--preconditions", action="store_true",
                         help="episodes: also enforce the sandbox's own preconditions before a tool call runs (policy "
                              "the domain declares in code, such as a refund window); turns the tool guard on. "
@@ -264,7 +274,7 @@ def _tick(label: str, total: int) -> Callable[[CaseResult], None]:
 
 
 def _load(project: config.Project) -> genome.Genome:
-    return genome.load(project.genome_dir, project.holdout)
+    return genome.load(project.genome_dir, project.holdout, project.validation)
 
 
 def _init(args: argparse.Namespace) -> int:
@@ -553,7 +563,8 @@ def _verify(args: argparse.Namespace) -> int:
         raise genome.GenomeError(f"no rule named {unknown[0]!r}")
     results = evaluate.evaluate(cases, runner, graft, project.root, _tick("verify", len(cases)),
                                 options=_episode_options(project, args.allow_defer, args.guard,
-                                                         preconditions=args.preconditions))
+                                                         preconditions=args.preconditions,
+                                                         cap_lock=args.cap_lock))
     errors = [r for r in results.values() if r.error]
     if errors:
         raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -582,17 +593,20 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None,
-                     certified: bool = False, preconditions: bool = False) -> episodes.Options:
+                     certified: bool = False, preconditions: bool = False,
+                     cap_lock: bool = False) -> episodes.Options:
     """The episode options from the flags, else graft.toml's [episodes]. With `certified`, the deferral and the
     guard are the certificate's alone: graft.toml cannot turn on what the certificate was earned without."""
     table = project.raw.get("episodes", {})
     if certified:
         return episodes.Options(allow_defer=allow_defer, guard=episodes.guard_mode(guard),
-                                sandbox=table.get("sandbox"), root=project.root, preconditions=preconditions)
+                                sandbox=table.get("sandbox"), root=project.root, preconditions=preconditions,
+                                cap_lock=cap_lock)
     return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
                             guard=episodes.guard_mode(guard) or episodes.guard_mode(table.get("guard")),
                             sandbox=table.get("sandbox"), root=project.root,
-                            preconditions=preconditions or bool(table.get("preconditions", False)))
+                            preconditions=preconditions or bool(table.get("preconditions", False)),
+                            cap_lock=cap_lock or bool(table.get("cap_lock", False)))
 
 
 def _print_scorecard(card: dict[str, Any]) -> None:
@@ -665,7 +679,9 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
                                     options=_episode_options(project, bool(certified.get("allow_defer")),
                                                              certificate.guard_of(certified), certified=True,
                                                              preconditions="preconditions" in (
-                                                                 certified.get("guard") or {})))
+                                                                 certified.get("guard") or {}),
+                                                             cap_lock=bool((certified.get("guard") or {}).get(
+                                                                 "cap_lock"))))
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -757,6 +773,10 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.guard:
             run.state["options"]["guard"] = run.options["guard"] = args.guard
             run.state["guard"] = run.episode_options.guard = args.guard
+        if args.cap_lock:
+            run.state["options"]["cap_lock"] = run.options["cap_lock"] = True
+            run.state["cap_lock"] = run.episode_options.cap_lock = True
+            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
         if args.preconditions:
             run.state["options"]["preconditions"] = run.options["preconditions"] = True
             run.state["preconditions"] = run.episode_options.preconditions = True
@@ -772,6 +792,8 @@ def _rebase(args: argparse.Namespace) -> int:
             options["allow_defer"] = True
         if args.guard:
             options["guard"] = args.guard
+        if args.cap_lock:
+            options["cap_lock"] = True
         if args.preconditions:
             options["preconditions"] = True
         source = args.source or project.rebase.get("source")
@@ -810,6 +832,8 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
         argv += ["--guard", args.guard]
     if args.preconditions:
         argv.append("--preconditions")
+    if args.cap_lock:
+        argv.append("--cap-lock")
     try:
         return remote.run(project, argv, args.gpu, models, genome_id, args.keep_remote)
     except remote.RemoteError as err:

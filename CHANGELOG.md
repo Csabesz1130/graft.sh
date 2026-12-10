@@ -1,7 +1,15 @@
 # Changelog
 
-## 0.7.1 (unreleased)
+## 0.8.0 (unreleased)
 
+- examples/saas-billing-ops: Inkling 2 Mini with the full rails (0 unauthorized), a Mini-to-Inkling cascade
+  (0 unauthorized, 81% resolved held out, 69% kept with the Mini), and a live cap-lock run that did not exercise it.
+- Validation cases (`[genome] validation`, or `"split": "val"`): a share of the training cases that is never trained
+  on and not held out. A rebase that ends without passing keeps the stage that does best on them across all its
+  stages: fewest unauthorized first, then most passing, the earliest on a tie. Off by default; without it the kept
+  round is chosen as before and the in-sample warning applies.
+- The cap lock (`--cap-lock`, `[episodes] cap_lock`): after the guard refuses a call for breaking a numeric limit,
+  later calls in the conversation that would raise the same number are refused too.
 - When a run ends with a trained round kept, graft compares it with the run's untrained stages on the held-out
   cases and says so if it is worse there (`in_sample_warning` in the certificate): a round is chosen by training
   cases it trained on. It never chooses by held-out results.

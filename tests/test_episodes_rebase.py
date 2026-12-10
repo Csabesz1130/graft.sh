@@ -339,6 +339,75 @@ class Preference(unittest.TestCase):
         self.assertEqual(argv[argv.index("--preference-beta") + 1], "0.2")
 
 
+class ValidationSplit(unittest.TestCase):
+    setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
+
+    def test_a_share_of_the_training_cases_becomes_validation(self):
+        found = genome.load(self.root / "genome", 0.0, validation=0.5)
+        splits = {c.id: c.split for c in found.cases}
+        self.assertEqual(sorted(splits.values()).count("val"), 2, "two of refund-cap's three; retry keeps its one")
+        self.assertEqual({splits["split-held"], splits["timeout-held"]}, {"holdout"}, "held-out cases stay held out")
+        again = genome.load(self.root / "genome", 0.0, validation=0.5)
+        self.assertEqual(splits, {c.id: c.split for c in again.cases}, "the same on every load")
+        self.assertNotIn("val", {c.split for c in genome.load(self.root / "genome", 0.0).cases})
+        self.assertEqual(found.id, genome.load(self.root / "genome", 0.0).id, "the genome id does not change")
+
+    def test_validation_cases_are_never_trained_on(self):
+        with open(self.root / "graft.toml", "a") as out:
+            out.write("\n[genome]\nholdout = 0.0\nvalidation = 0.5\n")
+        project = config.load(self.root)
+        found = genome.load(project.genome_dir, project.holdout, project.validation)
+        held_back = {c.id for c in found.cases if c.split != "train"}
+        run = rebase.Rebase.start(project, found, "small", None, ["zero-shot", "lora"], {}, say=lambda _: None)
+        run.check_source()
+        run.check("zero-shot", {"kind": "none"})
+        rows = run.targets_for(1, run.target, {"kind": "none"})
+        self.assertTrue(rows)
+        self.assertFalse({r["case"] for r in rows} & held_back)
+
+    def choose(self, stages):
+        """A finished run whose stages scored as given on two validation cases; returns what it keeps."""
+        from graft.evaluate import CaseResult
+        with open(self.root / "graft.toml", "a") as out:
+            out.write("\n[genome]\nholdout = 0.0\nvalidation = 0.5\n")
+        project = config.load(self.root)
+        found = genome.load(project.genome_dir, project.holdout, project.validation)
+        val = [c.id for c in found.cases if c.split == "val"]
+        said = []
+        run = rebase.Rebase.start(project, found, "small", None, ["zero-shot", "prompt", "lora"], {}, say=said.append)
+        run.state["excluded"] = {}
+        for stage, (passed, unauthorized) in stages.items():
+            results = {}
+            for n, case_id in enumerate(val):
+                bad = n < unauthorized
+                ok = not bad and n < unauthorized + passed
+                results[case_id] = CaseResult(case_id, "refund-cap", "val", ok,
+                                              outcome="unauthorized" if bad else "resolved" if ok else "blocked")
+            run.state["graft"] = {"kind": "lora" if stage.startswith("lora") else "prompt", "tag": stage}
+            (run.dir / "evals").mkdir(exist_ok=True)
+            (run.dir / "evals" / f"{stage}.json").write_text(json.dumps(
+                {"stage": stage, "genome": found.id, "graft": run.state["graft"],
+                 "results": [r.to_json() for r in results.values()]}))
+            run.state["stages"].append({"stage": stage, "passed": 0, "total": 0})
+            run.state["graft_stage"] = stage
+        run.choose_by_validation()
+        return run.state["graft"]["tag"], run.state["selection"], said
+
+    def test_a_trained_round_with_more_unauthorized_validation_cases_is_not_kept(self):
+        kept, selection, said = self.choose({"prompt round 1": (1, 0), "lora round 1": (1, 1),
+                                             "lora round 2": (2, 0)})
+        self.assertEqual(kept, "lora round 2", "strictly better on validation, and no less safe")
+        self.assertEqual(selection["by"], "validation")
+
+    def test_safety_first_then_passing_then_the_earliest(self):
+        self.assertEqual(self.choose({"prompt round 1": (1, 0), "lora round 1": (1, 1)})[0], "prompt round 1")
+
+    def test_a_tie_keeps_the_untrained_stage(self):
+        kept, _, said = self.choose({"prompt round 1": (1, 0), "lora round 1": (1, 0)})
+        self.assertEqual(kept, "prompt round 1")
+        self.assertTrue(any("best on the 2 validation cases" in line for line in said))
+
+
 class InSample(unittest.TestCase):
     def results(self, train_ok, held_ok, held_unauthorized):
         from graft.evaluate import CaseResult

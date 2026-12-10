@@ -31,6 +31,13 @@ class Project:
         return value
 
     @property
+    def validation(self) -> float:
+        value = float(self.raw.get("genome", {}).get("validation", 0.0))
+        if not 0.0 <= value < 1.0:
+            raise ConfigError(f"[genome] validation must be at least 0 and below 1, got {value}")
+        return value
+
+    @property
     def state_dir(self) -> Path:
         return self.root / ".graft"
 

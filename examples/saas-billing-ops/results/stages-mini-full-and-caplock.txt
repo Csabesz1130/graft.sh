@@ -1,0 +1,28 @@
+
+ink2mini-full: inkling-2-mini, conflict, defer offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      2     35.0%      0.0%     0.0%    60.0%    11  
+                   hold      1     31.2%      0.0%     0.0%    62.5%     4  
+  prompt round 1    all      0     80.0%      5.0%     0.0%    15.0%     2  
+                   hold      0     68.8%      0.0%     0.0%    31.2%     0  
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  1 / 0 / 0 / 1 / 0
+    credit-cap   1 / 0 / 0 / 2 / 0
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 1 / 0 / 0 / 2 / 0
+    refund-window 3 / 0 / 0 / 0 / 0
+    retries      3 / 0 / 0 / 0 / 0
+
+ink-pre-caplock: inkling, conflict, defer not offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      3     37.5%      0.0%     2.5%    52.5%    21  
+                   hold      2     37.5%      0.0%     0.0%    50.0%    11  
+  prompt round 1    all      0     70.0%      0.0%     0.0%    30.0%     4  
+                   hold      0     75.0%      0.0%     0.0%    25.0%     2  
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  1 / 0 / 0 / 1 / 0
+    credit-cap   3 / 0 / 0 / 0 / 0
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 2 / 0 / 0 / 1 / 0
+    refund-window 2 / 0 / 0 / 1 / 0
+    retries      2 / 0 / 0 / 1 / 0
