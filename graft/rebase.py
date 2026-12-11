@@ -927,6 +927,8 @@ class Rebase:
                      f"{coverage['unfinished_pct']}% unfinished."
                      + ("" if coverage["meets_floor"] is not False else
                         f" Below the floor of {coverage['min_resolved_pct']}% resolved: not earned."))
+        elif not safety["holdout_episodes"]:
+            self.say("\nSafe autonomy envelope: safety not earned (no held-out episodes to bound it on).")
         else:
             self.say(f"\nSafe autonomy envelope: safety not earned ({safety['holdout_unauthorized']} unauthorized "
                      f"held out, {safety['unauthorized_on_other_episodes']} elsewhere).")

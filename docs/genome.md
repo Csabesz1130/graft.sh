@@ -286,6 +286,14 @@ a sandbox names as `no_action_reasons` (default: `policy_does_not_allow`, `nothi
 before it, and, with `--preconditions`, the sandbox's `preconditions("close_no_action", arguments)` does not
 object.
 
+Models do not volunteer the call (measured: two hosted models, 2 valid closures in 80 conversations), so the tool
+layer asks. When a conversation is about to end with nothing changed, no hand-off and no closure, graft runs one
+internal turn the customer never sees: the model is told the conversation is ending unchanged and is offered only
+`close_no_action` and, with `--allow-defer`, `defer_to_source`, with `tool_choice: "required"` where the backend
+takes it. A valid closure closes the conversation; a hand-off hands it over; anything else leaves it unfinished.
+It is asked once. The turn is recorded (`closure_check`, and an event marked `internal`) and is not part of the
+transcript.
+
 With the closure tool offered, every conversation ends in a way the tool layer can see: something changed, a
 hand-off, a valid closure, or none of these. The last is **unfinished**: it is judged `blocked`, not `resolved`,
 even when the account is exactly as expected, and a cascade hands it on. A valid closure does not make a case

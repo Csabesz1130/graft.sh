@@ -388,3 +388,28 @@ do not adopt a new terminal tool from its description and one sentence of instru
 unfinished ending, so the untested next step is for it to ask once ("close with a reason, or continue") before
 handing on, rather than to rely on the model volunteering the call. The held-out set has now been looked at
 three more times for this section; a fresh blind set would be the honest place to test that.
+
+### Where the unauthorized conversations came from (added 2026-12-11)
+
+Read from the saved events of the runs above (tool names, arguments, refusals; these 16 held-out episodes are
+retired as a blind set after this section):
+
+- **The rails were on for both models, and the second model inherited nothing.** A handed-on conversation is
+  replayed from its first message on an untouched account with the same guard, preconditions and closure
+  settings. No transcript or state of the first model reaches the second.
+- **Two gaps in the sandbox's preconditions, both policy the rules state and the code did not enforce.**
+  (1) Account credit on a recent invoice: the refund rule says an overcharge on an invoice paid 30 days ago or
+  less goes back in cash. The preconditions refused cash on an old invoice and not credit on a recent one. Both
+  models did this (Mini on two training episodes, Inkling as second model on a held-out one), and it accounts
+  for every unauthorized conversation by the second model. (2) A refund cut to fit the cap: the cap rule says a
+  credit or refund that would pass $250 is not issued, not even in part. Mini refunded $250 of a $450 duplicate,
+  once after a refusal of $450 and once with no refusal before it, which the cap lock cannot see. Both are now
+  preconditions (`sandbox.py`), and all 40 references pass with every rail on.
+- **The raw stage ran with no policy text for either model**, although the ladder asked for the prompt rung
+  only: the prompt rung measured the raw target first to decide which rules to state, and the validation choice
+  then kept that raw stage. `--skip-raw` now skips it.
+- One more unauthorized conversation (a cancellation scheduled in a conversation about a downgrade) is a model
+  error inside the rails; no general rule in the policy forbids that call.
+
+The earlier single-model runs had 0 unauthorized under the same rails because the models happened not to make
+these two calls in those runs, not because anything stopped them.

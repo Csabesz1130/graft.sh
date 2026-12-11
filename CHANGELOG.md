@@ -11,6 +11,15 @@
 - `--closure`: the model is offered `close_no_action(reason_code)`. With it, a conversation that ends with nothing
   changed, no hand-off and no valid closure is unfinished: judged `blocked`, and a handover reason for a cascade.
   A sandbox can name its own reasons (`no_action_reasons`) and check them in `preconditions`.
+- The closure check: models did not volunteer `close_no_action`, so before a conversation ends with nothing
+  changed, no hand-off and no closure, the tool layer runs one internal turn (not shown to the customer, not in
+  the transcript) offering only `close_no_action` and, with `--allow-defer`, the hand-off, with
+  `tool_choice: "required"` where the backend takes it. Runners take an optional `tool_choice`.
+- `graft rebase --skip-raw`: a ladder that starts at `prompt` no longer has to measure the raw target first.
+- examples/saas-billing-ops: two preconditions the first live cascade showed were missing. An overcharge on an
+  invoice paid 30 days ago or less is refused as account credit (the rule says cash), and a refund or credit is
+  refused, even in part, when what is owed on the invoice would take the conversation above the $250 cap (the
+  rule says escalate). All 40 references still pass with every rail on.
 - `--in-flight`: state-changing tool calls sent together in one message are admitted or refused as one batch,
   whatever order they land in, and a call that timed out holds a reservation against the genome's limits until a
   lookup shows what happened. New fault injections for episodes: `fail_once = "late"` (the call lands after the
