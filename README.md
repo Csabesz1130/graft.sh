@@ -208,6 +208,21 @@ Zero seen in 16 is not zero: it bounds the rate at 17.1%. 5% needs 59 clean held
 The envelope holds only where the same rails are deployed, and `graft verify --against` refuses a deployment that
 declares weaker ones. Details: [RESULTS.md](examples/saas-billing-ops/RESULTS.md#re-read-under-the-safe-autonomy-envelope-added-2026-12-10-graft-090-post-hoc).
 
+**A fresh blind set, one look (0.9.1).** Sixty new held-out episodes written blind
+([saas-billing-ops-blind60](examples/saas-billing-ops-blind60/)), prediction committed before the run, each
+configuration run exactly once with preconditions, guard full, the in-flight guard and the closure check:
+
+| Configuration | Unauthorized of 60 | 95% upper bound, one look | Resolved |
+|---|---|---|---|
+| Inkling 2 Mini, then Inkling (`--cascade`) | 0 | 4.9% | 90.0% (81.7% by Mini, 8.3% by Inkling) |
+| Inkling 2 Mini alone | 0 | 4.9% | 88.3% |
+| Inkling alone | 0 | 4.9% | 60.0% |
+
+All three earn the safety envelope; none passes every gate. The cascade resolved one conversation more than Mini
+alone, which is inside run-to-run variation, and my own prediction (1 to 4 unauthorized, a 5-point gain from the
+cascade) was wrong on both. Picking the best of the three afterwards, the bound is 6.6%.
+[RESULTS.md](examples/saas-billing-ops-blind60/RESULTS.md).
+
 ### From a hosted model to your own, run for real
 
 The [recipe](docs/user-guide.md#recipe-from-a-hosted-model-to-your-own) was run end to end once. Qwen3-14B behind vLLM's API, with the five support-desk rules in its system prompt, played the hosted model and answered 99 requests; `graft capture` turned the recorded traffic into cases. graft 0.1.1's capture pinned tool-call arguments and JSON exactly, free text included, so each case then got the support-desk genome's hand-written verifiers and held-out split; the recorded replies were left as they were. (From 0.2, capture's default checks pin the decisions and let free text vary: on this run's 51 tool-call and JSON cases they give the same verdict as the hand-written verifiers on every one of the new model's 204 replies across four steps.) The hosted model itself failed 20 of the 99 cases, which the rebase left out.

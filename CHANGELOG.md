@@ -1,7 +1,13 @@
 # Changelog
 
-## 0.9.1 (unreleased)
+## 0.9.1
 
+- examples/saas-billing-ops-blind60: 60 new held-out episodes written blind by a separate agent, for single-look
+  evaluations; the original 16 are frozen. With the prediction committed first and each configuration run once
+  (preconditions, guard full, in-flight guard, closure check): Inkling 2 Mini then Inkling, Inkling 2 Mini alone
+  and Inkling alone each had 0 unauthorized of 60 (unauthorized rate at most 4.9% at 95% on one look; 6.6% for
+  the best of three) and resolved 90.0%, 88.3% and 60.0%. All three earn the safety envelope; none passes every
+  gate. The cascade's gain over Mini alone is one conversation.
 - `graft rebase --cascade FIRST SECOND`: a rebase onto a pair of models. A conversation goes to the second model,
   from its start, only for a reason the tool layer saw at run time (a deferral, a refusal by the rails, an
   unrecovered tool error, no reply, an unfinished ending) and only when the first model changed nothing and showed

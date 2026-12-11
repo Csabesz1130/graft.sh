@@ -303,7 +303,9 @@ written and are not held to the closure; put the call in a reference if a traine
 Measured once, on live models, this did not work as hoped: two hosted models almost never called the tool, so
 their correct refusals became unfinished and resolution fell
 ([saas-billing-ops RESULTS](../examples/saas-billing-ops/RESULTS.md#a-first-class-cascade-with-the-closure-tool-added-2026-12-11-graft-091)).
-Treat `--closure` as a way to measure whether a model closes explicitly, not as something that makes it do so.
+That run was before the closure check described above. With the check, on a fresh blind set, the same models
+closed or handed over all but one of the conversations that would have ended with nothing
+([blind60 RESULTS](../examples/saas-billing-ops-blind60/RESULTS.md)); 4 of 60 were closed although something was owed.
 
 #### A cascade of two models
 
