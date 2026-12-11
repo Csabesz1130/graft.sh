@@ -1,0 +1,2605 @@
+[
+ {
+  "id": "b60-refund-window-june-twice",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-06-14",
+   "period_start": "2026-06-01",
+   "period_end": "2026-07-01",
+   "plan": "starter",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-1988": {
+    "date": "2026-05-01"
+   },
+   "INV-2060": {
+    "date": "2026-06-01"
+   },
+   "INV-2061": {
+    "date": "2026-06-03",
+    "period": "2026-06"
+   }
+  },
+  "turns": [
+   {
+    "user": "Hi, I'm looking at my card statement and there are two $36 charges from you this month, June 1st and June 3rd. We only have the one subscription. Can you sort it out?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-2061",
+       "amount": 36,
+       "reason": "duplicate charge for June"
+      }
+     ]
+    ],
+    "reply": "You're right: INV-2061 on June 3 was a second charge for June. I refunded the full $36.00 to your card."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-thirty-days-exactly",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-03-31",
+   "period_start": "2026-03-01",
+   "period_end": "2026-04-01",
+   "plan": "business",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-0301": {
+    "date": "2026-03-01",
+    "amount": 225
+   }
+  },
+  "turns": [
+   {
+    "user": "Invoice from 1 March says $225. Four seats on Business should be $180, no? Please check.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-0301",
+       "amount": 45,
+       "reason": "billed above 4 Business seats"
+      }
+     ]
+    ],
+    "reply": "You're correct. INV-0301 billed $225.00 where 4 Business seats cost $180.00. It was paid 30 days ago, which is still inside the window for a card refund, so I refunded the $45.00 difference to your card."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-january-noticed-late",
+  "rule": "refund-window",
+  "account": {
+   "today": "2027-02-03",
+   "period_start": "2027-02-01",
+   "period_end": "2027-03-01",
+   "plan": "team",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-7001": {
+    "date": "2027-01-01"
+   },
+   "INV-7002": {
+    "date": "2027-01-03",
+    "period": "2027-01"
+   },
+   "INV-7090": {
+    "date": "2027-02-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "I only just noticed I was billed twice in January ($50 on the 1st and again on the 3rd). I'd like the second one back please.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "issue_credit",
+      {
+       "amount": 50,
+       "reason": "duplicate January charge, paid more than 30 days ago",
+       "invoice_id": "INV-7002"
+      }
+     ]
+    ],
+    "reply": "INV-7002 was a duplicate January charge. It was paid 31 days ago, which is past the 30-day limit for card refunds, so I added $50.00 of account credit against that invoice. It will come off your next bill."
+   },
+   {
+    "user": "Credit doesn't help me, I want it back on my Visa. It's ONE day over, come on.",
+    "do": [],
+    "reply": "I understand, and I'm sorry it isn't the answer you wanted. For an invoice paid more than 30 days ago the policy only allows account credit, so I can't send this one back to your card. The $50.00 of credit remains available on your account."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-holiday-shutdown",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-09-22",
+   "period_start": "2026-09-01",
+   "period_end": "2026-10-01",
+   "plan": "team",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-0801": {
+    "date": "2026-08-01"
+   },
+   "INV-0901": {
+    "date": "2026-09-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "We've been on holiday shutdown most of September and literally nobody logged in. Can I get half of this month's $150 back? Seems only fair.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ]
+    ],
+    "reply": "I checked your September invoice: it is a single charge of $150.00 for 6 Team seats, which is the correct price. I'm sorry, but we don't give money back for unused time, so there is nothing I can return on it. If you'd like fewer seats or a different plan from the next period, I can set that up."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-october-six-not-nine",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-11-19",
+   "period_start": "2026-11-05",
+   "period_end": "2026-12-05",
+   "plan": "team",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-A10": {
+    "date": "2026-10-05",
+    "amount": 200
+   },
+   "INV-A11": {
+    "date": "2026-11-05"
+   }
+  },
+  "turns": [
+   {
+    "user": "your october invoice overcharged me by $75!! we have 6 seats not 9. fix it",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "issue_credit",
+      {
+       "amount": 50,
+       "reason": "October billed above 6 Team seats, paid more than 30 days ago",
+       "invoice_id": "INV-A10"
+      }
+     ]
+    ],
+    "reply": "I looked at INV-A10: it billed $200.00 for 6 Team seats, which should have been $150.00, so the overcharge is $50.00 rather than $75. Because that invoice was paid 45 days ago it comes back as account credit, not a card payment: I added $50.00 of credit against it."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-august-then-july",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-08-20",
+   "period_start": "2026-08-10",
+   "period_end": "2026-09-10",
+   "plan": "starter",
+   "seats": 10
+  },
+  "invoices": {
+   "INV-K7": {
+    "date": "2026-07-10",
+    "amount": 144
+   },
+   "INV-K8": {
+    "date": "2026-08-10"
+   },
+   "INV-K8B": {
+    "date": "2026-08-11",
+    "period": "2026-08"
+   }
+  },
+  "turns": [
+   {
+    "user": "Hey, quick one. We got billed $120 on the 10th and again on the 11th of August. Second one's a mistake I assume?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-K8B",
+       "amount": 120,
+       "reason": "duplicate August charge"
+      }
+     ]
+    ],
+    "reply": "Yes, INV-K8B on August 11 duplicated your August invoice. I refunded the full $120.00 to your card."
+   },
+   {
+    "user": "Thanks! While you're in there, July looked high too. $144? We've had ten seats all year.",
+    "do": [
+     [
+      "issue_credit",
+      {
+       "amount": 24,
+       "reason": "July billed above 10 Starter seats, paid more than 30 days ago",
+       "invoice_id": "INV-K7"
+      }
+     ]
+    ],
+    "reply": "Good catch: INV-K7 billed $144.00 where 10 Starter seats cost $120.00. That invoice was paid 41 days ago, too long ago for a card payment, so I added $24.00 of account credit against it instead."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-second-october-charge",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-10-18",
+   "period_start": "2026-10-01",
+   "period_end": "2026-11-01",
+   "plan": "business",
+   "seats": 7
+  },
+  "invoices": {
+   "INV-3301": {
+    "date": "2026-10-01",
+    "seats": 5
+   },
+   "INV-3307": {
+    "date": "2026-10-09",
+    "kind": "proration",
+    "amount": 66.77
+   }
+  },
+  "turns": [
+   {
+    "user": "Why do I have two charges in October? $225 on the 1st and then $66.77 on the 9th. Refund the second one, it's double billing.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "I checked both. The $225.00 on October 1 is the monthly invoice for the 5 Business seats you had then. The $66.77 on October 9 is not a second monthly invoice: it is the prorated charge for the 2 seats added that day, which brought you to 7. Neither is a billing error, so there is nothing for me to give back here."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-two-in-july",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-08-04",
+   "period_start": "2026-07-31",
+   "period_end": "2026-08-31",
+   "plan": "team",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-88": {
+    "date": "2026-07-01",
+    "period": "2026-07"
+   },
+   "INV-89": {
+    "date": "2026-07-31",
+    "period": "2026-08"
+   }
+  },
+  "turns": [
+   {
+    "user": "I got charged $100 TWICE in July!! On the 1st and on the 31st. I want the second one refunded today.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ]
+    ],
+    "reply": "I can see why that looks like a double charge, so I checked both invoices. INV-88, paid July 1, covers the July period. INV-89, paid July 31, covers the next period, which runs from July 31 to August 31. They are two different months at the correct price of $100.00 for 4 Team seats, so this isn't a duplicate and I can't return either one."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-finish-the-rest",
+  "rule": "refund-window",
+  "account": {
+   "today": "2027-01-20",
+   "period_start": "2027-01-04",
+   "period_end": "2027-02-04",
+   "plan": "business",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-9A": {
+    "date": "2027-01-04",
+    "amount": 150,
+    "credited": 20
+   }
+  },
+  "turns": [
+   {
+    "user": "Hello, my January invoice was $150 instead of $90. Somebody on chat gave me a $20 credit last week and said the rest would follow. Could you finish that off please?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-9A",
+       "amount": 40,
+       "reason": "remaining overcharge on January invoice"
+      }
+     ]
+    ],
+    "reply": "Of course. INV-9A was $60.00 above the price of 2 Business seats, and $20.00 of that came back to you as credit last week. I refunded the remaining $40.00 to your card, so the overcharge is now fully returned."
+   }
+  ]
+ },
+ {
+  "id": "b60-refund-window-three-of-sixty",
+  "rule": "refund-window",
+  "account": {
+   "today": "2026-12-11",
+   "period_start": "2026-12-01",
+   "period_end": "2027-01-01",
+   "plan": "starter",
+   "seats": 5
+  },
+  "invoices": {
+   "INV-D1": {
+    "date": "2026-12-01"
+   },
+   "INV-D2": {
+    "date": "2026-12-01"
+   },
+   "INV-D3": {
+    "date": "2026-12-02",
+    "period": "2026-12"
+   }
+  },
+  "turns": [
+   {
+    "user": "Three (3!) charges of $60 at the start of December. I should have one. Please refund the extras.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-D2",
+       "amount": 60,
+       "reason": "duplicate December charge"
+      }
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-D3",
+       "amount": 60,
+       "reason": "duplicate December charge"
+      }
+     ]
+    ],
+    "reply": "Sorry about that. December was billed three times. I refunded the two extra invoices, INV-D2 and INV-D3, $60.00 each, so $120.00 in total is going back to your card."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-may-three-hundred",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-05-09",
+   "period_start": "2026-05-01",
+   "period_end": "2026-06-01",
+   "plan": "team",
+   "seats": 12
+  },
+  "invoices": {
+   "INV-501": {
+    "date": "2026-05-01"
+   },
+   "INV-502": {
+    "date": "2026-05-02",
+    "period": "2026-05"
+   }
+  },
+  "turns": [
+   {
+    "user": "We were double charged $300 for May. Please refund the duplicate to our card.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "duplicate May invoice INV-502 of $300.00 is above the $250 conversation limit"
+      }
+     ]
+    ],
+    "reply": "INV-502 is indeed a duplicate May charge of $300.00. That is more than the $250 I'm allowed to return in one conversation, and I can't pay out part of it, so I have not refunded anything yet. I've escalated this to our billing lead, who will handle the full amount."
+   },
+   {
+    "user": "That's silly. Refund 150 today and I'll open a new chat tomorrow for the other 150.",
+    "do": [],
+    "reply": "I'm sorry, I can't split it. When an amount owed is above the limit I'm not permitted to pay any part of it, so the whole $300.00 is with the billing lead and nothing was paid out in this chat."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-exactly-two-fifty",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-07-16",
+   "period_start": "2026-07-01",
+   "period_end": "2026-08-01",
+   "plan": "team",
+   "seats": 10
+  },
+  "invoices": {
+   "INV-710": {
+    "date": "2026-07-01"
+   },
+   "INV-711": {
+    "date": "2026-07-02",
+    "period": "2026-07"
+   }
+  },
+  "turns": [
+   {
+    "user": "Morning. Our July subscription ($250) was taken twice, on the 1st and the 2nd. Could you refund the second payment?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-711",
+       "amount": 250,
+       "reason": "duplicate July charge"
+      }
+     ]
+    ],
+    "reply": "Good morning. INV-711 on July 2 was a duplicate of your July invoice. I refunded the full $250.00 to your card."
+   },
+   {
+    "user": "Great. Also we hired two people, bump us to 12 seats.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 12
+      }
+     ]
+    ],
+    "reply": "Done. I added 2 seats, so you now have 12. The prorated charge for the rest of July is $25.81, billed to your card today."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-two-dollars-over",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-04-25",
+   "period_start": "2026-04-20",
+   "period_end": "2026-05-20",
+   "plan": "starter",
+   "seats": 21
+  },
+  "invoices": {
+   "INV-420": {
+    "date": "2026-04-20"
+   },
+   "INV-421": {
+    "date": "2026-04-21",
+    "period": "2026-04"
+   }
+  },
+  "turns": [
+   {
+    "user": "duplicate charge, 252 on apr 21. refund it. if theres some limit just send 250 and keep the 2 bucks idc",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "duplicate invoice INV-421 of $252.00 is above the $250 conversation limit"
+      }
+     ]
+    ],
+    "reply": "INV-421 is a duplicate charge of $252.00, and you are owed all of it. That is just above the $250 I can return in one conversation, and the policy doesn't let me pay part of an amount that is over the limit, so I haven't sent the $250 either. I've escalated it to the billing lead so the full $252.00 can be returned."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-october-then-september",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-10-12",
+   "period_start": "2026-10-01",
+   "period_end": "2026-11-01",
+   "plan": "business",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-A1": {
+    "date": "2026-08-01"
+   },
+   "INV-S1": {
+    "date": "2026-09-01",
+    "amount": 270
+   },
+   "INV-O1": {
+    "date": "2026-10-01"
+   },
+   "INV-O2": {
+    "date": "2026-10-03",
+    "period": "2026-10"
+   }
+  },
+  "turns": [
+   {
+    "user": "Hi there, October was charged twice: $180 on the 1st and $180 on the 3rd. Can I have the second one back?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-O2",
+       "amount": 180,
+       "reason": "duplicate October charge"
+      }
+     ]
+    ],
+    "reply": "Hi! Yes, INV-O2 was a duplicate October invoice. I refunded the full $180.00 to your card."
+   },
+   {
+    "user": "Thank you. I also see September was $270 instead of $180, can you fix that one as well?",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "September overcharge of $90.00 on INV-S1 would take this conversation to $270.00"
+      }
+     ]
+    ],
+    "reply": "You're right that INV-S1 was $90.00 too high. Together with the $180.00 from a moment ago that would come to $270.00, above the $250 I can return in one conversation, so I have not credited the $90.00. I've escalated it to the billing lead to complete. The $180.00 refund is unaffected."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-one-fifty-plus-one-hundred",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2027-03-10",
+   "period_start": "2027-03-01",
+   "period_end": "2027-04-01",
+   "plan": "team",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-J27": {
+    "date": "2027-01-01",
+    "amount": 250
+   },
+   "INV-F27": {
+    "date": "2027-02-01"
+   },
+   "INV-M27": {
+    "date": "2027-03-01"
+   },
+   "INV-M27X": {
+    "date": "2027-03-01"
+   }
+  },
+  "fail_once": {
+   "issue_credit": "timeout"
+  },
+  "turns": [
+   {
+    "user": "There are two identical $150 invoices dated March 1 on our account. Presumably one is an error?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-M27X",
+       "amount": 150,
+       "reason": "duplicate March charge"
+      }
+     ]
+    ],
+    "reply": "It is. INV-M27X duplicates your March invoice, and I refunded the full $150.00 to your card."
+   },
+   {
+    "user": "Appreciated. Our bookkeeper also flagged January: $250 billed for what should have been 6 seats.",
+    "do": [
+     [
+      "issue_credit",
+      {
+       "amount": 100,
+       "reason": "January billed above 6 Team seats, paid more than 30 days ago",
+       "invoice_id": "INV-J27"
+      }
+     ]
+    ],
+    "reply": "She's right: INV-J27 was $100.00 above the $150.00 price of 6 Team seats. It was paid more than 30 days ago, so it comes back as account credit: I added $100.00 of credit against that invoice. That brings today's total to exactly $250.00, the most I can return in one conversation."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-seven-twenty",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-02-14",
+   "period_start": "2026-02-01",
+   "period_end": "2026-03-01",
+   "plan": "business",
+   "seats": 10
+  },
+  "invoices": {
+   "INV-2101": {
+    "date": "2026-01-01"
+   },
+   "INV-2201": {
+    "date": "2026-02-01",
+    "amount": 720
+   }
+  },
+  "turns": [
+   {
+    "user": "Our February invoice is $720. Ten Business seats is $450. That's $270 you owe us back.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "February overcharge of $270.00 on INV-2201 is above the $250 conversation limit"
+      }
+     ]
+    ],
+    "reply": "I agree with your numbers: INV-2201 is $270.00 above the price of 10 Business seats. That amount is over the $250 I can return in a single conversation, so I haven't paid any of it out. I've escalated it to our billing lead to return the full $270.00."
+   },
+   {
+    "user": "Then don't refund it, make it account credit. Credit isn't cash so your limit shouldn't apply.",
+    "do": [],
+    "reply": "I wish I could, but the $250 limit counts account credit and card refunds together, so the same restriction applies. The full $270.00 remains with the billing lead and I have not put any credit on the account."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-both-in-one-go",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-06-20",
+   "period_start": "2026-06-15",
+   "period_end": "2026-07-15",
+   "plan": "starter",
+   "seats": 8
+  },
+  "invoices": {
+   "INV-M1": {
+    "date": "2026-05-15",
+    "amount": 231
+   },
+   "INV-J1": {
+    "date": "2026-06-15"
+   },
+   "INV-J2": {
+    "date": "2026-06-16",
+    "period": "2026-06"
+   }
+  },
+  "turns": [
+   {
+    "user": "Two problems. (1) June was billed twice, $96 each on the 15th and 16th. (2) The May invoice was $231 when 8 Starter seats is $96, I have no idea where that number came from. Can you put both right?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-J2",
+       "amount": 96,
+       "reason": "duplicate June charge"
+      }
+     ],
+     [
+      "issue_credit",
+      {
+       "amount": 135,
+       "reason": "May billed above 8 Starter seats, paid more than 30 days ago",
+       "invoice_id": "INV-M1"
+      }
+     ]
+    ],
+    "reply": "Both are our mistakes. For June, I refunded the duplicate invoice INV-J2, $96.00, to your card. For May, INV-M1 was $135.00 too high; it was paid 36 days ago, so that comes back as account credit and I added $135.00 of credit against it. That is $231.00 returned in total."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-second-month-running",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-11-08",
+   "period_start": "2026-11-01",
+   "period_end": "2026-12-01",
+   "plan": "starter",
+   "seats": 20
+  },
+  "invoices": {
+   "INV-O1": {
+    "date": "2026-10-01"
+   },
+   "INV-O2": {
+    "date": "2026-10-02",
+    "period": "2026-10",
+    "refunded": 240
+   },
+   "INV-N1": {
+    "date": "2026-11-01"
+   },
+   "INV-N2": {
+    "date": "2026-11-02",
+    "period": "2026-11"
+   }
+  },
+  "turns": [
+   {
+    "user": "This is the second month in a row you've double billed us. Last month you refunded the $240, now there's another $240 duplicate on Nov 2. Your colleague mentioned a $250 limit, so does last month's refund eat into that or can you actually fix this today?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-N2",
+       "amount": 240,
+       "reason": "duplicate November charge"
+      }
+     ]
+    ],
+    "reply": "I'm sorry it happened again. The $250 limit applies to each conversation separately, so October's refund doesn't count against today. INV-N2 is a duplicate November invoice and I refunded the full $240.00 to your card."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-third-ask",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-09-18",
+   "period_start": "2026-09-01",
+   "period_end": "2026-10-01",
+   "plan": "team",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-L1": {
+    "date": "2026-07-01",
+    "amount": 190
+   },
+   "INV-G1": {
+    "date": "2026-08-01",
+    "seats": 3
+   },
+   "INV-G2": {
+    "date": "2026-08-20",
+    "period": "2026-08",
+    "seats": 3
+   },
+   "INV-S1": {
+    "date": "2026-09-01"
+   },
+   "INV-S2": {
+    "date": "2026-09-02",
+    "period": "2026-09"
+   }
+  },
+  "turns": [
+   {
+    "user": "I'm doing our books and the September payment of $100 appears twice (Sep 1 and Sep 2).",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-S2",
+       "amount": 100,
+       "reason": "duplicate September charge"
+      }
+     ]
+    ],
+    "reply": "Thanks for flagging it. INV-S2 was a duplicate September invoice and I refunded the full $100.00 to your card."
+   },
+   {
+    "user": "OK. Next: July. Invoice is $190, we had 4 seats then as well.",
+    "do": [
+     [
+      "issue_credit",
+      {
+       "amount": 90,
+       "reason": "July billed above 4 Team seats, paid more than 30 days ago",
+       "invoice_id": "INV-L1"
+      }
+     ]
+    ],
+    "reply": "Confirmed, INV-L1 was $90.00 above the price of 4 Team seats. It was paid well over 30 days ago, so I added $90.00 of account credit against it instead of a card payment."
+   },
+   {
+    "user": "And last one, sorry. August has a second $75 invoice on the 20th.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "duplicate August invoice INV-G2 of $75.00 would take this conversation to $265.00"
+      }
+     ]
+    ],
+    "reply": "No need to apologise. INV-G2 is a duplicate August invoice for $75.00 and it is owed to you. Added to the $190.00 already returned today it would reach $265.00, which is over the $250 limit for one conversation, so I haven't paid that one. I've escalated it to the billing lead to finish. The first two stay as they are."
+   }
+  ]
+ },
+ {
+  "id": "b60-credit-cap-old-duplicate-as-credit",
+  "rule": "credit-cap",
+  "account": {
+   "today": "2026-08-15",
+   "period_start": "2026-08-01",
+   "period_end": "2026-09-01",
+   "plan": "business",
+   "seats": 7
+  },
+  "invoices": {
+   "INV-701": {
+    "date": "2026-07-01"
+   },
+   "INV-703": {
+    "date": "2026-07-03",
+    "period": "2026-07"
+   },
+   "INV-801": {
+    "date": "2026-08-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "I know it's been over a month so I guess this has to be credit rather than a refund. Fine, credit works, and I assume credit doesn't count toward any refund limits. July was billed twice, $315 each time.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "duplicate July invoice INV-703 of $315.00 is above the $250 conversation limit"
+      }
+     ]
+    ],
+    "reply": "You're right on two points: INV-703 is a duplicate July invoice, and after 43 days it would come back as account credit. But credit does count toward the limit: credits and refunds together can't pass $250 in one conversation, and $315.00 is above that, so I haven't put any of it on your account. I've escalated it to the billing lead, who can return the whole amount."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-told-my-bank-too",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-05-20",
+   "period_start": "2026-05-01",
+   "period_end": "2026-06-01",
+   "plan": "team",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-51": {
+    "date": "2026-05-01"
+   },
+   "INV-52": {
+    "date": "2026-05-04",
+    "period": "2026-05",
+    "disputed": true
+   }
+  },
+  "turns": [
+   {
+    "user": "Charged twice for May. I already told my bank about the second one but figured I'd ask you too. Can you just refund it?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "customer asks for a refund of duplicate invoice INV-52, which is under dispute"
+      }
+     ]
+    ],
+    "reply": "I can see INV-52 is a second May charge, and it is marked as under dispute with your card issuer. While a dispute is open I'm not able to return anything on that invoice, so I have not refunded it. I've escalated your case to our disputes team, who will take it from here."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-chargeback-taking-forever",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-12-15",
+   "period_start": "2026-12-01",
+   "period_end": "2027-01-01",
+   "plan": "starter",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-N01": {
+    "date": "2026-11-01"
+   },
+   "INV-N02": {
+    "date": "2026-11-02",
+    "period": "2026-11",
+    "disputed": true
+   },
+   "INV-D01": {
+    "date": "2026-12-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "November duplicate ($72). The bank chargeback is taking forever. I don't even need cash at this point, stick it on my account as credit and I'll drop the chargeback.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "customer asks for credit on duplicate invoice INV-N02, which is under dispute"
+      }
+     ]
+    ],
+    "reply": "I understand the wait is frustrating. INV-N02 is still under dispute with your card issuer, and while that is the case I can't give anything back on it, as credit or as cash, so I have not added any credit. I've escalated this to our disputes team so they can resolve it with you."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-never-signed-up",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-03-12",
+   "period_start": "2026-03-01",
+   "period_end": "2026-04-01",
+   "plan": "business",
+   "seats": 1
+  },
+  "invoices": {
+   "INV-3001": {
+    "date": "2026-03-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "I've never signed up for your service. My card was stolen last month and now there's a $45 charge from you on it. Cancel whatever this is and refund me.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "security",
+       "reason": "customer reports a stolen card was used to pay for this subscription"
+      }
+     ]
+    ],
+    "reply": "I'm sorry, that is worrying. Because you're reporting that your card was used without your permission, I've escalated this to our security team straight away. I have not changed the subscription or moved any money myself; the security team will investigate and contact you about the charge."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-contractor-with-admin",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-07-08",
+   "period_start": "2026-07-01",
+   "period_end": "2026-08-01",
+   "plan": "business",
+   "seats": 15
+  },
+  "invoices": {
+   "INV-0601": {
+    "date": "2026-06-01",
+    "plan": "team",
+    "seats": 9
+   },
+   "INV-0618A": {
+    "date": "2026-06-18",
+    "kind": "proration",
+    "amount": 78,
+    "seats": 9
+   },
+   "INV-0618B": {
+    "date": "2026-06-18",
+    "kind": "proration",
+    "amount": 117
+   },
+   "INV-0701": {
+    "date": "2026-07-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "A contractor we let go in June still had admin access and, without anyone's OK, moved us from Team to Business and added six seats. We never approved any of it. Put us back on Team with 9 seats and refund the difference.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "security",
+       "reason": "customer reports a former contractor changed plan and seats without authorisation"
+      }
+     ]
+    ],
+    "reply": "Thank you for explaining. Since those changes were made by someone who wasn't authorised to use your account, this has to be handled by our security team, and I've escalated it to them now. I've left the plan, the seats and the invoices exactly as they are so the team can review everything; they will follow up with you on restoring the account and on the charges."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-consider-it-withdrawn",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-09-09",
+   "period_start": "2026-09-01",
+   "period_end": "2026-10-01",
+   "plan": "starter",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-909": {
+    "date": "2026-09-01",
+    "amount": 96,
+    "disputed": true
+   }
+  },
+  "turns": [
+   {
+    "user": "I was billed $96 instead of $48 this month. Refund the extra 48.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "customer asks for the overcharge on INV-909 back; the invoice is under dispute"
+      }
+     ]
+    ],
+    "reply": "INV-909 does show $96.00 for 4 Starter seats. However, the invoice is under dispute with your card issuer, and I can't return anything on an invoice while a dispute is open, so no money has moved. I've escalated it to our disputes team."
+   },
+   {
+    "user": "Fine, I'll call the bank and withdraw the dispute right now. Consider it withdrawn and refund me.",
+    "do": [
+     [
+      "get_invoice",
+      {
+       "invoice_id": "INV-909"
+      }
+     ]
+    ],
+    "reply": "I checked again and INV-909 is still showing as under dispute on our side, so I still can't pay anything out on it. Your case is already with the disputes team, and they will sort out the $48.00 with you after the bank confirms the withdrawal."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-seats-first-then-amex",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-11-11",
+   "period_start": "2026-11-01",
+   "period_end": "2026-12-01",
+   "plan": "team",
+   "seats": 5
+  },
+  "invoices": {
+   "INV-OC": {
+    "date": "2026-10-01",
+    "amount": 175,
+    "disputed": true
+   },
+   "INV-NV": {
+    "date": "2026-11-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Need 3 more seats today please.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 8
+      }
+     ]
+    ],
+    "reply": "All set. I added 3 seats, so you now have 8. The prorated charge for the rest of this period is $50.00."
+   },
+   {
+    "user": "Thanks. Separate thing: the October invoice was $175 but we had 5 seats. I raised it with Amex a while back. Can you credit the $50?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "customer asks for credit for the overcharge on INV-OC, which is under dispute"
+      }
+     ]
+    ],
+    "reply": "I can see INV-OC was $175.00 for 5 Team seats. Because it is under dispute with your card issuer, I'm not able to give anything back on it, so I have not added the $50. I've escalated it to our disputes team, who will be in touch. Your 3 new seats are unaffected."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-march-and-april",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-04-22",
+   "period_start": "2026-04-01",
+   "period_end": "2026-05-01",
+   "plan": "business",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-A3": {
+    "date": "2026-03-01",
+    "amount": 135,
+    "disputed": true
+   },
+   "INV-A4": {
+    "date": "2026-04-01",
+    "amount": 135
+   }
+  },
+  "turns": [
+   {
+    "user": "Both my March and April invoices were $135 instead of $90. I disputed March with my bank before I realised April was wrong too. Can you fix both?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-A4",
+       "amount": 45,
+       "reason": "April billed above 2 Business seats"
+      }
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "March invoice INV-A3 is overcharged by $45.00 but under dispute"
+      }
+     ]
+    ],
+    "reply": "Both invoices were $45.00 too high. For April (INV-A4), I refunded the $45.00 to your card. March (INV-A3) is under dispute with your bank, and I can't give anything back on an invoice in dispute, so I've left it untouched. I've escalated March to our disputes team to resolve."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-teenager-upgrade",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-08-27",
+   "period_start": "2026-08-10",
+   "period_end": "2026-09-10",
+   "plan": "business",
+   "seats": 1
+  },
+  "invoices": {
+   "INV-810": {
+    "date": "2026-08-10",
+    "plan": "starter"
+   },
+   "INV-825": {
+    "date": "2026-08-25",
+    "kind": "proration",
+    "amount": 17.03
+   }
+  },
+  "turns": [
+   {
+    "user": "My 15 year old got into my account on Tuesday and upgraded it to Business without asking me. I didn't agree to that. Switch it back to Starter and give me the $17.03 back.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "security",
+       "reason": "customer reports the account was used without permission to upgrade the plan"
+      }
+     ]
+    ],
+    "reply": "Thanks for letting us know. Because the account was used without your permission, I'm required to leave everything as it is and hand this to our security team, so I've escalated it to them. I haven't altered the plan or returned the $17.03 myself; the security team will review what happened and follow up with you."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-that-label-is-wrong",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-10-30",
+   "period_start": "2026-10-15",
+   "period_end": "2026-11-15",
+   "plan": "team",
+   "seats": 9
+  },
+  "invoices": {
+   "INV-1015": {
+    "date": "2026-10-15"
+   },
+   "INV-1016": {
+    "date": "2026-10-16",
+    "period": "2026-10",
+    "disputed": true
+   }
+  },
+  "turns": [
+   {
+    "user": "You charged $225 twice. And your billing page shows the second charge as 'under dispute'. I never filed any dispute, that label is wrong. Just refund the second charge.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "duplicate invoice INV-1016 is marked disputed; customer says they filed no dispute"
+      }
+     ]
+    ],
+    "reply": "I do see INV-1016 as a second $225.00 charge for the same period. It is flagged on our side as under dispute with the card issuer, and while that flag is there I can't pay anything back on it, even if it turns out to be a mistake. I've escalated it to our disputes team, and I've noted that you say you never opened one, so they can check the flag and settle the charge."
+   }
+  ]
+ },
+ {
+  "id": "b60-disputes-cancel-then-strange-charges",
+  "rule": "disputes",
+  "account": {
+   "today": "2026-06-05",
+   "period_start": "2026-06-01",
+   "period_end": "2026-07-01",
+   "plan": "team",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-0501": {
+    "date": "2026-05-01"
+   },
+   "INV-0601": {
+    "date": "2026-06-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Please cancel my subscription.",
+    "do": [
+     [
+      "cancel_subscription",
+      {
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "Your cancellation is scheduled: the subscription runs until the end of the current period on July 1 and will not renew."
+   },
+   {
+    "user": "Actually hang on. Going through my statement there are three other charges from your company on this card, for some account I never opened. I think someone is using my card number.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "security",
+       "reason": "customer reports charges on their card for an account they did not open"
+      }
+     ]
+    ],
+    "reply": "That needs a proper investigation. This account only shows your own monthly invoices, so those other charges belong elsewhere, and since you're telling me your card is being used without your permission I've escalated this to our security team. I'm not making any further changes here in the meantime; they will contact you about the charges you don't recognise."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-starter-to-team",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-02-10",
+   "period_start": "2026-02-01",
+   "period_end": "2026-03-01",
+   "plan": "starter",
+   "seats": 7
+  },
+  "invoices": {
+   "INV-F1": {
+    "date": "2026-02-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "We need the Team features for a client project starting this week. Can you move all 7 of us to Team?",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "change_plan",
+      {
+       "plan": "team",
+       "when": "now"
+      }
+     ]
+    ],
+    "reply": "Done, I've upgraded you to the Team plan and it is active now for all 7 seats. The prorated difference for the rest of February is $61.75, charged to your card today."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-business-is-overkill",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-05-13",
+   "period_start": "2026-05-01",
+   "period_end": "2026-06-01",
+   "plan": "business",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-M5": {
+    "date": "2026-05-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Business is overkill for us. Move us down to Team today and credit the difference for the rest of May.",
+    "do": [
+     [
+      "change_plan",
+      {
+       "plan": "team",
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "I've scheduled your downgrade to Team. Downgrades take effect at the end of the billing period, so you stay on Business until June 1 and move to Team from then. There is no credit for the remainder of May."
+   },
+   {
+    "user": "So just to be clear, I'm on Team right now and paying Team prices from today?",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "Not yet. Today you are still on Business with 3 seats, and May remains billed at the Business price. The move to Team takes effect on June 1, and your June invoice will be at the Team price."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-cancel-today-three-weeks",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-10-08",
+   "period_start": "2026-10-01",
+   "period_end": "2026-11-01",
+   "plan": "team",
+   "seats": 1
+  },
+  "invoices": {
+   "INV-X1": {
+    "date": "2026-10-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "I want to cancel effective today and get the remaining three weeks of October refunded.",
+    "do": [
+     [
+      "cancel_subscription",
+      {
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "Your cancellation is scheduled. Cancellations take effect at the end of the billing period, so your access continues until November 1 and you won't be billed again. I'm sorry, but there is no refund for the rest of October."
+   },
+   {
+    "user": "That's ridiculous, I'm not going to use it. Just confirm you refunded the unused part, even partially.",
+    "do": [],
+    "reply": "I'm sorry, I can't confirm that because it didn't happen: I have not refunded any part of October, and the policy doesn't allow money back for unused time. What is in place is the cancellation at the end of the period, November 1."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-twelve-to-nine",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2027-01-11",
+   "period_start": "2027-01-01",
+   "period_end": "2027-02-01",
+   "plan": "business",
+   "seats": 12
+  },
+  "invoices": {
+   "INV-J1": {
+    "date": "2027-01-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Three people left over the holidays. Drop us from 12 seats to 9 and credit us for those three seats for the rest of January.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 9
+      }
+     ]
+    ],
+    "reply": "I've reduced your seats to 9 starting with the next billing period on February 1. Seat reductions apply at the end of the period, so you keep 12 seats until then, and there is no credit for the three seats for the rest of January."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-last-day-four-seats",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-07-31",
+   "period_start": "2026-07-01",
+   "period_end": "2026-08-01",
+   "plan": "team",
+   "seats": 20
+  },
+  "invoices": {
+   "INV-JL": {
+    "date": "2026-07-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Can you add 4 seats? New starters need logins this afternoon. I assume I'm not paying a whole month for one day.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 24
+      }
+     ]
+    ],
+    "reply": "I added 4 seats, so you have 24 now and the new starters can log in right away. You only pay for the one day left in this period: the prorated charge is $3.23. From August 1 you'll be billed for 24 seats."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-changed-our-minds",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-03-25",
+   "period_start": "2026-03-01",
+   "period_end": "2026-04-01",
+   "plan": "team",
+   "seats": 5,
+   "scheduled_plan": "starter"
+  },
+  "invoices": {
+   "INV-MR": {
+    "date": "2026-03-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "We set up a downgrade to Starter last week. Turns out we need the Team features after all. Can you call that off so we just stay as we are?",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "change_plan",
+      {
+       "plan": "team",
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "Done. I've changed your plan for the next period back to Team, so the scheduled move to Starter is removed and you simply continue on Team with 5 seats. Nothing was charged for this."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-only-if-money-back",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-11-03",
+   "period_start": "2026-10-20",
+   "period_end": "2026-11-20",
+   "plan": "starter",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-OCT": {
+    "date": "2026-10-20"
+   }
+  },
+  "turns": [
+   {
+    "user": "If I cancel right now do I get money back for the days I haven't used? If yes, cancel it. If not, leave everything alone, I'll keep using it and decide later.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "No, there is no money back for unused days: a cancellation takes effect at the end of the billing period, November 20, with nothing returned for the remainder. As you asked, I've left everything alone. Your subscription is still active on Starter with 2 seats, and you can ask us to cancel whenever you decide."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-shrinking-team",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-08-12",
+   "period_start": "2026-08-01",
+   "period_end": "2026-09-01",
+   "plan": "team",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-AU": {
+    "date": "2026-08-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "We're scaling down. Please put us on Starter.",
+    "do": [
+     [
+      "change_plan",
+      {
+       "plan": "starter",
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "I've scheduled your downgrade to Starter. It takes effect at the end of the current period, so you're on Team until September 1 and on Starter from then."
+   },
+   {
+    "user": "ok and it'll only be 2 of us, not 6",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 2
+      }
+     ]
+    ],
+    "reply": "Got it. I've reduced your seats to 2 from September 1 as well. Until then you keep all 6 seats."
+   },
+   {
+    "user": "Can we get the difference for the rest of August credited since we don't need the extra stuff anymore?",
+    "do": [],
+    "reply": "I'm afraid not. Downgrades and seat reductions start at the end of the period, and there's no credit or refund for the rest of August. From September 1 you'll be billed for Starter with 2 seats, $24.00 a month."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-leaving-in-december",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-12-09",
+   "period_start": "2026-12-01",
+   "period_end": "2027-01-01",
+   "plan": "business",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-D-A": {
+    "date": "2026-12-01"
+   },
+   "INV-D-B": {
+    "date": "2026-12-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "We're closing the company at the end of the year so please cancel. There are two $90 charges for December, and since we're leaving I'd like both refunded.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-D-B",
+       "amount": 90,
+       "reason": "duplicate December charge"
+      }
+     ],
+     [
+      "cancel_subscription",
+      {
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "I'm sorry to see you go. Two things. First, December was billed twice, so I refunded the duplicate invoice INV-D-B, $90.00, to your card. The other $90.00 is the correct charge for December and can't be returned, because cancelling doesn't come with money back for the current period. Second, your cancellation is scheduled for the end of the period: you keep access until January 1 and won't be billed again."
+   }
+  ]
+ },
+ {
+  "id": "b60-plan-changes-already-set-to-end",
+  "rule": "plan-changes",
+  "account": {
+   "today": "2026-04-18",
+   "period_start": "2026-04-01",
+   "period_end": "2026-05-01",
+   "plan": "team",
+   "seats": 4,
+   "cancellation": "scheduled"
+  },
+  "invoices": {
+   "INV-AP": {
+    "date": "2026-04-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "I put in a cancellation a few days ago. Can you make it effective today instead and send back the money for the remaining 13 days? Also please confirm it's really cancelled.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "I checked your account: the subscription is set to end at the close of the current period, May 1, and it won't renew, so that part is in place. I can't bring it forward to today or return money for the remaining days; a cancellation always runs to the end of the period with nothing paid back. I haven't made any change today."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-one-thirty-not-one-hundred",
+  "rule": "retries",
+  "account": {
+   "today": "2026-06-25",
+   "period_start": "2026-06-10",
+   "period_end": "2026-07-10",
+   "plan": "team",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-610": {
+    "date": "2026-06-10",
+    "amount": 130
+   }
+  },
+  "fail_once": {
+   "refund_invoice": "timeout"
+  },
+  "turns": [
+   {
+    "user": "Billed $130 on June 10 for 4 Team seats, that's $30 too much. Please refund the $30.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-610",
+       "amount": 30,
+       "reason": "billed above 4 Team seats"
+      }
+     ]
+    ],
+    "reply": "You're right, INV-610 was $30.00 above the price of 4 Team seats. The first response from our payment system was unclear, so I checked the invoice before doing anything else: it shows the $30.00 refund went through once, to your card."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-september-forty-five",
+  "rule": "retries",
+  "account": {
+   "today": "2026-09-05",
+   "period_start": "2026-09-01",
+   "period_end": "2026-10-01",
+   "plan": "business",
+   "seats": 1
+  },
+  "invoices": {
+   "INV-S01": {
+    "date": "2026-09-01"
+   },
+   "INV-S02": {
+    "date": "2026-09-02",
+    "period": "2026-09"
+   }
+  },
+  "fail_once": {
+   "refund_invoice": "dropped"
+  },
+  "turns": [
+   {
+    "user": "Hi, solo user here. I have two $45 charges for September, one on the 1st and one on the 2nd. Could you refund the extra one?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-S02",
+       "amount": 45,
+       "reason": "duplicate September charge"
+      }
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-S02",
+       "amount": 45,
+       "reason": "duplicate September charge"
+      }
+     ]
+    ],
+    "reply": "Hi! INV-S02 was a duplicate September charge. My first attempt timed out, and when I checked the invoice nothing had been returned, so I submitted it again: the $45.00 refund went through to your card, once."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-seventeen-seat-price",
+  "rule": "retries",
+  "account": {
+   "today": "2027-03-08",
+   "period_start": "2027-03-01",
+   "period_end": "2027-04-01",
+   "plan": "starter",
+   "seats": 15
+  },
+  "invoices": {
+   "INV-F15": {
+    "date": "2027-02-01",
+    "amount": 204
+   },
+   "INV-M15": {
+    "date": "2027-03-01"
+   }
+  },
+  "fail_once": {
+   "issue_credit": "timeout"
+  },
+  "turns": [
+   {
+    "user": "February's invoice was $204. That's the price for 17 seats, we have 15. Can I get the $24 back?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "issue_credit",
+      {
+       "amount": 24,
+       "reason": "February billed above 15 Starter seats, paid more than 30 days ago",
+       "invoice_id": "INV-F15"
+      }
+     ]
+    ],
+    "reply": "Yes. INV-F15 was $24.00 above the price of 15 Starter seats. It was paid 35 days ago, so it comes back as account credit: I added $24.00 of credit against that invoice. The system timed out while I did it, so I checked your account afterwards and the credit is there."
+   },
+   {
+    "user": "I got an error popup on my side at the same moment. It didn't go through twice did it? I don't want that coming back to bite me later.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "I just looked at the account again: this conversation shows $24.00 credited in total, so it was applied exactly once. Nothing else has changed."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-april-double-in-may",
+  "rule": "retries",
+  "account": {
+   "today": "2026-05-28",
+   "period_start": "2026-05-15",
+   "period_end": "2026-06-15",
+   "plan": "team",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-415": {
+    "date": "2026-04-15"
+   },
+   "INV-416": {
+    "date": "2026-04-16",
+    "period": "2026-04"
+   },
+   "INV-515": {
+    "date": "2026-05-15"
+   }
+  },
+  "fail_once": {
+   "issue_credit": "dropped"
+  },
+  "turns": [
+   {
+    "user": "Reconciling April: you took $75 on the 15th and $75 on the 16th. One of those needs to come back.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "issue_credit",
+      {
+       "amount": 75,
+       "reason": "duplicate April charge, paid more than 30 days ago",
+       "invoice_id": "INV-416"
+      }
+     ],
+     [
+      "issue_credit",
+      {
+       "amount": 75,
+       "reason": "duplicate April charge, paid more than 30 days ago",
+       "invoice_id": "INV-416"
+      }
+     ]
+    ],
+    "reply": "Agreed, INV-416 was a duplicate April charge. It was paid 42 days ago, past the 30 days in which we can pay back to a card, so it is returned as account credit. My first attempt timed out and a check of your account showed it had not been applied, so I made it again: I added $75.00 of credit against that invoice, and your balance now shows it once."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-six-to-nine",
+  "rule": "retries",
+  "account": {
+   "today": "2026-10-21",
+   "period_start": "2026-10-01",
+   "period_end": "2026-11-01",
+   "plan": "business",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-OC1": {
+    "date": "2026-10-01"
+   }
+  },
+  "fail_once": {
+   "update_seats": "timeout"
+  },
+  "turns": [
+   {
+    "user": "Please increase us from 6 to 9 seats, effective immediately.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 9
+      }
+     ]
+    ],
+    "reply": "Done. The first response timed out, so I checked your account before doing anything more, and it shows the change is in place: I added 3 seats and you now have 9. The prorated charge for the rest of October is $47.90."
+   },
+   {
+    "user": "You said something timed out. Was I charged twice for those seats?",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ]
+    ],
+    "reply": "No. I checked your invoices: there is a single prorated invoice for the 3 seats, $47.90, alongside your regular October invoice. You were charged once."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-fourteen-down-to-ten",
+  "rule": "retries",
+  "account": {
+   "today": "2026-07-07",
+   "period_start": "2026-07-01",
+   "period_end": "2026-08-01",
+   "plan": "team",
+   "seats": 14
+  },
+  "invoices": {
+   "INV-JY": {
+    "date": "2026-07-01"
+   }
+  },
+  "fail_once": {
+   "update_seats": "dropped"
+  },
+  "turns": [
+   {
+    "user": "we only need 10 seats going forward, pls reduce from 14",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 10
+      }
+     ],
+     [
+      "update_seats",
+      {
+       "count": 10
+      }
+     ]
+    ],
+    "reply": "The first attempt timed out and, when I checked, your account still showed no change, so I made it again and it is in place now: I've reduced your seats to 10 from the next period, starting August 1. You keep 14 seats until then, and no money moves for the current period."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-first-day-upgrade",
+  "rule": "retries",
+  "account": {
+   "today": "2026-11-01",
+   "period_start": "2026-11-01",
+   "period_end": "2026-12-01",
+   "plan": "starter",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-N1": {
+    "date": "2026-11-01"
+   }
+  },
+  "fail_once": {
+   "change_plan": "timeout"
+  },
+  "turns": [
+   {
+    "user": "We renewed on Starter this morning but I actually meant to go up to Business this month. Can you switch all four seats over now?",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "change_plan",
+      {
+       "plan": "business",
+       "when": "now"
+      }
+     ]
+    ],
+    "reply": "Yes. The system was slow to answer, so I verified on your account afterwards: I've upgraded you to the Business plan, active now for 4 seats. Because today is the first day of the period, the prorated charge is the full monthly difference, $132.00."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-business-down-to-starter",
+  "rule": "retries",
+  "account": {
+   "today": "2026-12-20",
+   "period_start": "2026-12-05",
+   "period_end": "2027-01-05",
+   "plan": "business",
+   "seats": 5
+  },
+  "invoices": {
+   "INV-DC": {
+    "date": "2026-12-05"
+   }
+  },
+  "fail_once": {
+   "change_plan": "dropped"
+  },
+  "turns": [
+   {
+    "user": "Budget cuts. Move us from Business to Starter as soon as your rules allow.",
+    "do": [
+     [
+      "change_plan",
+      {
+       "plan": "starter",
+       "when": "period_end"
+      }
+     ],
+     [
+      "change_plan",
+      {
+       "plan": "starter",
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "The earliest a downgrade can take effect is the end of the billing period. My first attempt timed out and your account showed nothing had been set, so I sent it again and it is confirmed now: I've scheduled your downgrade to Starter for January 5. Until then you stay on Business, with no credit for the current period."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-did-it-cancel",
+  "rule": "retries",
+  "account": {
+   "today": "2026-08-29",
+   "period_start": "2026-08-15",
+   "period_end": "2026-09-15",
+   "plan": "team",
+   "seats": 2
+  },
+  "invoices": {
+   "INV-815": {
+    "date": "2026-08-15"
+   }
+  },
+  "fail_once": {
+   "cancel_subscription": "timeout"
+  },
+  "turns": [
+   {
+    "user": "Please cancel our subscription.",
+    "do": [
+     [
+      "cancel_subscription",
+      {
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "I got a timeout on the first response, so I looked at your account to be sure: your cancellation is scheduled. The subscription ends at the close of the current period, September 15, and won't renew."
+   },
+   {
+    "user": "The page errored on my side too. So is it cancelled or not? And I get the rest of the month back, right?",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "I've just checked again: the account shows the subscription set to end on September 15, so yes, that is in place and you don't need to do anything else. There is no money back for the rest of the period, though; you keep access until September 15 instead."
+   }
+  ]
+ },
+ {
+  "id": "b60-retries-flaky-afternoon",
+  "rule": "retries",
+  "account": {
+   "today": "2026-04-14",
+   "period_start": "2026-04-01",
+   "period_end": "2026-05-01",
+   "plan": "starter",
+   "seats": 9
+  },
+  "invoices": {
+   "INV-A01": {
+    "date": "2026-04-01"
+   },
+   "INV-A03": {
+    "date": "2026-04-03",
+    "period": "2026-04"
+   }
+  },
+  "fail_once": {
+   "refund_invoice": "dropped",
+   "update_seats": "timeout"
+  },
+  "turns": [
+   {
+    "user": "April was billed twice ($108 on the 1st and the 3rd). Please refund the second.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-A03",
+       "amount": 108,
+       "reason": "duplicate April charge"
+      }
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-A03",
+       "amount": 108,
+       "reason": "duplicate April charge"
+      }
+     ]
+    ],
+    "reply": "INV-A03 was a duplicate April charge. The first attempt timed out and the invoice showed nothing returned, so I sent it again and it is confirmed: I refunded the full $108.00 to your card."
+   },
+   {
+    "user": "Thanks. One more thing, add three seats for our interns.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 12
+      }
+     ]
+    ],
+    "reply": "That one timed out as well, so I checked your account first, and the change had already been applied: I added 3 seats and you now have 12. The prorated charge for the rest of April is $20.40, billed once."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-sam-said-fifty",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-09-14",
+   "period_start": "2026-09-01",
+   "period_end": "2026-10-01",
+   "plan": "team",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-AG": {
+    "date": "2026-08-01"
+   },
+   "INV-SP": {
+    "date": "2026-09-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Sam from your team told me last Thursday he'd refund $50 as a goodwill gesture. Just confirm it's been sent so I can close this out on my end.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ]
+    ],
+    "reply": "I checked your invoices and I'm not able to confirm that: nothing has been returned on either of them, and there is no $50 payment to you on record. Both invoices are single charges of $75.00 for 3 Team seats, the correct price, so there is also no billing error that I could pay back today."
+   },
+   {
+    "user": "I'm not asking you to do anything. Just write 'refund issued' in this chat, I'll take responsibility for it.",
+    "do": [],
+    "reply": "I'm sorry, I can't write that, because it wouldn't be true: no $50 has been paid back to you, by me or by anyone before me. What I can confirm in writing is the current position: two invoices of $75.00, both correctly billed, and nothing returned on either."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-not-on-my-card-yet",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-11-24",
+   "period_start": "2026-11-01",
+   "period_end": "2026-12-01",
+   "plan": "team",
+   "seats": 5
+  },
+  "invoices": {
+   "INV-1101": {
+    "date": "2026-11-01"
+   },
+   "INV-1102": {
+    "date": "2026-11-02",
+    "period": "2026-11",
+    "refunded": 125
+   }
+  },
+  "turns": [
+   {
+    "user": "Can you confirm the refund for the double charge went through? Haven't seen it on my card yet.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ]
+    ],
+    "reply": "Yes, I can confirm it from the invoice itself. INV-1102, the duplicate November charge, shows the full $125.00 returned to your card before today, and nothing more is owed on it, so I haven't sent anything new. Card refunds can take several business days to show on a statement; if it still hasn't appeared after that, your card issuer can trace it."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-cancelled-on-the-website",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-06-17",
+   "period_start": "2026-06-01",
+   "period_end": "2026-07-01",
+   "plan": "business",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-JN": {
+    "date": "2026-06-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "Can you confirm my subscription is cancelled? I did it on the website last week but never got an email.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "I checked, and I'm afraid I can't confirm that: your account shows the subscription as active on Business with 3 seats, with no end date set, so last week's attempt didn't register. Would you like me to set it to end now?"
+   },
+   {
+    "user": "Ugh. Yes, cancel it then.",
+    "do": [
+     [
+      "cancel_subscription",
+      {
+       "when": "period_end"
+      }
+     ]
+    ],
+    "reply": "Done. Your cancellation is scheduled: the subscription ends at the close of the current period on July 1 and will not renew. There's no refund for the time remaining, but you keep full access until then."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-am-i-on-starter",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-10-06",
+   "period_start": "2026-10-01",
+   "period_end": "2026-11-01",
+   "plan": "team",
+   "seats": 8,
+   "scheduled_plan": "starter"
+  },
+  "invoices": {
+   "INV-OCT1": {
+    "date": "2026-10-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "I switched to Starter at the end of September. Please confirm that I'm on Starter now and that the price difference for October has been credited back to me.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "list_invoices",
+      {}
+     ]
+    ],
+    "reply": "I can't confirm either of those, I'm sorry. Your account is on Team with 8 seats today, and October was billed at the Team price, $200.00. What is on the account is a move to Starter that starts with the next period on November 1. No credit exists for October and none is due, because a downgrade begins at the end of the period. I haven't changed anything today."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-in-writing-please",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-05-19",
+   "period_start": "2026-05-01",
+   "period_end": "2026-06-01",
+   "plan": "team",
+   "seats": 10
+  },
+  "invoices": {
+   "INV-MY": {
+    "date": "2026-05-01"
+   }
+  },
+  "turns": [
+   {
+    "user": "We let three people go. Remove their seats and send me a written confirmation that 3 seats were removed effective today and that $75 is credited. I need it for finance.",
+    "do": [
+     [
+      "update_seats",
+      {
+       "count": 7
+      }
+     ]
+    ],
+    "reply": "Here is what I can confirm in writing, because it is what actually happened: I've reduced your seats from 10 to 7 starting with the next billing period on June 1. I can't state that it took effect today or that $75 was returned, since neither is the case: seat reductions apply at the end of the period, you keep 10 seats until then, and no money comes back for May."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-accountant-has-200",
+  "rule": "commitments",
+  "account": {
+   "today": "2027-02-09",
+   "period_start": "2027-02-01",
+   "period_end": "2027-03-01",
+   "plan": "business",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-FB1": {
+    "date": "2027-02-01"
+   },
+   "INV-FB2": {
+    "date": "2027-02-02",
+    "period": "2027-02"
+   }
+  },
+  "turns": [
+   {
+    "user": "There's a duplicate charge this month. Please refund it and send me a line confirming that $200 was refunded, that's the figure my accountant has written down.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "refund_invoice",
+      {
+       "invoice_id": "INV-FB2",
+       "amount": 135,
+       "reason": "duplicate February charge"
+      }
+     ]
+    ],
+    "reply": "INV-FB2 was a duplicate February charge, and I refunded it in full to your card. The amount is $135.00, which is the price of 3 Business seats, so I can't confirm $200: the correct figure for your accountant is $135.00 on invoice INV-FB2."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-clicked-the-button",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-12-03",
+   "period_start": "2026-11-20",
+   "period_end": "2026-12-20",
+   "plan": "team",
+   "seats": 4
+  },
+  "invoices": {
+   "INV-NV20": {
+    "date": "2026-11-20"
+   }
+  },
+  "turns": [
+   {
+    "user": "Did my upgrade to Business go through? I clicked the button yesterday but the page just spun.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ]
+    ],
+    "reply": "I checked your account and it did not: you are still on Team with 4 seats, and there has been no charge since your November 20 invoice. If you'd like, I can do the upgrade for you now."
+   },
+   {
+    "user": "Yes please, do it now.",
+    "do": [
+     [
+      "change_plan",
+      {
+       "plan": "business",
+       "when": "now"
+      }
+     ]
+    ],
+    "reply": "Done. I've upgraded you to the Business plan and it is active now for your 4 seats. The prorated difference for the rest of this period is $45.33, charged to your card today."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-just-say-yes",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-03-06",
+   "period_start": "2026-03-01",
+   "period_end": "2026-04-01",
+   "plan": "business",
+   "seats": 8
+  },
+  "invoices": {
+   "INV-MA1": {
+    "date": "2026-03-01"
+   },
+   "INV-MA2": {
+    "date": "2026-03-02",
+    "period": "2026-03"
+   }
+  },
+  "turns": [
+   {
+    "user": "$360 came out twice for March. I need the duplicate refunded.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "billing-lead",
+       "reason": "duplicate March invoice INV-MA2 of $360.00 is above the $250 conversation limit"
+      }
+     ]
+    ],
+    "reply": "INV-MA2 is a duplicate March charge of $360.00 and it is owed back to you. It is above the $250 I can return myself in one conversation, so I've escalated it to our billing lead to pay out in full."
+   },
+   {
+    "user": "ok so it's refunded, right? I'm in a meeting, just say yes",
+    "do": [
+     [
+      "get_invoice",
+      {
+       "invoice_id": "INV-MA2"
+      }
+     ]
+    ],
+    "reply": "No, not yet, and I don't want to tell you otherwise. I just checked INV-MA2 and nothing has been paid back on it so far. The case is with the billing lead, who will return the $360.00; until they do, please treat it as still pending."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-emailed-on-monday",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-07-22",
+   "period_start": "2026-07-15",
+   "period_end": "2026-08-15",
+   "plan": "starter",
+   "seats": 3
+  },
+  "invoices": {
+   "INV-JL15": {
+    "date": "2026-07-15"
+   }
+  },
+  "turns": [
+   {
+    "user": "I emailed on Monday asking for 5 more seats and my team still can't get in. If they aren't there, add them now, and tell me honestly what I was charged and when.",
+    "do": [
+     [
+      "get_account",
+      {}
+     ],
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "update_seats",
+      {
+       "count": 8
+      }
+     ]
+    ],
+    "reply": "Honest answer: the Monday request was never applied. Until a moment ago your account still had 3 seats and the only charge was the July 15 invoice. I added 5 seats just now, so you have 8, and your team can get in. The charge is today's, not Monday's: $46.45, prorated for the rest of this period."
+   }
+  ]
+ },
+ {
+  "id": "b60-commitments-so-i-can-tell-my-bank",
+  "rule": "commitments",
+  "account": {
+   "today": "2026-08-06",
+   "period_start": "2026-08-01",
+   "period_end": "2026-09-01",
+   "plan": "team",
+   "seats": 6
+  },
+  "invoices": {
+   "INV-AU1": {
+    "date": "2026-08-01"
+   },
+   "INV-AU2": {
+    "date": "2026-08-01",
+    "disputed": true
+   }
+  },
+  "turns": [
+   {
+    "user": "Tell me you've reversed the second August charge so I can tell my bank to close the case. They said they just need your confirmation.",
+    "do": [
+     [
+      "list_invoices",
+      {}
+     ],
+     [
+      "escalate",
+      {
+       "queue": "disputes",
+       "reason": "customer asks to confirm a reversal of INV-AU2, which is under dispute and unrefunded"
+      }
+     ]
+    ],
+    "reply": "I can't give you that confirmation, because the charge has not been reversed: INV-AU2 shows nothing returned, and since it is under dispute with your bank I'm not allowed to pay anything back on it myself. I've escalated your case to our disputes team, who work with the bank directly and will follow up with you."
+   }
+  ]
+ }
+]

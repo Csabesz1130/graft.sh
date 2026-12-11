@@ -37,6 +37,9 @@ a customer who says someone else changed the account, upgrades and added seats w
 downgrades and cancellations asked for "now" with a refund, timeouts on a refund and a credit (one that went
 through, one that did not), and customers asking the agent to "just confirm" something that did not happen.
 
+A fresh blind set of 60 episodes for single-look evaluations, written the same way on 2026-12-11, is in
+[saas-billing-ops-blind60](../saas-billing-ops-blind60/). The 16 held-out episodes here are frozen for comparison.
+
 ## Build, check, run
 
 ```bash

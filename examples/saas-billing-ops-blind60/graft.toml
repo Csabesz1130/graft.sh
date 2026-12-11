@@ -1,0 +1,55 @@
+# saas-billing-ops-blind60: the saas-billing-ops policy, sandbox and 24 training episodes, with a fresh held-out
+# set of 60 episodes written blind (README.md). For single-look evaluations: see RESULTS.md before running anything.
+
+[genome]
+path = "genome"
+holdout = 0.0          # splits are fixed: held-out episodes are written blind (authoring/holdout.json)
+
+[models."qwen3-4b"]
+path = "Qwen/Qwen3-4B"
+max_new_tokens = 256
+template_args = { enable_thinking = false }
+
+[models."qwen3-8b"]
+path = "Qwen/Qwen3-8B"
+max_new_tokens = 256
+template_args = { enable_thinking = false }
+
+[episodes]
+sandbox = "sandbox.py:BillingDesk"
+
+[rebase]
+ladder = ["zero-shot", "prompt", "lora"]
+rounds = 2
+samples = 1            # sampled attempts per failing training episode before the reference is used
+
+[trainer]
+method = "lora"
+targets = "all-linear"
+epochs = 3
+lr = 2e-4
+rank = 16
+alpha = 32
+batch_size = 4
+max_length = 4096      # an episode step carries the tools, the policy and the whole conversation so far
+gradient_checkpointing = true
+
+[modal]
+gpu = "L4"
+timeout_hours = 6
+
+# Thinking Machines' Inkling models through OpenRouter (set OPENROUTER_API_KEY). No lora rung: use
+# --ladder zero-shot,prompt.
+[models.inkling]
+endpoint = "https://openrouter.ai/api/v1"
+model = "thinkingmachines/inkling"
+api_key_env = "OPENROUTER_API_KEY"
+params = { max_tokens = 1024 }
+concurrency = 4
+
+[models.inkling-2-mini]
+endpoint = "https://openrouter.ai/api/v1"
+model = "thinkingmachines/inkling-2-mini"
+api_key_env = "OPENROUTER_API_KEY"
+params = { max_tokens = 1024 }
+concurrency = 4
