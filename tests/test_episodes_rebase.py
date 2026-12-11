@@ -482,6 +482,15 @@ class CascadeAndClosure(unittest.TestCase):
         self.assertEqual(self.graft("rebase", "--cascade", "small", "small")[0], 1)
         self.assertEqual(self.graft("rebase", "--target", "senior", "--cascade", "small", "senior")[0], 1)
 
+    def test_skip_raw_states_every_rule_without_measuring_the_target_first(self):
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "prompt", "--skip-raw")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("zero-shot", out)
+        self.assertIn("prompt round 1", out)
+        state = json.loads(next(self.root.glob(".graft/grafts/small/*/state.json")).read_text())
+        self.assertEqual(state["graft"]["rules"], ["refund-cap"])
+        self.assertEqual([s["stage"] for s in state["stages"]], ["prompt round 1"])
+
     def test_what_was_changed_stays_with_the_first_model(self):
         # put the blind retry back: the first model refunds twice, and no second model can take that back
         genome.write_rule(self.root / "genome", "retry", RULES["retry"])

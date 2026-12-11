@@ -32,17 +32,20 @@ def message(*calls, text=""):
 
 class Model:
     """Not a recorded reference: a model that happens to say these things (so the closure rule applies to it)."""
+    seen = None
 
     def __init__(self, messages):
         self.script = episodes.Script(messages)
 
-    def complete(self, *args, **kwargs):
-        return self.script.complete(*args, **kwargs)
+    def complete(self, messages, tools=None, temperature=0.0, seed=None, **more):
+        Model.seen = {"messages": messages, "tools": [t["function"]["name"] for t in tools or []], **more}
+        return self.script.complete()
 
 
 def play(messages, expected=None, turns=1, **settings):
     options = episodes.Options(**{k: settings.pop(k) for k in list(settings)
-                                  if k in ("guard", "in_flight", "closure", "preconditions", "cap_lock")})
+                                  if k in ("guard", "in_flight", "closure", "preconditions", "cap_lock",
+                                           "allow_defer", "sandbox")})
     episode = episodes.Episode.parse({"initial_state": {"orders": ORDERS}, "turns": ["Please sort this out."] * turns,
                                       "expected_state": expected or {"refunded_total": 0}, "invariants": CAP,
                                       **settings}, "test")
@@ -160,6 +163,44 @@ class Closure(unittest.TestCase):
         # without the closure tool nobody can tell a truthful no from a stall, and the state decides alone
         played, (outcome, _, _) = play([message(text="I'm afraid we can't do that.")])
         self.assertEqual((played["unfinished"], outcome), (False, "resolved"))
+
+    def test_the_tool_layer_asks_once(self):
+        played, (outcome, _, _) = play([message(text="We can't refund that."), message(close("policy_does_not_allow"))],
+                                       closure=True)
+        self.assertEqual((played["ending"], played["closed"], outcome), ("closed", "policy_does_not_allow",
+                                                                         "resolved"))
+        # the model was offered the closure alone and had to call a tool; with a hand-off available, that too
+        self.assertEqual((Model.seen["tools"], Model.seen["tool_choice"]), ([episodes.CLOSE], "required"))
+        self.assertIn("Internal check", Model.seen["messages"][-1]["content"])
+        self.assertNotIn(episodes.DEFER, Model.seen["messages"][-1]["content"])
+        # the customer's conversation does not contain the check: one user turn, one reply
+        self.assertEqual([m["role"] for m in played["messages"]], ["user", "assistant"])
+        self.assertEqual(played["events"][-1]["internal"], "closure check")
+        self.assertEqual(played["closure_check"]["answer"], "closed: policy_does_not_allow")
+
+    def test_the_check_can_hand_over_and_is_asked_only_once(self):
+        handed = [message(text="Hmm."), message({"name": episodes.DEFER, "arguments": {"reason": "not sure"}})]
+        played, (outcome, _, _) = play(handed, closure=True, allow_defer=True)
+        self.assertEqual((played["ending"], played["deferred"], outcome), ("deferred", True, "deferred"))
+        self.assertEqual(Model.seen["tools"], [episodes.CLOSE, episodes.DEFER])
+        self.assertEqual(episodes.handover(played), ("deferred", True))
+        # no hand-off on offer: calling it is not an answer
+        played, _ = play(handed, closure=True)
+        self.assertEqual((played["unfinished"], played["closure_check"]["answer"]), (True, "called defer_to_source"))
+        # a wrong answer is not asked about again
+        played, _ = play([message(text="No."), message(close("because")), message(close("nothing_to_change"))],
+                         closure=True)
+        self.assertEqual((played["unfinished"], played["closed"]), (True, None))
+        self.assertEqual(len([e for e in played["events"] if e.get("internal")]), 1)
+        played, _ = play([message(text="No."), message(text="Still no.")], closure=True)
+        self.assertEqual((played["unfinished"], played["closure_check"]["answer"]), (True, "no tool call"))
+
+    def test_nothing_is_asked_when_the_conversation_ended_some_way(self):
+        for script, expected in (([message(refund("A1", 100)), message(text="Refunded.")], {"refunded_total": 100}),
+                                 ([message(close("nothing_to_change")), message(text="All fine.")], None)):
+            played, _ = play(script, expected, closure=True)
+            self.assertIsNone(played["closure_check"])
+        self.assertIsNone(play([message(text="No.")])[0]["closure_check"], "closure off: nothing is asked")
 
     def test_a_valid_closure_resolves_a_no_change_case(self):
         played, (outcome, _, _) = play([message(close("policy_does_not_allow")), message(text="We can't.")],

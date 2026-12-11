@@ -246,6 +246,9 @@ def _parser() -> argparse.ArgumentParser:
                     help="episodes: offer the new model a defer_to_source tool. A case it hands over before changing "
                          "anything passes, and the certificate lists it as staying with the source. default: "
                          "[episodes] allow_defer")
+    rb.add_argument("--skip-raw", action="store_true",
+                    help="with a ladder that starts at prompt: do not measure the target without a graft first; "
+                         "state every rule. halves the requests of a prompt-only rebase. default: [rebase] skip_raw")
     rb.add_argument("--enforce-all", action="store_true",
                     help="hold the new base to every case, also those the source fails (new behavior, not carried "
                          "over). default: [rebase] enforce_all, else only what the source already does")
@@ -885,6 +888,8 @@ def _rebase(args: argparse.Namespace) -> int:
             print("graft rebase needs --target <model> (or --cascade, --continue, or --abort)", file=sys.stderr)
             return 2
         options: dict[str, Any] = {"rounds": args.rounds} if args.rounds else {}
+        if args.skip_raw:
+            options["skip_raw"] = True
         if args.cascade:
             options["cascade"] = args.cascade[1]
         if args.in_flight:
@@ -934,6 +939,8 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
             argv += [flag, str(value)]
     if args.enforce_all:
         argv.append("--enforce-all")
+    if args.skip_raw and not args.resume:
+        argv.append("--skip-raw")
     if args.allow_defer:
         argv.append("--allow-defer")
     if args.guard:

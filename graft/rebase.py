@@ -490,14 +490,17 @@ class Rebase:
         return self.check("zero-shot", self.state["graft"])
 
     def rung_prompt(self, start: int, awaiting: bool) -> bool:
-        if not self.last:
+        # the prompt rung states the rules the target fails raw. With skip_raw the raw target is not measured
+        # (half the requests of a prompt-only rebase), and every rule is stated.
+        unmeasured = not self.last and bool(self.opt("skip_raw", False))
+        if not self.last and not unmeasured:
             self.check("zero-shot", {"kind": "none"})
         previous = self.state["graft"] if self.state["graft"].get("kind") == "prompt" else {}
         rules: list[str] = list(previous.get("rules", []))
         exemplars: dict[str, list[str]] = {k: list(v) for k, v in previous.get("exemplars", {}).items()}
         per_rule = int(self.opt("exemplars", 2))
         for number in range(start, start + int(self.opt("rounds", 3))):
-            failing = [c for c in self.cases if c.split == "train" and not self.last[c.id].ok]
+            failing = [c for c in self.cases if c.split == "train" and (not self.last or not self.last[c.id].ok)]
             grew = False
             for rule in dict.fromkeys(c.rule for c in failing):
                 if rule not in rules:

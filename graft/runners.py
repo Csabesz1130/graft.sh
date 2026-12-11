@@ -66,7 +66,8 @@ class Runner:
     concurrency = 1
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
         raise NotImplementedError
 
     def reply(self, unit: Unit, graft: dict[str, Any] | None = None,
@@ -127,7 +128,8 @@ class OpenAI(Runner):
         raise RunnerError(last)
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {**self.params, "model": self.model, "messages": messages,
                                 "temperature": temperature, "stream": False}
         if tools:
@@ -136,7 +138,14 @@ class OpenAI(Runner):
             body["seed"] = seed
         if self.template_args:   # vLLM and SGLang pass these to the chat template
             body["chat_template_kwargs"] = {**(body.get("chat_template_kwargs") or {}), **self.template_args}
-        answer = self._request("/chat/completions", body)
+        if tools and tool_choice:
+            # not every backend takes tool_choice: ask with it, and without it if that is refused
+            try:
+                answer = self._request("/chat/completions", {**body, "tool_choice": tool_choice})
+            except RunnerError:
+                answer = self._request("/chat/completions", body)
+        else:
+            answer = self._request("/chat/completions", body)
         try:
             choice = answer["choices"][0]
             reply = verifiers.normalize(choice["message"])
@@ -165,8 +174,10 @@ class Command(Runner):
         self.name, self.argv, self.cwd, self.timeout, self.concurrency = name, argv, cwd, timeout, concurrency
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
-        request = {"messages": messages, "tools": tools, "temperature": temperature, "seed": seed}
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
+        request = {"messages": messages, "tools": tools, "temperature": temperature, "seed": seed,
+                   **({"tool_choice": tool_choice} if tool_choice else {})}
         try:
             done = subprocess.run(self.argv, input=json.dumps(request), text=True, capture_output=True,
                                   timeout=self.timeout, cwd=self.cwd, check=False)
@@ -234,7 +245,8 @@ class HF(Runner):
         return self._loaded
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
         with self._lock:
             torch, tokenizer, model = self._load()
             if seed is not None:

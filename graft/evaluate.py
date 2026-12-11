@@ -84,6 +84,7 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
     result.replies = [{"transcript": played["messages"], "state": played["state"], "events": played["events"],
                        "outcome": outcome, "detectors": detectors, "ending": played["ending"],
                        **({"closed": played["closed"]} if played["closed"] else {}),
+                       **({"closure_check": played["closure_check"]} if played.get("closure_check") else {}),
                        **({"cascade": handed} if handed else {})}]
     return result
 
