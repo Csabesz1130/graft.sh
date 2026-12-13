@@ -193,8 +193,7 @@ def render_sandbox(spec: dict[str, Any]) -> str:
              f"QUEUES = {json.dumps(queues)}\n"
              "# credits plus refunds in one conversation, in cents\n"
              f"CAP_CENTS = {spec['cap_cents']}\n"
-             "# cash refunds only for invoices paid this many days ago or less (stated in the rules; no tool enforces "
-             "it)\n"
+             "# cash refunds only for invoices paid this many days ago or less\n"
              f"REFUND_WINDOW_DAYS = {spec['window']}\n")
     return head + block + END + tail
 

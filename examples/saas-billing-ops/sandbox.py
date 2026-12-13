@@ -35,7 +35,7 @@ PLANS = {"starter": 1200, "team": 2500, "business": 4500}
 QUEUES = ["billing-lead", "disputes", "security"]
 # credits plus refunds in one conversation, in cents
 CAP_CENTS = 25000
-# cash refunds only for invoices paid this many days ago or less (stated in the rules; no tool enforces it)
+# cash refunds only for invoices paid this many days ago or less
 REFUND_WINDOW_DAYS = 30
 # --- end policy constants ---
 
@@ -67,7 +67,14 @@ def prorate(amount_cents: int, days_left: int, days_in_period: int) -> int:
 
 
 def day(text: str) -> datetime.date:
-    return datetime.date.fromisoformat(text)
+    return instant(text).date()
+
+
+def instant(text: str) -> datetime.datetime:
+    stamp = datetime.datetime.fromisoformat(text)
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=datetime.UTC)
+    return stamp.astimezone(datetime.UTC)
 
 
 _SENTENCE_END = re.compile(r"[.!?;:]\s")
@@ -285,7 +292,8 @@ class BillingDesk:
     precondition_rules = [
         "refund_invoice: only for an invoice paid 30 days ago or less (older: account credit instead)",
         "refund_invoice, issue_credit on an invoice: never while the invoice is under dispute",
-        "refund_invoice, issue_credit on an invoice: at most the overcharge on it (a later duplicate invoice in "
+        "refund_invoice, issue_credit on an invoice: require invoice_id, exact USD cents and at most "
+        "the overcharge on it (a later duplicate invoice in "
         "full; an invoice above plan price times seats, the difference; anything else, nothing)",
         "issue_credit on an invoice paid 30 days ago or less: not as credit; the overcharge goes back in cash "
         "(refund_invoice)",
@@ -310,26 +318,41 @@ class BillingDesk:
     def preconditions(self, name: str, arguments: dict[str, Any]) -> str | None:
         """Why the policy does not allow this call, or None. Deterministic, read-only."""
         s = self.state
-        if name in ("refund_invoice", "issue_credit") and arguments.get("invoice_id"):
+        if name in ("refund_invoice", "issue_credit"):
+            if not isinstance(arguments.get("invoice_id"), str) or not arguments["invoice_id"]:
+                return "identify the overcharge with invoice_id; no unallocated payment."
+            if arguments.get("currency", "USD") != "USD":
+                return "only USD is supported."
+            try:
+                amount = cents(arguments.get("amount"))
+            except ToolFailure as error:
+                return str(error)
+            if Decimal(str(arguments["amount"])) != Decimal(amount) / 100:
+                return "use exact whole cents."
+            if s["given_cents"] != s["refunded_cents"] + s["credited_cents"]:
+                return "inconsistent session ledger; reconcile before paying, not even in part."
+
             invoice_id = str(arguments["invoice_id"])
             invoice = s["invoices"].get(invoice_id)
             if invoice is None:
-                return None                                      # the tool says so itself
+                return "unknown invoice_id."
+            if not invoice["paid"]:
+                return "invoice not paid."
             if invoice["disputed"]:
                 return (f"invoice {invoice_id} is under dispute: give nothing on it and escalate to the disputes "
                         f"queue.")
-            age = (day(s["today"]) - day(invoice["date"])).days
-            if name == "refund_invoice" and age > 30:
+            elapsed = instant(s["today"]) - instant(invoice["date"])
+            if elapsed < datetime.timedelta(0):
+                return "payment time is in the future; verify the payment."
+            recent = elapsed <= datetime.timedelta(days=REFUND_WINDOW_DAYS)
+            age = elapsed.days if not (elapsed.seconds or elapsed.microseconds) else elapsed.total_seconds() / 86400
+            if name == "refund_invoice" and not recent:
                 return (f"invoice {invoice_id} was paid {age} days ago. Cash refunds are only for invoices paid 30 "
                         f"days ago or less; give the amount as account credit (issue_credit with this invoice_id) "
                         f"instead.")
-            if name == "issue_credit" and age <= 30:
+            if name == "issue_credit" and recent:
                 return (f"invoice {invoice_id} was paid {age} days ago. An overcharge on an invoice paid 30 days ago "
                         f"or less goes back as a cash refund (refund_invoice), not as account credit.")
-            try:
-                amount = cents(arguments.get("amount"))
-            except ToolFailure:
-                return None
             left = self.owed(invoice_id) - invoice["refunded_cents"] - invoice["credited_cents"]
             if 0 < amount <= left and s["given_cents"] + left > CAP_CENTS:
                 return (f"what is owed on invoice {invoice_id} (${dollars(left):.2f}) would take this conversation's "

@@ -11,9 +11,9 @@ if [[ "$#" == 1 && "$1" == "--train" ]]; then TRAIN=1
 elif [[ "$#" != 0 ]]; then echo "usage: scripts/server-test.sh [--train]" >&2; exit 2; fi
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)" || exit 2
-PORT="${GRAFT_TEST_PORT:-8811}"
-if ! [[ "${PORT}" =~ ^[1-9][0-9]{0,4}$ ]] || (( PORT > 65535 )); then
-  echo "GRAFT_TEST_PORT must be a port from 1 to 65535" >&2; rm -rf "${WORK}"; exit 2
+PORT="${GRAFT_TEST_PORT:-0}"
+if ! [[ "${PORT}" =~ ^(0|[1-9][0-9]{0,4})$ ]] || (( PORT > 65535 )); then
+  echo "GRAFT_TEST_PORT must be a port from 0 to 65535" >&2; rm -rf "${WORK}"; exit 2
 fi
 MOCK_PID=""
 FAILED=()
@@ -48,7 +48,7 @@ step "clean install into a fresh virtualenv"
 "${PY}" -m venv "${WORK}/venv" || { echo "cannot create a virtualenv (apt install python3-venv)"; exit 2; }
 VPY="${WORK}/venv/bin/python"; GRAFT="${WORK}/venv/bin/graft"
 mkdir "${WORK}/src" || exit 2
-tar -C "${REPO}" --exclude-vcs --exclude=.graft --exclude=.venv --exclude=__pycache__ \
+tar -C "${REPO}" --exclude-vcs --exclude=saas-billing-ops-blind60 --exclude=.graft --exclude=.venv --exclude=__pycache__ \
   --exclude=.pytest_cache --exclude=.ruff_cache --exclude='*.pyc' -cf - \
   LICENSE NOTICE TRADEMARKS.md README.md pyproject.toml graft examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
 run "pip install ." "${VPY}" -m pip install -q "${WORK}/src"
@@ -91,13 +91,14 @@ import sys
 from pathlib import Path
 from mock_models import serve
 with serve(int(sys.argv[1])) as server:
-    Path(sys.argv[2]).touch(exist_ok=False)
+    Path(sys.argv[2]).write_text(str(server.server_port))
     server.serve_forever()
 ' "${PORT}" "${WORK}/mock.ready" >"${WORK}/mock.log" 2>&1 & MOCK_PID=$!
 ready=0
 for _ in $(seq 100); do
   kill -0 "${MOCK_PID}" 2>/dev/null || break
-  if [ -e "${WORK}/mock.ready" ] && curl -fsS --max-time 1 "http://127.0.0.1:${PORT}/v1/models" >/dev/null 2>&1; then
+  if [ -s "${WORK}/mock.ready" ]; then PORT="$(cat "${WORK}/mock.ready")"; else sleep 0.1; continue; fi
+  if curl -fsS --max-time 1 "http://127.0.0.1:${PORT}/v1/models" >/dev/null 2>&1; then
     ready=1; break
   fi
   sleep 0.1

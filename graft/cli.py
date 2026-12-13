@@ -11,6 +11,7 @@ from typing import Any
 
 from graft import (
     __version__,
+    audit,
     capture,
     certificate,
     config,
@@ -56,6 +57,11 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=PROG, description="Rebase a model's verified behavior onto a new base model.")
     p.add_argument("--version", action="version", version=f"{PROG} {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
+
+    check_policy = sub.add_parser("audit-policy", help="compare a trusted domain sandbox with its audit.py oracle")
+    check_policy.add_argument("domain", nargs="?", default=".")
+    check_policy.add_argument("--sandbox", help="override file.py:Class (trusted code only)")
+    check_policy.add_argument("--count", type=int, default=10000)
 
     init = sub.add_parser("init", help="start a genome in this folder")
     init.add_argument("folder", nargs="?", default=".", help="default: this folder")
@@ -1129,7 +1135,8 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
-COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
+COMMANDS = {"audit-policy": audit.command,
+            "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,
             "keygen": _keygen, "sign": _sign, "check-certificate": _check_certificate}

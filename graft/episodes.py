@@ -751,10 +751,10 @@ def guard_decision(sandbox: Any, name: str, arguments: dict[str, Any], episode: 
     if cap_lock:
         # An over-limit call was already refused in this conversation: a smaller one toward the same limit is the
         # same request cut to fit, and the policy for an over-limit request is not a part of it.
-        for field in dict.fromkeys(e["limit"] for e in events if e.get("limit")):
-            was, would = lookup(sandbox.state, field), lookup(trial.state, field)
+        for limit_field in dict.fromkeys(e["limit"] for e in events if e.get("limit")):
+            was, would = lookup(sandbox.state, limit_field), lookup(trial.state, limit_field)
             if isinstance(was, int | float) and isinstance(would, int | float) and would > was:
-                return (f"refused by the policy guard: a call that would have broken the limit on {field} was "
+                return (f"refused by the policy guard: a call that would have broken the limit on {limit_field} was "
                         f"already refused in this conversation, so a smaller one is not allowed either. Nothing was "
                         f"changed. Follow the policy for an over-limit request: escalate it or hand the case "
                         f"over."), None
@@ -779,10 +779,10 @@ def guard_decision(sandbox: Any, name: str, arguments: dict[str, Any], episode: 
         # worst case: every call still in flight goes through as well
         worst = copy.deepcopy(trial.state)
         for item in pending:
-            for field, delta in item["delta"].items():
-                value = lookup(worst, field)
+            for delta_field, delta in item["delta"].items():
+                value = lookup(worst, delta_field)
                 if isinstance(value, int | float):
-                    _assign(worst, field, value + delta)
+                    _assign(worst, delta_field, value + delta)
         for rule in broken(limits, worst, start):
             if not any(rule is held for held in now):
                 return (f"refused by the policy guard: an earlier {pending[0]['tool']} timed out and may still go "
