@@ -604,6 +604,7 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
                 made += 1
                 before = copy.deepcopy(sandbox.state)
                 refusal, capped = None, None
+                result: dict[str, Any]
                 if name == CLOSE:
                     invalid = closure_refusal(sandbox, arguments, events, options)
                     result = {"error": invalid} if invalid else {"ok": True, "closed": arguments["reason_code"]}

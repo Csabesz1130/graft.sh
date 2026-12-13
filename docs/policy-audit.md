@@ -14,6 +14,11 @@ episode invariant guard, which can independently block some of the same calls.
 
 ## Reproduction
 
+Run `python -m scripts.check_billing_history` from the checkout with both historical commits available.
+It checks only the two pinned sandbox modules. It fails on an unexpected set of the three target defects,
+a change to the expected rule counts, any model spend or an audit taking five seconds or longer per revision.
+The commands below also print individual synthetic witnesses.
+
 Run from the root with a full history and a private temporary directory.
 
 ```bash

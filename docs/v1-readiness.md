@@ -78,8 +78,11 @@ and [G4](https://github.com/Csabesz1130/graft.sh/actions/runs/49051501008) and
 [G5](https://github.com/Csabesz1130/graft.sh/actions/runs/49051537719) passed on both Linux and macOS.
 
 The wheel installed into a clean environment and ran the auditor, shadow replay, MCP call and offline verifier.
-The original 27 core Python modules passed mypy with missing optional imports ignored. Ruff passed. The repository
-examples are used from a checkout. The wheel contains the core modules. Refer to the
+The expanded CI job runs Ruff, ShellCheck and mypy with missing optional imports ignored. It also builds
+the wheel, checks both historical billing implementations, repeats all four audits and verifies the linked
+receipt with the installed package. The first run of the pinned type checker flagged a closure response
+that contains a Boolean alongside text. Its annotation now reflects the mixed values. The examples remain
+in the checkout. The wheel contains the core modules. Refer to the
 [branch CI runs](https://github.com/Csabesz1130/graft.sh/actions/workflows/ci.yml?query=branch%3Afeat%2Fgraft-v1-autonomous)
 for the final per-commit acceptance record.
 
