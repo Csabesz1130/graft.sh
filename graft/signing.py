@@ -158,7 +158,7 @@ def _add(a: tuple[int, ...], b: tuple[int, ...]) -> tuple[int, ...]:
 
 
 def _mul(s: int, point: tuple[int, ...]) -> tuple[int, ...]:
-    result = (0, 1, 1, 0)
+    result: tuple[int, ...] = (0, 1, 1, 0)
     while s > 0:
         if s & 1:
             result = _add(result, point)

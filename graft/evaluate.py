@@ -96,7 +96,7 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
             handed = {"handed_over": reason, "to": cascade.name,
                       "first": {"outcome": outcome, "transcript": played["messages"], "events": played["events"]}}
             second = dataclasses.replace(options, allow_defer=False)
-            prompt = {"kind": "prompt", "system": graft["system"]} if (graft or {}).get("system") else None
+            prompt = {"kind": "prompt", "system": graft["system"]} if graft and graft.get("system") else None
             meters.append(TicketMeter(cascade.runner.complete))
             played = episodes.run(episode, meters[-1], prompt, second, temperature, seed)
             outcome, problems, detectors = episodes.judge(episode, played)

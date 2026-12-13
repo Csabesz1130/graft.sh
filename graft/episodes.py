@@ -483,9 +483,10 @@ def closure_refusal(sandbox: Any, arguments: dict[str, Any], events: list[dict[s
 def _assign(state: dict[str, Any], path: str, value: Any) -> None:
     *parents, last = path.split(".")
     for part in parents:
-        state = state.get(part) if isinstance(state, dict) else None
-        if not isinstance(state, dict):
+        child = state.get(part)
+        if not isinstance(child, dict):
             return
+        state = child
     state[last] = value
 
 

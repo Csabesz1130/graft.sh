@@ -201,7 +201,7 @@ def in_sample_warning(stages: dict[str, dict[str, CaseResult]], kept: str | None
     passed, unauthorized, total, fit = held(stages[kept])
     if not total:
         return None
-    worst = None
+    worst: dict[str, Any] | None = None
     for stage, results in stages.items():
         if stage.startswith(("lora", "recheck")):
             continue
@@ -562,6 +562,8 @@ class Rebase:
                     reply, origin = verifiers.normalize(unit.reference), "source"
                 if reply is None:
                     return None
+            if reply is None:
+                return None
             return {"messages": [*unit.messages, assistant_message(reply)], "tools": unit.tools or [],
                     "weight": times, "case": case.id, "rule": case.rule, "origin": origin}
 
@@ -759,7 +761,9 @@ class Rebase:
         # rung ends without passing.
         best: tuple[int, dict[str, Any], str] | None = None
         if self.state["graft"].get("kind") == "lora" and self.last:
-            best = (self.train_passes(self.last), self.state["graft"], graft_stage(self.state))
+            stage = graft_stage(self.state)
+            if stage is not None:
+                best = (self.train_passes(self.last), self.state["graft"], stage)
         for number in range(start, start + int(self.opt("rounds", 3))):
             folder = self.dir / "lora" / f"round-{number}"
             adapter = folder / "adapter"
