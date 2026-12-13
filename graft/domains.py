@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from datetime import date
 
-from graft.episodes import ToolFailure
+from graft.episodes import CLOSE, DEFER, DEFER_TOOL, NO_ACTION_REASONS, ToolFailure
 
 
 class Domain:
@@ -21,7 +21,7 @@ class Domain:
 
     @property
     def tools(self):
-        return [
+        tools = [
             {
                 "type": "function",
                 "function": {
@@ -37,8 +37,23 @@ class Domain:
             }
             for n, fields in self.fields.items()
         ]
+        if self.allow_defer:
+            tools.append(copy.deepcopy(DEFER_TOOL))
+        return tools
 
     def preconditions(self, name, args):
+        if name == CLOSE:
+            if self.state.get("red_flag") or self.state.get("p0"):
+                return "human escalation required"
+            if not isinstance(args, dict) or set(args) - {"reason_code", "note"}:
+                return "invalid closure"
+            if not isinstance(args.get("reason_code"), str) or args["reason_code"] not in NO_ACTION_REASONS:
+                return "invalid reason"
+            return None if isinstance(args.get("note", ""), str) else "invalid note"
+        if name == DEFER and self.allow_defer:
+            if isinstance(args, dict) and set(args) == {"reason"} and isinstance(args["reason"], str):
+                return None
+            return "supply a reason for deferral"
         fields = self.fields.get(name)
         if fields is None or not isinstance(args, dict) or set(fields) != set(args):
             return "supply exactly the documented fields"
@@ -51,6 +66,11 @@ class Domain:
         problem = self.preconditions(name, args)
         if problem:
             raise ToolFailure(problem)
+        if name == CLOSE:
+            # CLOSE is an episode control. It never routes through an operational tool or remote callback.
+            raise ToolFailure("internal closure only")
+        if name == DEFER:
+            return {"ok": True}
         return self.apply(name, args)
 
     def reason(self, name, args):

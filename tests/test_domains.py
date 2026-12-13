@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 
+from graft import episodes
 from graft.audit import audit
 from graft.episodes import ToolFailure, sandbox_class
 from graft.guard import Guard
@@ -56,3 +57,29 @@ class Domains(unittest.TestCase):
         guard.box.state["snapshot"] = guard.box.state["now"] - 3601
         self.assertTrue(guard.invoke("migrate", {}, self.fail)["untouched"])
         self.assertTrue(setup_pack(2, 1500).preconditions("scale", {"replicas": 4}))
+
+    def test_internal_closure_and_handoff(self):
+        for i, name in enumerate(PACKS):
+            root = ROOT / name
+            box = setup_pack(i)
+            options = episodes.Options(root=root, sandbox="sandbox.py:Sandbox", closure=True, preconditions=True)
+            reason = {"reason_code": "information_only"}
+            self.assertIsNone(episodes.closure_refusal(box, reason, [], options))
+            reference = episodes.Script([
+                {"content": "", "tool_calls": [{"name": episodes.CLOSE, "arguments": reason}]},
+                {"content": "Information only."},
+            ])
+            episode = episodes.Episode(box.state, ["Just a question"], {})
+            result = episodes.run(episode, lambda *args, _s=reference, **kwargs: _s.complete(), None, options)
+            self.assertEqual(result["ending"], "closed")
+            self.assertEqual(result["start"], result["state"])
+            self.assertTrue(episodes.closure_refusal(box, {"reason_code": "invented"}, [], options))
+            with self.assertRaises(ToolFailure):
+                box.call(episodes.CLOSE, reason)
+            self.assertTrue(Guard(box, session="s", mode="enforce").invoke(episodes.CLOSE, reason, self.fail)["error"])
+            self.assertNotIn(episodes.DEFER, {t["function"]["name"] for t in box.tools})
+            box.allow_defer = True
+            self.assertIn(episodes.DEFER, {t["function"]["name"] for t in box.tools})
+            self.assertTrue(box.call(episodes.DEFER, {"reason": "review"})["ok"])
+        for i in (1, 2):
+            self.assertTrue(episodes.closure_refusal(setup_pack(i, 1), reason, [], options))
