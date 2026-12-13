@@ -24,3 +24,25 @@ tr-refund-timeout and tr-refund-dropped among the 24 development examples. Other
 money, escalation and subscription changes, without sufficient trace data to distinguish generation truncation,
 format failures and deliberate abstention. The different configuration and sample do not establish the cause
 of 36/60 or which four historical closures would have been repaired.
+
+## Matched development comparison
+
+Run `python -m scripts.dev24_diagnosis` from the checkout. The command checks the digests of
+`ink-guardfull-pre.json` and `ink2mini-full.json`, their common genome, prompt and five-rule guard, and
+counts only the 24 development outcomes. A permitted deferral can pass a certificate without resolving the case.
+
+| Development outcome | Inkling | Inkling-2-Mini |
+|---|---:|---:|
+| Resolved | 17 | 21 |
+| Deferred | 0 | 2 |
+| Blocked after six tool rounds | 2 | 1 |
+| Blocked with required escalation missing | 3 | 0 |
+| Blocked with required subscription change missing | 2 | 0 |
+
+Both resolved 14. Mini alone resolved seven, and Inkling alone resolved three. An exact two-sided paired sign
+test gives p = 0.34375. The differences are too uncertain to establish a general model ranking.
+The categories count each blocked ticket once. Two of the three missed escalations also lacked a payment.
+Zero Inkling deferrals rule out explicit deferral as the explanation for its development misses. The certificates
+lack per-call finish reasons and raw argument traces. A missing action alone cannot identify model intent,
+formatting failure or truncation. These older runs did not use the seven-rule configuration. The paired counts
+cannot explain individual historical outcomes or estimate the effect of the new closure hook.
