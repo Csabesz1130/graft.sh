@@ -41,7 +41,7 @@ jobs:
           test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
           export TMPDIR=/tmp/graft-v1-scratch
           mkdir -m 700 "$TMPDIR"
-          trap 'rmdir "$TMPDIR" || true' EXIT
+          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
           nice -n 10 scripts/server-test.sh
 
   macos:
@@ -66,7 +66,7 @@ jobs:
           test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
           export TMPDIR=/tmp/graft-v1-scratch
           mkdir -m 700 "$TMPDIR"
-          trap 'rmdir "$TMPDIR" || true' EXIT
+          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
           nice -n 10 scripts/server-test.sh
 
   train-cpu:
@@ -95,7 +95,7 @@ jobs:
           test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
           export TMPDIR=/tmp/graft-v1-scratch
           mkdir -m 700 "$TMPDIR"
-          trap 'rmdir "$TMPDIR" || true' EXIT
+          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
           nice -n 10 scripts/server-test.sh --train
 
   lint:
@@ -115,7 +115,7 @@ jobs:
           test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
           export TMPDIR=/tmp/graft-v1-scratch
           mkdir -m 700 "$TMPDIR"
-          trap 'rm -rf -- "$TMPDIR"' EXIT
+          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
           nice -n 10 uvx ruff@0.17.0 check graft tests examples scripts
           nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh
           nice -n 10 uvx --python 3.12 mypy@1.19.1 --ignore-missing-imports --cache-dir "$TMPDIR/mypy" graft

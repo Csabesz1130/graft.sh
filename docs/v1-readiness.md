@@ -110,7 +110,22 @@ for the final per-commit acceptance record.
 | G8 | 341 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49052186499) |
 | Matched development analysis | 342 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49111949461) |
 | Vertical closure controls | 343 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49112500167) |
+| Trial protocol and wheel acceptance | 351 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49113260528) |
 
 The trainer job requires that every discovered test succeeds, with zero skips. Minimal installs omit optional
 training and signing tests. Full CI runs were triggered on the feature commits and overlapped. They were not
 all green before subsequent commits. The G8 acceptance pass adds CLI and counter-accounting regressions.
+
+## Follow-up verification
+
+The [wheel job](https://github.com/Csabesz1130/graft.sh/actions/runs/49113260528/job/151077670175)
+reproduced the five-rule and seven-rule results in 0.5574 and 0.5864 seconds respectively. The five-rule
+audit caught 356 wrong-method, 1,017 partial over-cap and 107 cumulative-cap failures. Both older versions
+also rejected the test harness's sub-day timestamp format with 1,492 parse errors each. The four current
+packs had no disagreements or execution errors across 40,000 sequences and 120,900 attempted calls.
+The same job passed type checking across 28 modules and repeated the shadow and receipt checks.
+
+The full trainer passed all 351 tests. Minimal installations skipped 19 optional tests. The training job
+left temporary files that prevented an empty-directory removal on its disposable runner. CI now removes
+the directory it exclusively created and checks that cleanup succeeded. These acceptance runs used no
+paid models and supply no new live trial results.
