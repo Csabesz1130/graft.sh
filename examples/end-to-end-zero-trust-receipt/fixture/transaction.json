@@ -1,0 +1,1 @@
+{"after":{"fraud":false,"history":[{"cents":12500,"date":"2026-11-21","household":"HH"}],"orders":{"A":{"cents":12500,"chargeback":false,"delivered":"2026-11-01","final_sale":false,"household":"HH","resolved":"refund"}},"today":"2026-11-21"},"arguments":{"order":"A"},"result":{"ok":true},"tool":"refund"}
