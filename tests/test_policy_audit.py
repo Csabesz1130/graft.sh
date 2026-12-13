@@ -21,3 +21,21 @@ class PolicyAudit(unittest.TestCase):
         defects = audit(plan, Broken, 100)["witnesses"]
         self.assertTrue({"cash_only", "no_partial_above_cap", "unallocated_credit"} <= defects.keys())
         self.assertEqual(len(defects["cumulative_cap"]["calls"]), 2)
+
+    def test_errors_are_never_counted_as_successful_calls(self):
+        plan = sandbox_class("audit.py:Plan", EXAMPLE)
+        base = sandbox_class(SPEC, EXAMPLE)
+
+        class Invalid(base):
+            def preconditions(self, name, args):
+                raise ValueError("configuration")
+
+        class Dirty(base):
+            def preconditions(self, name, args):
+                self.state["given_cents"] += 1
+
+        for factory, defect in ((Invalid, "invalid_state"), (Dirty, "precondition_mutated_state")):
+            result = audit(plan, factory, 20)
+            self.assertEqual(result["accepted"], 0)
+            self.assertEqual(result["errors"], 20)
+            self.assertEqual(result["violations"], {defect: 20})

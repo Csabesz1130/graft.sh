@@ -15,7 +15,7 @@ def audit(plan, factory, count=10000):
         raise ValueError("positive sequence count required")
     start = time.perf_counter()
     findings, examples, lengths = Counter(), {}, Counter()
-    accepted = attempted = 0
+    accepted = attempted = errors = 0
     for i in range(count):
         initial, actions = plan.scenario(i)
         box = factory(initial)
@@ -29,19 +29,25 @@ def audit(plan, factory, count=10000):
             attempted += 1
             expected = plan.violation(box.state, tool, args)
             before = plan.ledger(box.state)
+            failure = None
             try:
                 why = box.preconditions(tool, args)
-                if not why:
-                    box.call(tool, args)
-            except ToolFailure as exc:
-                why = str(exc)
+                if not why and plan.ledger(box.state) != before:
+                    failure = "precondition_mutated_state"
+                elif not why:
+                    result = box.call(tool, args)
+                    if isinstance(result, dict) and (result.get("error") or result.get("ok") is False):
+                        why = "tool refusal"
+            except ToolFailure:
+                why = "tool refusal"
             except (ValueError, KeyError, TypeError) as exc:
-                why = str(exc)
-                expected = "invalid_state"
-                if "T" in str(initial.get("today", "")):
-                    expected = "unsupported_timestamp"
-                why = None
-            if why:
+                failure = "invalid_state"
+                if isinstance(exc, ValueError) and "Invalid isoformat string" in str(exc):
+                    failure = "unsupported_timestamp"
+            if failure:
+                errors += 1
+                defect = failure
+            elif why:
                 defect = (
                     "non_atomic_refusal"
                     if before != plan.ledger(box.state)
@@ -59,6 +65,8 @@ def audit(plan, factory, count=10000):
         "sequences": count,
         "lengths": dict(lengths),
         "attempted": attempted,
+        "errors": errors,
+        "refused": attempted - accepted - errors,
         "accepted": accepted,
         "violations": dict(findings),
         "witnesses": examples,

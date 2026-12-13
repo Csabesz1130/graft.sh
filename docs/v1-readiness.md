@@ -84,3 +84,19 @@ for the final per-commit acceptance record.
    adapter for a single paid trial. Report incomplete arms as inconclusive. Do not select the arbiter on that set.
 4. For the [read-to-write demo](../examples/end-to-end-zero-trust-receipt/README.md), distribute trust roots
    separately and obtain independent evidence of settlement before claiming a live transaction was executed.
+
+## Checkpoint evidence
+
+| Checkpoint | Linux CPU trainer tests passed | CI |
+|---|---:|---|
+| G1 | 320 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49050487692) |
+| G2 | 322 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49050936879) |
+| G3 | 327 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051363736) |
+| G4 | 331 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051501008) |
+| G5 | 332 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051537719) |
+| G6 | 335 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051658854) |
+| G7 | 336 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051798687) |
+
+The trainer job requires that every discovered test succeeds, with zero skips. Minimal installs omit optional
+training and signing tests. Full CI runs were triggered on the feature commits and overlapped. They were not
+all green before subsequent commits. The G8 acceptance pass adds CLI and counter-accounting regressions.

@@ -33,7 +33,7 @@ python -m graft audit-policy examples/saas-billing-ops
 | Fractional cent accepted | 408 | 408 | 0 |
 | Currency ignored | 358 | 358 | 0 |
 | Unsupported timestamp | 1,492 | 1,492 | 0 |
-| Wall seconds (isolated CPU, one run) | 1.3253 | 1.2688 | 2.7234 |
+| Wall seconds (isolated CPU, one run) | 1.3914 | 2.5406 | 1.9484 |
 
 Seed 0 pays a 28-day-old $100 overcharge as credit. Seed 1 starts a $400 refund with a $200 slice.
 Seed 2 refunds $200 and credits $100 on a second invoice. Detection stops at the first discrepancy in each
@@ -50,3 +50,8 @@ Two baseline checks depended on opening historical benchmark files. This branch 
 references and pins the development authoring/rule inputs by digest. It does not assert that a modified sandbox
 is identical to the frozen sandbox or claim a fresh replay of the archived 84 references. CI uses a sparse
 checkout and the server test archive excludes the historical directory.
+
+The final counter check distinguishes successful calls, policy/tool refusals and execution errors.
+The hardened run accepted 17,816 calls, refused 13,084 and had zero execution errors. Historical
+timestamp parse errors are recorded separately from successful payments. A negative-control test also
+detects a supposedly read-only precondition that mutates the ledger.
