@@ -152,6 +152,8 @@ class OpenAI(Runner):
         except (KeyError, IndexError, TypeError, AttributeError) as err:
             raise RunnerError(f"{self.endpoint}: reply is not a chat completion") from err
         reply["finish_reason"] = choice.get("finish_reason")
+        if isinstance(answer.get("usage"), dict) and answer["usage"].get("cost") is not None:
+            reply["cost_usd"] = str(answer["usage"]["cost"])
         return reply
 
     def fingerprint(self) -> dict[str, Any]:

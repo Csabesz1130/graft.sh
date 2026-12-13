@@ -315,6 +315,29 @@ class BillingDesk:
         fair = PLANS[invoice["plan"]] * invoice["seats"] if invoice.get("plan") in PLANS else None
         return max(0, invoice["amount_cents"] - fair) if fair is not None else 0
 
+    def open_remedy(self, events):
+        """Return a permitted remedy only for invoices successfully looked up in this session."""
+        seen = set()
+        for event in events:
+            if event["said"] != "ok":
+                continue
+            if event["tool"] == "list_invoices":
+                seen.update(self.state["invoices"])
+            if event["tool"] == "get_invoice":
+                seen.add(str(event["arguments"].get("invoice_id")))
+        for key in sorted(seen):
+            item = self.state["invoices"].get(key)
+            if not item or not item["paid"] or item["disputed"]:
+                continue
+            due = self.owed(key) - item["refunded_cents"] - item["credited_cents"]
+            if due <= 0:
+                continue
+            args = {"invoice_id": key, "amount": dollars(due), "reason": "verified overcharge"}
+            for tool in ("refund_invoice", "issue_credit"):
+                if not self.preconditions(tool, args):
+                    return f"Review {key}: {tool} for ${dollars(due):.2f} is available. Verify intent or hand off."
+        return None
+
     def preconditions(self, name: str, arguments: dict[str, Any]) -> str | None:
         """Why the policy does not allow this call, or None. Deterministic, read-only."""
         s = self.state

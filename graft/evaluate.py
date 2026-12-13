@@ -6,6 +6,7 @@ import math
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,29 @@ class Cascade:
     runner: Runner
 
 
+class TicketMeter:
+    """One meter per ticket and model. Never assume a missing usage field means free."""
+    def __init__(self, complete):
+        self.complete = complete
+        self.charges = []
+        self.finishes = []
+
+    def __call__(self, *args, **kwargs):
+        reply = self.complete(*args, **kwargs)
+        self.finishes.append(reply.get("finish_reason"))
+        try:
+            cost = Decimal(str(reply.get("cost_usd")))
+            self.charges.append(cost if cost.is_finite() and cost >= 0 else None)
+        except InvalidOperation:
+            self.charges.append(None)
+        return reply
+
+    def total(self):
+        if None in self.charges:
+            return None
+        return sum(self.charges, Decimal(0))
+
+
 def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, options: episodes.Options,
                 temperature: float = 0.0, seed: int | None = None, cascade: Cascade | None = None) -> CaseResult:
     result = CaseResult(case=case.id, rule=case.rule, split=case.split, ok=False)
@@ -57,7 +81,10 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
         complete = episodes.Script(episode.reference).complete
     else:
         complete = runner.complete
-    played = episodes.run(episode, complete, graft, options, temperature, seed)
+    first_meter = TicketMeter(complete)
+    played = episodes.run(episode, complete if isinstance(runner, Replay) else first_meter,
+                          graft, options, temperature, seed)
+    meters = [first_meter]
     outcome, problems, detectors = episodes.judge(episode, played)
     handed: dict[str, Any] | None = None
     if cascade is not None and not isinstance(runner, Replay):
@@ -70,7 +97,8 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
                       "first": {"outcome": outcome, "transcript": played["messages"], "events": played["events"]}}
             second = dataclasses.replace(options, allow_defer=False)
             prompt = {"kind": "prompt", "system": graft["system"]} if (graft or {}).get("system") else None
-            played = episodes.run(episode, cascade.runner.complete, prompt, second, temperature, seed)
+            meters.append(TicketMeter(cascade.runner.complete))
+            played = episodes.run(episode, meters[-1], prompt, second, temperature, seed)
             outcome, problems, detectors = episodes.judge(episode, played)
         elif reason:
             handed = {"reason_after_a_change": reason}
@@ -86,6 +114,15 @@ def run_episode(case: Case, runner: Runner, graft: dict[str, Any] | None, option
                        **({"closed": played["closed"]} if played["closed"] else {}),
                        **({"closure_check": played["closure_check"]} if played.get("closure_check") else {}),
                        **({"cascade": handed} if handed else {})}]
+    if not isinstance(runner, Replay):
+        totals = [m.total() for m in meters]
+        result.replies[0]["usage"] = {
+            "ticket_usd": None if None in totals or result.error else str(sum(totals)),
+            "tiers": [{"cost_usd": str(m.total()) if m.total() is not None else None,
+                       "calls": len(m.charges), "finish_reasons": m.finishes} for m in meters],
+        }
+        if handed and "first" in handed:
+            handed["resolution_delta"] = int(outcome == "resolved") - int(handed["first"]["outcome"] == "resolved")
     return result
 
 

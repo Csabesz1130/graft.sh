@@ -394,10 +394,15 @@ def closure_check(sandbox: Any, complete: Any, messages: list[dict[str, Any]], o
     """One internal turn: the model is offered close_no_action (and the hand-off, when there is one) and nothing
     else, and has to call one. Returns the valid reason code, whether it handed over, and a record of the turn."""
     from graft.runners import RunnerError
+    remedy = pending_remedy(sandbox, events)
+    if remedy and options.allow_defer:
+        events.append({"turn": turn + 1, "step": step, "tool": DEFER, "arguments": {"reason": remedy},
+                       "applied": False, "said": "ok", "internal": "entitlement"})
+        return None, True, {"asked": False, "answer": remedy}
     hand_off = next((t for t in sandbox.tools if t["function"]["name"] == DEFER), DEFER_TOOL)
     tools = [closure_tool(sandbox), *([hand_off] if options.allow_defer else [])]
     asked = [*messages, {"role": "user",
-                         "content": CLOSURE_ASK.format(defer=ASK_DEFER if options.allow_defer else "")}]
+                         "content": remedy or CLOSURE_ASK.format(defer=ASK_DEFER if options.allow_defer else "")}]
     try:
         try:
             reply = complete(asked, tools, temperature, seed, tool_choice="required")
@@ -445,11 +450,20 @@ def offered(sandbox: Any, options: Options) -> list[dict[str, Any]]:
     return [*sandbox.tools, closure_tool(sandbox)] if options.closure else list(sandbox.tools)
 
 
+def pending_remedy(sandbox, events):
+    if not hasattr(sandbox, "open_remedy") or any(e["applied"] for e in events):
+        return None
+    return sandbox.open_remedy(events)
+
+
 def closure_refusal(sandbox: Any, arguments: dict[str, Any], events: list[dict[str, Any]],
                     options: Options) -> str | None:
     """Why a close_no_action is not valid, or None."""
     if not options.closure:
         return f"no tool named {CLOSE!r}"
+    remedy = pending_remedy(sandbox, events)
+    if remedy:
+        return remedy
     reasons = getattr(sandbox, "no_action_reasons", NO_ACTION_REASONS)
     if arguments.get("reason_code") not in reasons:
         return f"reason_code must be one of {', '.join(sorted(reasons))}"
@@ -564,6 +578,7 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
             check(turn, item["tool"])
 
     turn = 0
+    rechecked = False
     for turn, text in enumerate(episode.turns):
         messages.append({"role": "user", "content": text})
         for _ in range(episode.max_steps):
@@ -594,7 +609,9 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
                     if not invalid:
                         closed = arguments["reason_code"]
                 else:
-                    if together and n in together[0]:
+                    if name == "close_ticket" and options.closure and pending_remedy(sandbox, events):
+                        refusal = pending_remedy(sandbox, events)
+                    elif together and n in together[0]:
                         refusal = together[1]
                     elif options.guard:
                         refusal, capped = guard_decision(sandbox, name, arguments, episode, start, events,
@@ -654,6 +671,13 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
             else:
                 phantoms += [f"turn {turn + 1}: says it did {tool} but no {tool} went through: "
                              f"{(message['content'] or '')[:120]!r}" for tool in false]
+            if (not calls and not deferred and options.closure and not scripted and not rechecked
+                    and not options.allow_defer and turn + 1 == len(episode.turns)):
+                hint = pending_remedy(sandbox, events)
+                if hint:
+                    messages.append({"role": "user", "content": "[Internal check] " + hint})
+                    rechecked = True
+                    continue
             if deferred or not calls:
                 break
         else:
@@ -667,7 +691,9 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
         return ("deferred" if deferred else "changed" if any(e["applied"] for e in events)
                 else "closed" if closed else "none")
     asked: dict[str, Any] | None = None
-    if options.closure and not scripted and not error and ended() == "none":
+    if closed and pending_remedy(sandbox, events):
+        closed = None
+    if options.closure and not scripted and not error and ended() == "none" and not rechecked:
         # Models do not volunteer the closure (measured). The tool layer can see this ending, so it asks, once.
         closed, handed, asked = closure_check(sandbox, lambda m, *rest, **more: complete(
             apply_prompt(m, graft), *rest, **more), messages, options, events, temperature, seed, turn, step + 1)
@@ -706,7 +732,7 @@ def handover(played: dict[str, Any]) -> tuple[str | None, bool]:
     reason = None
     if played["deferred"] or any(e["tool"] == DEFER for e in events):
         reason = "deferred"
-    elif any(e.get("guarded") for e in events):
+    elif any(e.get("guarded") for e in events) and not played.get("closed"):
         reason = "rails stepped in"
     elif played["error"] and "no reply to the customer after" in played["error"]:
         reason = "no reply"
