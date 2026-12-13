@@ -20,6 +20,7 @@ from graft import (
     export,
     genome,
     importer,
+    proxy,
     rebase,
     report,
     runners,
@@ -58,6 +59,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"{PROG} {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
 
+    proxy.configure(sub)
     check_policy = sub.add_parser("audit-policy", help="compare a trusted domain sandbox with its audit.py oracle")
     check_policy.add_argument("domain", nargs="?", default=".")
     check_policy.add_argument("--sandbox", help="override file.py:Class (trusted code only)")
@@ -1135,7 +1137,8 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
-COMMANDS = {"audit-policy": audit.command,
+COMMANDS = {**{k: proxy.command for k in ("wrap", "proxy", "mcp-guard", "verify-receipt")},
+            "audit-policy": audit.command,
             "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,

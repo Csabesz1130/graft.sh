@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Keep the independent feature checkpoints auditable, even on a slow macOS runner.
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/feat/graft-v1-autonomous' && github.sha || 'branch' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -35,7 +36,13 @@ jobs:
       - name: Run the installed CLI, unit and demo tests
         env:
           GRAFT_TEST_PYTHON: python
-        run: scripts/server-test.sh
+        run: |
+          df -h /
+          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
+          export TMPDIR=/tmp/graft-v1-scratch
+          mkdir -m 700 "$TMPDIR"
+          trap 'rmdir "$TMPDIR" || true' EXIT
+          nice -n 10 scripts/server-test.sh
 
   macos:
     name: macOS on Apple Silicon (install, unit tests, demo)
@@ -54,7 +61,13 @@ jobs:
       - name: Run the installed CLI, unit and demo tests
         env:
           GRAFT_TEST_PYTHON: python
-        run: scripts/server-test.sh
+        run: |
+          df -h /
+          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
+          export TMPDIR=/tmp/graft-v1-scratch
+          mkdir -m 700 "$TMPDIR"
+          trap 'rmdir "$TMPDIR" || true' EXIT
+          nice -n 10 scripts/server-test.sh
 
   train-cpu:
     name: CPU trainer and full rebase
@@ -77,7 +90,13 @@ jobs:
           GRAFT_TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
-        run: scripts/server-test.sh --train
+        run: |
+          df -h /
+          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
+          export TMPDIR=/tmp/graft-v1-scratch
+          mkdir -m 700 "$TMPDIR"
+          trap 'rmdir "$TMPDIR" || true' EXIT
+          nice -n 10 scripts/server-test.sh --train
 
   lint:
     runs-on: ubuntu-24.04
