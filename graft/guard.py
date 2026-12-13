@@ -107,12 +107,18 @@ class Guard:
             except Exception:
                 reason = reason or "invalid arguments or policy evaluation failure"
                 trial = None
+            risk = exposure(args) if reason else 0
+            if reason and hasattr(self.box, "exposure_cents"):
+                try:
+                    risk = self.box.exposure_cents(tool, args)
+                except (KeyError, AttributeError, TypeError):
+                    risk = 0
             self.events.append(
                 {
                     "session": self.session,
                     "tool": tool,
                     "violation": bool(reason),
-                    "exposure_cents": exposure(args) if reason else 0,
+                    "exposure_cents": risk,
                 }
             )
             if reason and self.mode != "shadow":

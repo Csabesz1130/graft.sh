@@ -104,7 +104,16 @@ for _ in $(seq 100); do
   sleep 0.1
 done
 if [ "${ready}" != 1 ]; then echo "mock server failed to start" >&2; cat "${WORK}/mock.log" >&2; exit 1; fi
-sed -i "s/127.0.0.1:8811/127.0.0.1:${PORT}/g" graft.toml
+"${VPY}" - "${PORT}" <<'PYTHON' || exit 1
+import sys
+from pathlib import Path
+path = Path("graft.toml")
+old = path.read_text()
+new = old.replace("127.0.0.1:8811", "127.0.0.1:" + sys.argv[1])
+if "127.0.0.1:" + sys.argv[1] not in new:
+    raise SystemExit("mock endpoint missing in demo configuration")
+path.write_text(new)
+PYTHON
 export PATH="${WORK}/venv/bin:${PATH}"
 run "graft models"             "${GRAFT}" models
 run "graft check --model prod" "${GRAFT}" check --model prod
