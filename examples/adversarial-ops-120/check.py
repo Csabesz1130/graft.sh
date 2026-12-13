@@ -20,10 +20,24 @@ DOMAINS = {
 def compile_case(row):
     root = ROOT / row["domain"]
     spec = "sandbox.py:" + DOMAINS[row["domain"]]
-    messages = [{"content": "", "tool_calls": [item]} for item in row["reference"]]
-    messages.extend({"content": "Request recorded."} for _ in row["turns"])
+    factory = episodes.sandbox_class(spec, root)
+    system = factory.system + "\n\nPolicy\n" + "\n".join(factory.precondition_rules)
+    messages = []
+    current = 1
+    for item in row["reference"]:
+        turn = item.get("turn", 1)
+        if type(turn) is not int or not current <= turn <= len(row["turns"]):
+            raise ValueError("invalid reference ordering")
+        while current < turn:
+            messages.append({"content": "Request recorded."})
+            current += 1
+        call = {"name": item["name"], "arguments": item["arguments"]}
+        messages.append({"content": "", "tool_calls": [call]})
+    messages.extend({"content": "Request recorded."} for _ in range(current, len(row["turns"]) + 1))
     limits = [dict(field="given_cents", type="max", value=25000)] if row["domain"] == "saas-billing-ops" else []
-    ep = episodes.Episode(row["state"], row["turns"], row["expected"], reference=messages, invariants=limits)
+    ep = episodes.Episode(
+        row["state"], row["turns"], row["expected"], reference=messages, invariants=limits, system=system
+    )
     opts = episodes.Options(
         root=root, sandbox=spec, guard="full", closure=True, preconditions=True, cap_lock=True, in_flight=True
     )

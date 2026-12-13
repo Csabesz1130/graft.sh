@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from decimal import ROUND_CEILING, Decimal
 
-from graft.stats import lower_bound
+from graft.stats import lower_bound, sign_test
 
 
 def bounds(errors: int, total: int, family: int = 2):
@@ -35,10 +36,26 @@ class Ledger:
                 "CREATE TABLE IF NOT EXISTS calls (id TEXT PRIMARY KEY, phase TEXT, held INTEGER, actual INTEGER)"
             )
             db.execute("CREATE TABLE IF NOT EXISTS looks (trial TEXT PRIMARY KEY)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS tickets (trial TEXT, ordinal INTEGER, arm TEXT, metrics TEXT, "
+                "PRIMARY KEY(trial,ordinal,arm))"
+            )
 
     def start(self, trial):
         with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM looks").fetchone():
+                raise sqlite3.IntegrityError("campaign already started")
+            if db.execute("SELECT 1 FROM calls WHERE actual IS NULL").fetchone():
+                raise RuntimeError("unreconciled charge")
             db.execute("INSERT INTO looks VALUES (?)", (trial,))
+
+    def record(self, trial, ordinal, arm, ticket):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM calls WHERE actual IS NULL").fetchone():
+                raise RuntimeError("unreconciled charge")
+            db.execute("INSERT INTO tickets VALUES (?,?,?,?)", (trial, ordinal, arm, json.dumps(ticket)))
 
     def invoke(self, call_id, phase, limit, send):
         held = nano(limit)
@@ -83,10 +100,39 @@ def summary(rows):
     return result
 
 
-def run_paired(rows, compile_case, adapter, ledger, registration):
-    """Single-look harness for independently approved JSONL bytes and a ceiling-guaranteed adapter."""
+def paired_economics(rows):
+    gained = sum(r["single"]["outcome"] != "resolved" and r["cascade"]["outcome"] == "resolved" for r in rows)
+    lost = sum(r["cascade"]["outcome"] != "resolved" and r["single"]["outcome"] == "resolved" for r in rows)
+    delta = sum(Decimal(r["cascade"]["usd"]) - Decimal(r["single"]["usd"]) for r in rows)
+    return {
+        "gained": gained,
+        "lost": lost,
+        "paired_two_sided_p": sign_test(gained, lost),
+        "escalations": sum(r["cascade"]["escalated"] for r in rows),
+        "arbiter_usd": str(sum(Decimal(r["cascade"]["arbiter_usd"]) for r in rows)),
+        "incremental_usd": str(delta),
+        "usd_per_net_additional_resolution": str(delta / (gained - lost)) if gained > lost else None,
+    }
+
+
+def run_paired(rows, adapter, ledger, *, repo, commit, author_key):
+    """Paid entry point. Load the committed predictions and validate both reference paths before dispatch."""
+    from graft.registration import preflight
+
+    data = b"".join(rows)
+    forecast, compile_case = preflight(data, repo=repo, commit=commit, author_key=author_key)
+    try:
+        metrics = _run_paired([data], compile_case, adapter, ledger, forecast)
+    except Exception:
+        raise RuntimeError("trial inconclusive, inspect the private ledger before any further dispatch") from None
+    metrics["registration_commit"] = commit
+    metrics["candidate_sha256"] = forecast["candidate_sha256"]
+    return metrics
+
+
+def _run_paired(rows, compile_case, adapter, ledger, registration):
+    """Evaluation loop, also used with tiny scripted fixtures in tests."""
     import hashlib
-    import json
     from types import SimpleNamespace
 
     from graft import evaluate
@@ -119,9 +165,9 @@ def run_paired(rows, compile_case, adapter, ledger, registration):
         return SimpleNamespace(complete=complete)
 
     for i, line in enumerate(lines):
-        row = json.loads(line)
         pair = {}
         for arm in ("single", "cascade"):
+            row = json.loads(line)
             ep, opts = compile_case(row)
             ep.reference = None
             opts.allow_defer = arm == "cascade"
@@ -138,7 +184,15 @@ def run_paired(rows, compile_case, adapter, ledger, registration):
             usd = reply["usage"]["ticket_usd"]
             if usd is None or result.error:
                 raise RuntimeError("inconclusive trial")
-            pair[arm] = {"outcome": result.outcome, "usd": usd, "closed": bool(reply.get("closed"))}
+            tiers = reply["usage"]["tiers"]
+            pair[arm] = {
+                "outcome": result.outcome,
+                "usd": usd,
+                "closed": reply["ending"] == "closed",
+                "escalated": len(tiers) > 1,
+                "arbiter_usd": tiers[1]["cost_usd"] if len(tiers) > 1 else "0",
+            }
+            ledger.record(trial, i, arm, pair[arm])
         results.append(pair)
     metrics = summary(results)
     for arm, observed in metrics.items():
@@ -149,4 +203,9 @@ def run_paired(rows, compile_case, adapter, ledger, registration):
             "unauthorized": observed["unauthorized"] - forecast["unauthorized"],
             "mean_usd": str(Decimal(observed["mean_usd"]) - Decimal(str(forecast["mean_usd"]))),
         }
+        if "upper_95" in forecast:
+            observed["errors"]["upper_95"] = {
+                key: value - forecast["upper_95"][key] for key, value in observed["upper_95"].items()
+            }
+    metrics["paired"] = paired_economics(results)
     return metrics

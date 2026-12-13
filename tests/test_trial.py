@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from graft.trial import Ledger, bounds, summary
+from graft.trial import Ledger, bounds, paired_economics, summary
 
 
 class Trial(unittest.TestCase):
@@ -27,6 +27,8 @@ class Trial(unittest.TestCase):
             meter.start("campaign")
             with self.assertRaises(sqlite3.IntegrityError):
                 Ledger(path).start("campaign")
+            with self.assertRaises(sqlite3.IntegrityError):
+                Ledger(path).start("reshuffled")
             meter.invoke("a", "blind", "1.80", lambda: {"cost_usd": "1.799999999"})
             with self.assertRaises(RuntimeError):
                 meter.invoke("b", "blind", "0.000000002", self.fail)
@@ -43,7 +45,7 @@ class Trial(unittest.TestCase):
         from types import SimpleNamespace
 
         from graft import episodes
-        from graft.trial import run_paired
+        from graft.trial import _run_paired
         from tests.test_saas_billing import EXAMPLE, NOV, SPEC, call, say
 
         data = b'{"id":"toy","domain":"toy"}\n'
@@ -71,9 +73,37 @@ class Trial(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ledger = Ledger(Path(d) / "ledger")
             with self.assertRaises(ValueError):
-                run_paired([data + b" "], compile_case, adapter, ledger, registration)
-            result = run_paired([data], compile_case, adapter, ledger, registration)
+                _run_paired([data + b" "], compile_case, adapter, ledger, registration)
+            result = _run_paired([data], compile_case, adapter, ledger, registration)
             self.assertEqual(result["cascade"]["resolved"], 1)
             self.assertEqual(result["single"]["mean_usd"], "0.002")
+            self.assertEqual(result["paired"]["escalations"], 0)
+            with sqlite3.connect(ledger.path) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM tickets").fetchone()[0], 2)
+                self.assertEqual(db.execute("SELECT SUM(actual) FROM calls").fetchone()[0], 4000000)
+            db.close()
             with self.assertRaises(sqlite3.IntegrityError):
-                run_paired([data], compile_case, adapter, ledger, registration)
+                _run_paired([data], compile_case, adapter, ledger, registration)
+
+    def test_paired_economics(self):
+        def pair(a, b):
+            return {
+                "single": {"outcome": a, "usd": "0.001"},
+                "cascade": {"outcome": b, "usd": "0.003", "escalated": True, "arbiter_usd": "0.002"},
+            }
+
+        won, lost = pair("blocked", "resolved"), pair("resolved", "blocked")
+        result = paired_economics([won, won, lost])
+        self.assertEqual(result["usd_per_net_additional_resolution"], "0.006")
+        self.assertEqual(result["gained"], 2)
+        self.assertEqual(result["lost"], 1)
+        self.assertIsNone(paired_economics([won, lost])["usd_per_net_additional_resolution"])
+
+    def test_unknown_cost_on_last_call_cannot_produce_a_ticket(self):
+        with tempfile.TemporaryDirectory() as d:
+            ledger = Ledger(Path(d) / "ledger")
+            ledger.start("toy")
+            with self.assertRaises(KeyError):
+                ledger.invoke("a", "blind", "0.1", lambda: {})
+            with self.assertRaises(RuntimeError):
+                ledger.record("toy", 0, "cascade", {})

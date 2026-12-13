@@ -34,10 +34,15 @@ remedies for successfully inspected invoices. The final model gets a targeted pr
 go to a configured second model. It cannot cover uninspected items, every contractual entitlement or user intent.
 See [diagnostics](closure-diagnostics.md).
 
-Two development failures demonstrably exhausted six tool rounds. The development certificates cannot explain
-the exact 36/60 result for Inkling, or show that the four historical false closures had the same cause. Those
-historical aggregates were supplied with the brief. No archived episode was opened. The incremental value of
-a stronger arbiter, escalation frequency and achievable price per ticket are unmeasured.
+On 24 matched development cases, Inkling resolved 17 and Mini resolved 21. Inkling never deferred. It exhausted
+six rounds twice, missed three mandatory escalations and missed two subscription changes. Mini deferred twice
+and hit the round limit once. Each model resolved some cases the other missed (seven for Mini and three for
+Inkling, paired two-sided p = 0.34375). This five-rule comparison cannot identify the cause of the historical
+36/60 result or demonstrate recovery of the four historical false closures. No archived episode was opened.
+
+In the original vertical packs a valid no-action ending also failed the business-tool allowlist. The fix separates
+that internal check from external actions. It keeps required emergency and P0 handoffs intact. The packs now
+expose explicit deferral when a second tier is available. Measured routing gains and costs still require live data.
 
 ## Registered forecasts and actuals
 
@@ -56,7 +61,10 @@ If each arm observed zero failures in 192 independent trials, the one-sided 95% 
 per arm, 1.9030% using Bonferroni and 1.8964% using Šidák. The paired arms are dependent. Treat Bonferroni
 as primary and repeated templates as a threat to independence. No bound applies to zero live observations.
 The [protocol](trial.md) requires external independent authorship, a newly committed digest and forecasts,
-and an adapter with a binding charge ceiling before dispatch. The ledger freezes on unknown cost.
+and an adapter with a binding charge ceiling before dispatch. The paid entry point checks the independent
+author's signature and pinned Git revision, rejects the development digest, and exercises both closure modes.
+Reference tool calls retain their customer turn. The private ledger records ticket outcomes and charges and
+freezes on unknown cost. A completed run would measure incremental cost per additional resolution.
 
 ## Validation and release blockers
 
@@ -70,7 +78,7 @@ and [G4](https://github.com/Csabesz1130/graft.sh/actions/runs/49051501008) and
 [G5](https://github.com/Csabesz1130/graft.sh/actions/runs/49051537719) passed on both Linux and macOS.
 
 The wheel installed into a clean environment and ran the auditor, shadow replay, MCP call and offline verifier.
-The 27 core Python modules passed mypy with missing optional imports ignored. Ruff passed. The repository
+The original 27 core Python modules passed mypy with missing optional imports ignored. Ruff passed. The repository
 examples are used from a checkout. The wheel contains the core modules. Refer to the
 [branch CI runs](https://github.com/Csabesz1130/graft.sh/actions/workflows/ci.yml?query=branch%3Afeat%2Fgraft-v1-autonomous)
 for the final per-commit acceptance record.
@@ -96,6 +104,9 @@ for the final per-commit acceptance record.
 | G5 | 332 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051537719) |
 | G6 | 335 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051658854) |
 | G7 | 336 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49051798687) |
+| G8 | 341 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49052186499) |
+| Matched development analysis | 342 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49111949461) |
+| Vertical closure controls | 343 | [run](https://github.com/Csabesz1130/graft.sh/actions/runs/49112500167) |
 
 The trainer job requires that every discovered test succeeds, with zero skips. Minimal installs omit optional
 training and signing tests. Full CI runs were triggered on the feature commits and overlapped. They were not

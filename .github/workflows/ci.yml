@@ -109,5 +109,28 @@ jobs:
             /*
             !/examples/saas-billing-ops-blind60/
       - uses: astral-sh/setup-uv@v6
-      - run: uvx ruff@0.17.0 check graft tests examples scripts
-      - run: shellcheck -S warning install.sh scripts/server-test.sh
+      - name: Lint, typecheck and verify the installed wheel
+        run: |
+          df -h /
+          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
+          export TMPDIR=/tmp/graft-v1-scratch
+          mkdir -m 700 "$TMPDIR"
+          trap 'rm -rf -- "$TMPDIR"' EXIT
+          nice -n 10 uvx ruff@0.17.0 check graft tests examples scripts
+          nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh
+          nice -n 10 uvx --python 3.12 mypy@1.19.1 --ignore-missing-imports --cache-dir "$TMPDIR/mypy" graft
+          nice -n 10 uv build --wheel --out-dir "$TMPDIR/dist"
+          nice -n 10 uv venv --python 3.12 "$TMPDIR/venv"
+          nice -n 10 uv pip install --python "$TMPDIR/venv/bin/python" --no-index "$TMPDIR"/dist/*.whl
+          nice -n 10 git fetch --no-tags --depth=1 --filter=blob:none origin \
+            c419a8461bb86df3f1896f833043a88e275b257a bdd446f0fe84c281572207c6c874065ee6a4a748
+          cd "$TMPDIR"
+          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/check_billing_history.py"
+          nice -n 10 venv/bin/graft --version
+          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit'
+          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/examples/end-to-end-zero-trust-receipt/chain.py" --tamper
+          billing="$GITHUB_WORKSPACE/examples/saas-billing-ops"
+          nice -n 10 venv/bin/graft wrap --sandbox "$billing/sandbox.py:BillingDesk" "$billing/shadow.jsonl"
+          for pack in saas-billing-ops ecommerce-chargeback-ops clinical-intake-phi-ops devops-prod-change-ops; do
+            nice -n 10 venv/bin/graft audit-policy "$GITHUB_WORKSPACE/examples/$pack" --count 10000
+          done
