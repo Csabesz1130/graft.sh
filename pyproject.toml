@@ -17,7 +17,10 @@ dependencies = []          # the core is standard library only
 postgres = ["psycopg[binary]>=3.1"]
 smt = ["z3-solver>=4.12"]
 policy = ["PyYAML>=6.0.2"]
-verification = ["hypothesis>=6.130", "psycopg[binary]>=3.1", "cryptography>=42", "PyYAML>=6.0.2", "z3-solver>=4.12"]
+verification = [
+    "hypothesis>=6.130", "psycopg[binary]>=3.1", "cryptography>=42",
+    "PyYAML>=6.0.2", "types-PyYAML", "z3-solver>=4.12", "jsonschema>=4.20",
+]
 modal = ["modal>=1.0"]
 sign = ["cryptography>=42"]
 train = ["torch>=2.2", "transformers>=4.45", "peft>=0.12", "accelerate>=0.30"]

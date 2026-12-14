@@ -15,6 +15,7 @@ from graft import (
     capture,
     certificate,
     config,
+    enterprise,
     episodes,
     evaluate,
     export,
@@ -60,7 +61,11 @@ def _parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", metavar="command")
 
     proxy.configure(sub)
+    enterprise.configure(sub)
     check_policy = sub.add_parser("audit-policy", help="compare a trusted domain sandbox with its audit.py oracle")
+    check_policy.add_argument("--policy", type=Path)
+    check_policy.add_argument("--reference", type=Path)
+    check_policy.add_argument("--solver", choices=["integer", "z3"], default="integer")
     check_policy.add_argument("domain", nargs="?", default=".")
     check_policy.add_argument("--sandbox", help="override file.py:Class (trusted code only)")
     check_policy.add_argument("--count", type=int, default=10000)
@@ -1140,7 +1145,8 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
-COMMANDS = {**{k: proxy.command for k in ("wrap", "proxy", "mcp-guard", "verify-receipt")},
+COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),
+            **{k: proxy.command for k in ("wrap", "proxy", "mcp-guard", "verify-receipt")},
             "audit-policy": audit.command,
             "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
@@ -1177,6 +1183,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
     try:
+        if args.command == "audit-policy" and args.policy:
+            return enterprise.command(args)
         return COMMANDS[args.command](args)
     except ERRORS as err:
         print(f"error: {err}", file=sys.stderr)

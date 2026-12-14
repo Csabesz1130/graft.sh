@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["format","id","version","unit","limit","window_seconds","rules"],
+  "properties": {
+    "format": {"const":"graft-policy/1"}, "id":{"$ref":"#/$defs/id"},
+    "unit":{"enum":["USD.cent","EUR.cent","count","token","USD.micro"]},
+    "version":{"$ref":"#/$defs/positive"}, "limit":{"$ref":"#/$defs/positive"},
+    "window_seconds":{"$ref":"#/$defs/natural"},
+    "rules":{"type":"object","minProperties":1,"maxProperties":128,"propertyNames":{"$ref":"#/$defs/id"},
+      "additionalProperties":{"$ref":"#/$defs/rule"}}
+  },
+  "$defs": {
+    "id":{"type":"string","pattern":"^[a-zA-Z0-9._:/-]{1,160}$"},
+    "positive":{"type":"integer","minimum":1,"maximum":1000000000000000},
+    "natural":{"type":"integer","minimum":0,"maximum":1000000000000000},
+    "names":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
+    "rule":{"type":"object","additionalProperties":false,"required":["role","maximum"],
+      "properties":{
+        "role":{"$ref":"#/$defs/id"}, "maximum":{"$ref":"#/$defs/positive"},
+        "minimum":{"$ref":"#/$defs/positive"}, "max_age":{"$ref":"#/$defs/natural"},
+        "cumulative_approval_above":{"$ref":"#/$defs/natural"},
+        "approval_above":{"$ref":"#/$defs/natural"}, "review":{"type":"boolean"},
+        "requires":{"$ref":"#/$defs/names"}, "prohibited":{"$ref":"#/$defs/names"},
+        "fulfills":{"$ref":"#/$defs/id"},
+        "postconditions":{"type":"object","propertyNames":{"$ref":"#/$defs/id"},"additionalProperties":{"type":"boolean"}},
+        "facts":{"type":"object","propertyNames":{"$ref":"#/$defs/id"},"additionalProperties":{"type":"boolean"}}
+      }
+    }
+  }
+}
