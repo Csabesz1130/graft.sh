@@ -41,6 +41,12 @@ disposable host with the required resource checks. It builds from that revision,
 to stdout, and removes only its private temporary directory. The script combines the two acceptance
 commands and the separate installed-wheel checks used for H1.
 
+## H2 · Durable ledger
+
+[Shared conformance](docs/h2-contract.json) passed all ten required scenarios on both engines.
+[Stateful testing](docs/h2-stateful.json) checked 60,082 persisted transitions against an independent
+reference. See [transaction semantics](TRANSACTION_SEMANTICS.md) for failure handling and limits.
+
 ## Earlier working tree note · 13 December 2026
 
 The following log describes inherited, uncommitted experiments and their original limits.

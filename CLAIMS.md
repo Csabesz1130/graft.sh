@@ -15,6 +15,13 @@ There is no observed loss or realized saving here. The exact paired two-sided de
 p-value remains 0.34375. Neither the synthetic audits nor the 24-case comparison supports
 a population claim or a new estimate on independent data.
 
+## Ledger conformance
+
+[Both SQL backends](docs/h2-contract.json) serialized the tested quota races, persisted a crashed
+client's reservation and held unresolved execution across retries. The [stateful test](docs/h2-stateful.json)
+checked SQLite only. No test establishes external exactly-once settlement, distributed failover,
+trusted identity federation or resistance to an operator with direct database write access.
+
 ## Earlier development observations · 13 December 2026
 
 The following are historical limits on the earlier work. They remain in force for those measurements.
