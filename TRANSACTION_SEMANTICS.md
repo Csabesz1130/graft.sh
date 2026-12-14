@@ -65,15 +65,51 @@ execution requires provider guarantees. No background dispatcher or automatic re
 
 ## Obligations and routing
 
-Provisioning records explicit owed quantities or a zero-amount ineligibility decision. An eligible or
-offered item can be claimed once. Execution and reviewer verification are separate steps. Deferred,
-escalated, unresolved and executed items keep the case open. Reviewed ineligible cases may close with
-no action. An independent lookup or reviewer must establish the outcome.
+The [obligation state machine](graft/obligations.py) keeps a case open until every declared effect
+and prerequisite is assessed. Missing items start unassessed. The originating service must supply
+the canonical system-of-record line in `entitlement_ids` whenever an invoice can appear on multiple
+tickets. Otherwise the resource ID serves as the line ID. A second ticket cannot claim the same
+registered line under the same tenant, policy, account and obligation. Changing a real-world
+identifier outside that contract is a trusted integration error.
 
-The optional cascade meter reserves integer microdollars against both session and tenant caps before each
-attempt. A failed attempt can incur a charge. Its retry uses a new linked attempt ID. Unknown or invalid
-charges freeze further allocation. Route signals come from trusted orchestration. Production adapters
-must impose the quoted maximum even during retries. The synthetic examples never contact a paid provider.
+| Transition | Required evidence or authority |
+| --- | --- |
+| unassessed → eligible or ineligible | Authenticated administrator, quantity and reason |
+| eligible → offered, deferred, escalated or unresolved | Reviewer and reason |
+| deferred, escalated or unresolved → eligible | Deliberate reviewer decision |
+| eligible or offered → claimed | Exclusive reservation for the exact quantity |
+| claimed → uncertain | Lost reply or invalid provider record, exposure retained |
+| claimed or uncertain → eligible | Authoritative non-execution on that transaction |
+| claimed or uncertain → executed | Matching provider confirmation |
+| executed → verified | Independent reviewer and the same confirmed SQL proof digest |
+| ineligible → waived | Zero quantity with independent review |
+| external eligible prerequisite → verified | Independent attestation, never usable for a managed payout |
+
+Closure needs zero pending transactions and no obligations outside verified or waived.
+No-obligation cases require an explicit review reason. A process crash can leave a claim in
+claimed state while the transaction requires lookup. The inspection response includes the underlying
+transaction states. Both the pending ID and the incomplete claim block closure. The gateway stores
+hashes of review notes, actor identifiers and provider replies in the obligation history.
+No action can reopen an already closed case through the review API.
+
+The cascade [meter](graft/cascade.py) reserves integer microdollars against a tenant and session
+before each attempt. A failed attempt can incur a charge. An explicit retry receives a fresh ID
+and links to the original failed call exactly once. Unknown charges retain the maximum and freeze
+new allocations at both levels. Other admitted attempts can still settle. A trusted lookup must
+match the original dispatch key, provide a reference and establish a valid charge within the quote.
+An apparent overrun stays frozen pending investigation. The adapter has to enforce the quote.
+A local hold alone cannot bound the bill from a provider that ignores its contract.
+
+[Fourteen workflow cases](docs/h6-workflows.json) passed on each SQL backend. They include
+a two-agent compensation race where the cap alone would have allowed both calls, and concurrent
+$1.20 quotes against a shared $2.20 pool. Run `python -B -m scripts.contract_summary
+tests.test_obligations scripts.workflow_postgres` on an isolated test instance.
+
+The [six-strategy replay](docs/h6-routes.json) used eight trusted signal patterns and three
+independent allowances per strategy. The 144 rows use fixed synthetic charges. All 18 uncertain
+rows routed to reconciliation. The adapter replies were deliberately unresolved. These counts
+measure accounting and routing behavior only. There was no paid model request, model-quality
+comparison or measured economic saving. Reproduce with `python -B -m scripts.cascade_matrix`.
 
 ## H2 acceptance
 

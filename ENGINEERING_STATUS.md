@@ -63,6 +63,12 @@ cases. No unknown outcome was treated as proof of non-execution. The
 [interception regression run](docs/h5-tests.json) covered 45 tests including the identity cases.
 See [interception](docs/interception.md) for the exact assumptions.
 
+## H6 · Obligations and routing
+
+All [28 backend workflow checks](docs/h6-workflows.json) passed. The [route table](docs/h6-routes.json)
+records 144 decisions and their synthetic costs. All uncertain signals routed to reconciliation.
+The transaction contract documents the trusted stable invoice IDs and the limits of cost accounting.
+
 ## Earlier working tree note · 13 December 2026
 
 The following log describes inherited, uncommitted experiments and their original limits.
