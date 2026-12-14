@@ -1146,7 +1146,7 @@ def _check_certificate(args: argparse.Namespace) -> int:
 
 
 COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),
-            **{k: proxy.command for k in ("wrap", "proxy", "mcp-guard", "verify-receipt")},
+            **{k: proxy.command for k in ("wrap", "replay", "proxy", "mcp-guard", "verify-receipt")},
             "audit-policy": audit.command,
             "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,

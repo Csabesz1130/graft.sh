@@ -161,6 +161,7 @@ class Database:
             else:
                 conn.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
                 conn.execute("SET LOCAL lock_timeout = '10s'")
+                conn.execute("SET LOCAL synchronous_commit = on")
             yield SQL(conn, self.postgres)
             conn.commit()
         except BaseException:
@@ -177,10 +178,12 @@ class Database:
 class Ledger:
     """Trusted adapter API. Coordinate all participants through this ledger on one database."""
 
-    def __init__(self, target, *, clock=None, signer=None):
+    def __init__(self, target, *, clock=None, signer=None, initialize=True):
         self.db = Database(target) if isinstance(target, (str, Path)) else target
         self.clock = clock
         self.signer = signer
+        if not initialize:
+            return
         with self.db.transaction() as sql:
             if sql.postgres:
                 # Serialize first-time schema bootstrap across workers in this database.
@@ -236,8 +239,16 @@ class Ledger:
             if context.get("signed") and not self.signer:
                 raise Conflict("signing unavailable")
             if self.signer and context.get("signed"):
-                receipt = self.signer.issue(tenant, tx, seq, now, status, context, head, proof)
+                authorization = self.fact(sql, tenant, "authorization", tx)
+                if (status == "DISPATCHED") != (authorization is None):
+                    raise Conflict("authorization chain missing or already present")
+                bound = {**context, "authorization_sha256": authorization}
+                inputs = (tenant, tx, seq, now, status, bound, head, proof)
+                receipt = self.signer.issue(*inputs)
+                self.signer.check_issued(receipt, *inputs)
                 head = digest(receipt)
+                if status == "DISPATCHED":
+                    self.put(sql, tenant, "authorization", tx, head)
         sql.run(
             "INSERT INTO graft_event VALUES (?,?,?,?,?,?,?)",
             tenant,

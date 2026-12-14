@@ -19,6 +19,14 @@ MODES = ("shadow", "enforce", "enforce+receipt", "replay", "simulate", "approval
 OFFLINE = ("simulate", "replay")
 
 
+class UnknownOutcome(RuntimeError):
+    """External I/O may have happened. Use the same transaction for provider lookup."""
+
+    def __init__(self, tx):
+        super().__init__("outcome unavailable, reconcile before retry")
+        self.tx = tx
+
+
 class _IsolatedLedger(Ledger):
     """Only disconnected copies can synthesize outcomes."""
 
@@ -304,7 +312,10 @@ class Gateway:
             state = validate_ack(reply, decision.tx, amount, rule.postconditions)
         except Exception:
             state, reply = "UNKNOWN", None
-        result = asdict(self._settle(tenant, decision.tx, decision.version, state, reply))
+        try:
+            result = asdict(self._settle(tenant, decision.tx, decision.version, state, reply))
+        except Exception as exc:
+            raise UnknownOutcome(decision.tx) from exc
         if self.mode == "simulate":
             result.update(status="SIMULATED", dispatched=False)
         return result

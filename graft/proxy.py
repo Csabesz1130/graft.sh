@@ -1,16 +1,18 @@
-"""Line-delimited replay and a single-tenant JSON-RPC bridge for MCP tools/call."""
+"""Enterprise CLI with isolated legacy sandbox compatibility."""
 
 from __future__ import annotations
 
 import json
 import sys
-import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from graft import signing
+from graft import bridge, signing
 from graft.episodes import sandbox_class
-from graft.guard import MODES, Guard, report, verify
+from graft.gateway import MODES
+from graft.guard import MODES as SANDBOX_MODES
+from graft.guard import Guard, report, verify
+from graft.policy import strict_json
+from graft.transport import http_server
 
 
 def rpc(guard, message, upstream=None):
@@ -68,60 +70,98 @@ def rpc(guard, message, upstream=None):
     return dict(base, error={"code": -32601, "message": "unsupported method"})
 
 
-def http_server(handle):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-        def do_POST(self):
-            if (
-                self.path != "/mcp"
-                or self.headers.get("Origin")
-                or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"
-            ):
-                return self.send_error(403)
-            try:
-                size = int(self.headers.get("Content-Length", 0))
-                if not 0 < size <= 1048576:
-                    return self.send_error(413)
-                reply = handle(json.loads(self.rfile.read(size)))
-                data = b"" if reply is None else json.dumps(reply).encode()
-            except Exception:
-                return self.send_error(400)
-            self.send_response(200 if data else 202)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-    return HTTPServer(("127.0.0.1", 0), Handler)
-
-
 def configure(sub):
-    for name in ("wrap", "proxy", "mcp-guard"):
-        parser = sub.add_parser(name, help="audit JSONL" if name == "wrap" else "serve guarded MCP calls")
-        parser.add_argument("--sandbox", required=True, help="trusted file.py:Class")
-        parser.add_argument("--mode", choices=MODES, default="shadow")
-        parser.add_argument("--key", type=Path)
+    for name in ("wrap", "replay", "proxy", "mcp-guard"):
+        parser = sub.add_parser(name, help={
+            "wrap": "intercept signed JSONL transactions or a trusted sandbox transcript",
+            "replay": "evaluate offline only", "proxy": "serve the transaction REST API",
+            "mcp-guard": "serve MCP on stdio or stateless Streamable HTTP",
+        }[name])
+        source = parser.add_mutually_exclusive_group(required=True)
+        source.add_argument("--sandbox", help="legacy trusted file.py:Class")
+        source.add_argument("--enterprise", type=Path, help="trusted service configuration")
+        parser.add_argument("--mode", choices=MODES, default="replay" if name == "replay" else "shadow")
+        parser.add_argument("--key", type=Path, help="authorization key")
+        parser.add_argument("--execution-key", type=Path)
+        parser.add_argument("--publisher-key", type=Path, help="independently trusted publisher public key")
         parser.add_argument("--upstream-read-receipt-sha256")
-        parser.add_argument("--receipts", type=Path)
-        if name == "wrap":
+        parser.add_argument("--receipts", type=Path, help="legacy action output (enterprise stores receipts in SQL)")
+        parser.add_argument("--upstream", help="fixed HTTPS provider matching the service file, never tool input")
+        if name in ("wrap", "replay"):
             parser.add_argument("transcript", type=Path)
         else:
-            parser.add_argument("--state", required=True, type=Path)
-            parser.add_argument("--upstream", help="trusted HTTP MCP endpoint (JSON responses)")
+            parser.add_argument("--state", type=Path)
             parser.add_argument("--http", action="store_true")
     parser = sub.add_parser("verify-receipt", help="check a signed action against an independently trusted key")
     parser.add_argument("receipt", type=Path)
     parser.add_argument("--public-key", required=True)
 
 
+def _line(stream):
+    raw = stream.readline(bridge.MAX_REQUEST + 1)
+    if not raw:
+        return None
+    if len(raw) > bridge.MAX_REQUEST:
+        raise ValueError("input line too long")
+    return raw.decode("utf-8") if isinstance(raw, bytes) else raw
+
+
+def _enterprise(args):
+    if args.receipts or getattr(args, "state", None):
+        raise ValueError("incompatible legacy options")
+    with bridge.configured(
+        args.enterprise, args.mode, publisher=args.publisher_key, key=args.key, execution_key=args.execution_key,
+        endpoint=args.upstream, upstream=args.upstream_read_receipt_sha256,
+    ) as gateway:
+        if args.command in ("wrap", "replay"):
+            blocked = seen = 0
+            with args.transcript.open("rb") as stream:
+                while (line := _line(stream)) is not None:
+                    code, response = bridge.rest(gateway, strict_json(line))
+                    print(json.dumps(response, sort_keys=True), flush=True)
+                    blocked += int(code >= 400)
+                    seen += 1
+            return int(bool(blocked) or not seen)
+        if args.command == "proxy" or args.http:
+            protocol = "rest" if args.command == "proxy" else "mcp"
+
+            def handle(message):
+                return bridge.rest(gateway, message) if protocol == "rest" else bridge.rpc(gateway, message)
+
+            with http_server(handle, decoder=strict_json, protocol=protocol) as server:
+                path = "/v1/transactions" if protocol == "rest" else "/mcp"
+                print(f"http://127.0.0.1:{server.server_port}{path}", file=sys.stderr, flush=True)
+                server.serve_forever()
+            return 0
+        stream = getattr(sys.stdin, "buffer", sys.stdin)
+        while (line := _line(stream)) is not None:
+            try:
+                reply = bridge.rpc(gateway, strict_json(line))
+            except (ValueError, RecursionError):
+                reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "invalid JSON"}}
+            if reply is not None:
+                print(json.dumps(reply), flush=True)
+    return 0
+
+
 def command(args):
     try:
         if args.command == "verify-receipt":
-            valid = verify(json.loads(args.receipt.read_bytes()), signing.read_public(args.public_key))
+            valid = verify(strict_json(args.receipt.read_bytes()), signing.read_public(args.public_key))
             print(json.dumps({"valid": valid}))
             return int(not valid)
+        if args.command == "replay" and (args.mode != "replay" or args.upstream):
+            raise ValueError("replay is offline only")
+        if args.enterprise:
+            return _enterprise(args)
+        if args.execution_key or args.publisher_key or (args.command in ("wrap", "replay") and args.upstream):
+            raise ValueError("incompatible sandbox options")
+        if args.mode == "replay" and args.command in ("wrap", "replay"):
+            args.mode = "shadow"
+        if args.mode not in SANDBOX_MODES:
+            raise ValueError("use the enterprise adapter for this mode")
+        if args.command in ("proxy", "mcp-guard") and not args.state:
+            raise ValueError("missing initial state")
         factory = sandbox_class(args.sandbox, Path.cwd())
         guards = {}
         if args.mode == "enforce+receipt" and not args.receipts:
@@ -143,7 +183,7 @@ def command(args):
                 with args.receipts.open("a", encoding="utf-8") as file:
                     print(json.dumps(guard.receipts[-1]), file=file)
 
-        if args.command == "wrap":
+        if args.command in ("wrap", "replay"):
             with args.transcript.open() as stream:
                 for line in stream:
                     row = json.loads(line)
@@ -156,13 +196,7 @@ def command(args):
         guard = session("mcp", json.loads(args.state.read_bytes()))
 
         def forward(message):
-            request = urllib.request.Request(
-                args.upstream,
-                json.dumps(message).encode(),
-                {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"},
-            )
-            with urllib.request.urlopen(request, timeout=20) as response:
-                return None if response.status == 202 else json.load(response)
+            return bridge.post_json(args.upstream, message)
 
         def handle(message):
             count = len(guard.receipts)
@@ -180,6 +214,7 @@ def command(args):
                 if reply is not None:
                     print(json.dumps(reply), flush=True)
         return 0
-    except (OSError, ValueError, TypeError, KeyError):
+    except Exception:
+        # Never print a connection string, authenticator, secret or raw provider response.
         print("invalid policy input, receipt or upstream response", file=sys.stderr)
         return 2

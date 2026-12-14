@@ -12,7 +12,7 @@ from graft.policy import compile_policy
 
 class Fixture:
     def __init__(self, path, *, signer=None, mode="enforce", upstream=None, spec=None, clock=None):
-        self.now = 1800000000
+        self.now = int(clock()) if clock else 1800000000
         self.spec = spec or {
             "format": "graft-policy/1", "id": "billing", "unit": "USD.cent", "version": 1,
             "limit": 25000, "window_seconds": 30,
