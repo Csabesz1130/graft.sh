@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
+from graft import obligations as lifecycle
 from graft.guard import canonical, digest
 from graft.identity import Authority, Authorization
 from graft.ledger import Conflict, Ledger, identifier, integer
@@ -140,7 +141,7 @@ class Gateway:
             raise PermissionError("missing or stale policy state")
         return record
 
-    def provision(self, request, resource, account, created, facts, obligations, state="open"):
+    def provision(self, request, resource, account, created, facts, obligations, state="open", *, entitlement_ids=None):
         payload = {
             "resource": resource,
             "account": account,
@@ -150,6 +151,8 @@ class Gateway:
             "state": state,
             "policy": self.policy.sha256,
         }
+        if entitlement_ids is not None:
+            payload["entitlement_ids"] = entitlement_ids
         payload = strict_json(canonical(payload))
         principal, consume = self._authenticate(request, "admin", payload)
         tenant = principal.tenant
@@ -164,17 +167,28 @@ class Gateway:
         facts = payload["facts"]
         if not isinstance(facts, dict) or any(type(v) is not bool for v in facts.values()):
             raise ValueError("invalid facts")
-        tasks = {}
-        for name, amount in payload["obligations"].items():
-            identifier(name)
-            tasks[name] = {"amount": integer(amount, 0), "state": "eligible" if amount else "ineligible"}
+        external_ids = payload.pop("entitlement_ids", {})
         with self.ledger.atomic(tenant) as (sql, now):
             consume(sql, now)
             if created > now or self.ledger.fact(sql, tenant, "resource", resource):
                 raise Conflict("existing or future resource")
+            tasks = lifecycle.create(self.policy, payload["obligations"], external_ids, principal.human, now)
+            lifecycle.bind(self.ledger, sql, tenant, self.policy, account, resource, tasks, external_ids)
             self.ledger.put(
                 sql, tenant, "resource", resource, {**payload, "owner": tenant, "obligations": tasks, "pending": []}
             )
+
+    def assess(self, request, resource, obligation, amount, reason):
+        payload = {"resource": resource, "obligation": obligation, "amount": amount,
+                   "reason": reason, "policy": self.policy.sha256}
+        principal, consume = self._authenticate(request, "admin", payload)
+        tenant = principal.tenant
+        with self.ledger.atomic(tenant) as (sql, now):
+            consume(sql, now)
+            record = self._read(sql, tenant, resource)
+            principal.require_account(record["account"])
+            lifecycle.assess(record, obligation, amount, principal.human, reason, now)
+            self.ledger.put(sql, tenant, "resource", resource, record)
 
     def approve(self, request, proposal, requester, expires, *, executor_kid):
         identifier(requester)
@@ -239,6 +253,13 @@ class Gateway:
                 return "resource_unavailable"
             if record["pending"]:
                 return "reconciliation_required"
+            if principal.role != rule.role:
+                return "role_required"
+            tasks = record["obligations"]
+            if rule.fulfills and not lifecycle.available(tasks, rule.fulfills, amount):
+                return "entitlement_unavailable"
+            if used + amount > budget.ceiling:
+                return "cumulative_limit"
             approval = self.ledger.fact(sql, tenant, "approval", digest([proposal, principal.human]))
             approver = self.auth.current_approver(sql, now, principal, grant, approval, account, digest(record))
             if self.mode == "approval-required" and not approver:
@@ -252,28 +273,16 @@ class Gateway:
                 tenant,
                 approver,
             )
-            tasks = record["obligations"]
             fulfilled = [name for name, t in tasks.items() if t["state"] == "verified"]
             why = rule.evaluate(amount=amount, identity=who, record=record, now=now, fulfilled=fulfilled, used=used)
             if why:
                 return why
-            if rule.fulfills:
-                task = tasks.get(rule.fulfills)
-                if (
-                    not task
-                    or task["state"] not in ("eligible", "offered")
-                    or task["amount"] != amount
-                    or task.get("tx")
-                ):
-                    return "entitlement_unavailable"
-            snapshot.update(record_sha256=digest(record), approver=approver)
+            snapshot.update(record_sha256=digest(record), approver=approver, decision_time=now)
             return ""
 
         def claim(sql, tx):
             record = self._read(sql, tenant, resource)
-            record["pending"].append(tx)
-            if rule.fulfills:
-                record["obligations"][rule.fulfills]["tx"] = tx
+            lifecycle.claim(record, rule.fulfills, amount, tx, snapshot["decision_time"], principal.human)
             self.ledger.put(sql, tenant, "resource", resource, record)
 
         if self.mode in ("replay", "shadow"):
@@ -332,24 +341,15 @@ class Gateway:
         self.ledger.put(sql, tenant, "shadow", key, stats)
 
     def _settle(self, tenant, tx, version, status, reply):
-        if status == "UNKNOWN":
-            return self.ledger.uncertain(tenant, tx, expected=version)
-
         def finish(sql, now, context):
             record = self._read(sql, tenant, context["resource"])
-            record["pending"].remove(tx)
-            if context["effect"]:
-                task = record["obligations"][context["effect"]]
-                if task["tx"] != tx:
-                    raise Conflict("obligation changed")
-                if status == "CONFIRMED":
-                    task["state"] = "executed"
-                else:
-                    del task["tx"]
+            lifecycle.outcome(record, context["effect"], tx, status, now, reply)
             self.ledger.put(sql, tenant, "resource", context["resource"], record)
 
+        if status == "UNKNOWN":
+            return self.ledger.uncertain(tenant, tx, expected=version, on_change=finish)
         return self.ledger.transition(
-            tenant, tx, status, expected=version, proof=reply if status != "UNKNOWN" else None, on_change=finish
+            tenant, tx, status, expected=version, proof=reply, on_change=finish
         )
 
     def reconcile(self, request, tx, lookup):
@@ -376,7 +376,7 @@ class Gateway:
         state = validate_ack(reply, tx, row["amount"], rule.postconditions)
         if state == "UNKNOWN":
             if row["status"] == "DISPATCHED":
-                self.ledger.uncertain(tenant, tx, expected=row["version"])
+                self._settle(tenant, tx, row["version"], "UNKNOWN", None)
             raise Conflict("no authoritative result")
         return asdict(self._settle(tenant, tx, row["version"], state, reply))
 
@@ -388,30 +388,9 @@ class Gateway:
             consume(sql, now)
             record = self._read(sql, tenant, resource)
             principal.require_account(record["account"])
-            tasks = record["obligations"]
-            unresolved = sorted(k for k, task in tasks.items() if task["state"] not in ("verified", "ineligible"))
-            if action == "inspect":
-                return {"record": record, "unresolved": unresolved}
-            if action == "close":
-                if record["pending"] or unresolved:
-                    return {"status": "BLOCKED", "unresolved": unresolved, "pending": len(record["pending"])}
-                record["state"] = "closed"
-            else:
-                allowed = {
-                    "eligible": {"offered", "deferred", "escalated", "unresolved"},
-                    "offered": {"deferred", "escalated"},
-                    "executed": {"verified"},
-                    "deferred": {"eligible", "escalated"},
-                    "escalated": {"eligible"},
-                    "unresolved": {"eligible", "escalated"},
-                }
-                task = tasks[obligation]
-                if (
-                    action not in allowed.get(task["state"], ())
-                    or not reason.strip()
-                    or task.get("tx") in record["pending"]
-                ):
-                    raise Conflict("invalid review")
-                task.update(state=action, reason=reason, reviewer=principal.human, timestamp=now)
-            self.ledger.put(sql, tenant, "resource", resource, record)
-            return {"status": record["state"] if action == "close" else action}
+            result = lifecycle.review(
+                self.ledger, sql, tenant, record, obligation, action, principal.human, reason, now
+            )
+            if action != "inspect" and result["status"] != "BLOCKED":
+                self.ledger.put(sql, tenant, "resource", resource, record)
+            return result

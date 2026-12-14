@@ -422,13 +422,16 @@ class Ledger:
                 on_change(sql, now, json.loads(row["context"]))
             return decision
 
-    def uncertain(self, tenant, tx, *, expected):
+    def uncertain(self, tenant, tx, *, expected, on_change=None):
         """Record a lost reply and enqueue a lookup in the same commit, retaining exposure."""
         with self.atomic(tenant) as (sql, now):
             row = self._get(sql, tenant, tx)
             if row["version"] != integer(expected) or row["status"] != "DISPATCHED":
                 raise Conflict("stale dispatch")
-            return self._require_lookup(sql, tenant, now, row)
+            decision = self._require_lookup(sql, tenant, now, row)
+            if on_change:
+                on_change(sql, now, json.loads(row["context"]))
+            return decision
 
     def _require_lookup(self, sql, tenant, now, row):
         if row["status"] == "DISPATCHED":
