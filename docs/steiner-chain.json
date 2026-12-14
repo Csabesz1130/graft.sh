@@ -1,0 +1,37 @@
+{
+  "binary_sha256": "57cb2e46f91e3730a5dca47fe84a8fa72ca4dbfbf5972fc518f6931b93520892",
+  "self_test": {
+    "allowed_artifact_sha256": [
+      "97dd0836670e1dea4363ba60464a373ee590ef07d1b719b57cfc84354bc53101",
+      "e729ed567566ecbe0a2723f185ed3f14b2a679bb8249ebad64fb43250ee33571"
+    ],
+    "allowed_reads": 2,
+    "artifacts": 3,
+    "canary_leaks": 0,
+    "denied_artifact_sha256": "3a80203cb632bd3f766e7d2d1357191747f4aa985598ac0c6af9b6feac7a2e52",
+    "denied_path_leaks": 0,
+    "denied_reads": 1,
+    "fixture": "synthetic-refund-v1",
+    "planted_canaries": 3,
+    "redactions": 2,
+    "upstream_read_receipt_sha256": "ac782550587b3eedc54db12551057e8c52026a8c9fafeba1ca976531c1707793"
+  },
+  "read_root": "ddf5e63022d639ac744dd2e04e305d401c10d0fb4f99f93fca0c22567894ae6b",
+  "transaction": [
+    "PROPOSED",
+    "VALIDATED",
+    "RESERVED",
+    "DISPATCHED",
+    "CONFIRMED"
+  ],
+  "authorization_sha256": "1b5cc1fe3ed2fdbdbeb776387df46e1ba36beb343e8a1f6fb8b617b6ce019f91",
+  "execution_sha256": "271c5f04f30e2ea0c14a8f9c61dfdc6e75f1fa01aa987752ea18599f9559deb4",
+  "root": "2f501c655b61ae5a1db88f343b45ec5ba9c9cac8c892eb927d0b607a10c3d598",
+  "verified": true,
+  "single_bit_rejections": [
+    "steiner_read.receipt.json",
+    "authorization.json",
+    "execution.json"
+  ],
+  "scope": "One signature bit per file. Built-in synthetic vault and durable local settlement, no payment."
+}

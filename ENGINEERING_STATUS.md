@@ -69,6 +69,34 @@ All [28 backend workflow checks](docs/h6-workflows.json) passed. The [route tabl
 records 144 decisions and their synthetic costs. All uncertain signals routed to reconciliation.
 The transaction contract documents the trusted stable invoice IDs and the limits of cost accounting.
 
+## H7 · Evidence and linked verification
+
+The [receipt campaign](docs/h7-evidence.json) verified 36 inclusion proofs across eight prefixes
+with five trusted keys. It rejected every single-bit mutation of the selected authorization
+(7,328), execution (8,776) and checkpoint (4,272). Other envelopes were outside that sweep.
+
+The [cross-repository run](docs/steiner-chain.json) used a real static Steiner binary, a signed
+synthetic scope, a durable SQLite reservation and a local settlement journal. Both Steiner
+verifiers checked the read. Graft checked the linked authorization and confirmation. Changing
+one signature bit per file broke each of the three chains. No payment provider was contacted.
+
+From this checkout with Graft dependencies installed, use a fresh output directory each time.
+The binary and Python verifier come from the separate Steiner RC checkout. Keys are ephemeral.
+
+```bash
+mkdir -p .graft-scratch
+TMPDIR="$PWD/.graft-scratch" nice -n 10 python3 -B -m scripts.steiner_chain \
+  --binary ~/steiner/dist/steiner-linux-x86_64-musl \
+  --verifier ~/steiner/verify/verify_receipt.py --out .graft-scratch/live
+```
+
+## Remaining release work
+
+H8 needs four complete vertical packs with concurrent acceptance tests. H9 needs integrated
+Studio and ASGI and DOM coverage. H10 needs latency distributions and clean full acceptance,
+training, typing and wheel checks at the final revision. H1 counts apply only to the baseline.
+Keep production enforcement and release publication on hold.
+
 ## Earlier working tree note · 13 December 2026
 
 The following log describes inherited, uncommitted experiments and their original limits.
