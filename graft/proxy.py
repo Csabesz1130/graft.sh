@@ -92,9 +92,77 @@ def configure(sub):
         else:
             parser.add_argument("--state", type=Path)
             parser.add_argument("--http", action="store_true")
-    parser = sub.add_parser("verify-receipt", help="check a signed action against an independently trusted key")
+    for name in ("verify-receipt", "verify-chain"):
+        receipt_arguments(sub.add_parser(name, help="verify signed evidence against independent trust"))
+
+
+def receipt_arguments(parser):
     parser.add_argument("receipt", type=Path)
-    parser.add_argument("--public-key", required=True)
+    anchors = parser.add_mutually_exclusive_group(required=True)
+    anchors.add_argument("--public-key", help="legacy writer or authorization public key")
+    anchors.add_argument("--trust", type=Path, help="independently obtained role-key registry")
+    parser.add_argument("--execution-public-key")
+    parser.add_argument("--tenant")
+    parser.add_argument("--root", help="pinned Merkle root")
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--previous-checkpoint-sha256")
+    parser.add_argument("--upstream-read-receipt-sha256", "--upstream", dest="upstream")
+    parser.add_argument("--authorization", type=Path, help="prepend a separate authorization to this execution")
+    parser.add_argument("--statement", action="store_true", help="one signature only, without an execution claim")
+    parser.add_argument("--confirmed", action="store_true", help="require every transaction to be confirmed")
+
+
+def _verify(args):
+    from graft import evidence
+
+    raw = args.receipt.read_bytes()
+    options = (args.root, args.upstream, args.checkpoint, args.previous_checkpoint_sha256, args.authorization,
+               args.statement, args.confirmed)
+    if args.public_key and not args.execution_public_key:
+        if args.tenant or any(value is not None and value is not False for value in options) or (
+            args.command != "verify-receipt"
+        ):
+            raise ValueError("use a role-key registry or two trusted public keys")
+        valid = verify(strict_json(raw), signing.read_public(args.public_key))
+        return {"valid": valid, "scope": "legacy_action"}
+    if not args.tenant or (args.trust and args.execution_public_key):
+        raise ValueError("supply the tenant and independent trust")
+    if args.trust:
+        trust = evidence.Trust.parse(args.trust.read_bytes())
+    else:
+        auth_key = signing.read_public(args.public_key)
+        trust = evidence.Trust.pair(auth_key, signing.read_public(args.execution_public_key))
+    data = evidence.decode(raw)
+    if args.statement:
+        if (
+            args.command != "verify-receipt" or args.authorization or args.confirmed or args.root
+            or args.checkpoint or args.previous_checkpoint_sha256
+        ):
+            raise ValueError("a single statement cannot establish chain properties")
+        valid = evidence.verify_statement(data, trust, args.tenant, upstream=args.upstream)
+        return {"valid": valid, "scope": "statement"}
+    if args.authorization:
+        data = [evidence.decode(args.authorization.read_bytes()), data]
+    if type(data) is not list:
+        raise ValueError("expected a signed chain or --statement")
+    anchor = evidence.decode(args.checkpoint.read_bytes()) if args.checkpoint else None
+    if args.checkpoint and type(anchor) is not dict:
+        raise ValueError("invalid checkpoint")
+    valid = evidence.verify_chain(
+        data, trust, args.tenant, root=args.root, upstream=args.upstream, checkpoint=anchor,
+        require_confirmed=args.confirmed, previous_checkpoint_sha256=args.previous_checkpoint_sha256,
+    )
+    return {"valid": valid, "scope": "chain", "records": len(data),
+            "root": evidence.merkle(data) if valid else None, "checkpoint_verified": valid and bool(anchor)}
+
+
+def verify_command(args):
+    try:
+        result = _verify(args)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, AttributeError, signing.SigningError):
+        result = {"valid": False, "reason": "invalid evidence or trust input"}
+    print(json.dumps(result, sort_keys=True))
+    return int(not result["valid"])
 
 
 def _line(stream):
@@ -146,10 +214,8 @@ def _enterprise(args):
 
 def command(args):
     try:
-        if args.command == "verify-receipt":
-            valid = verify(strict_json(args.receipt.read_bytes()), signing.read_public(args.public_key))
-            print(json.dumps({"valid": valid}))
-            return int(not valid)
+        if args.command in ("verify-receipt", "verify-chain"):
+            return verify_command(args)
         if args.command == "replay" and (args.mode != "replay" or args.upstream):
             raise ValueError("replay is offline only")
         if args.enterprise:

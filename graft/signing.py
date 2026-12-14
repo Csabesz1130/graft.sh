@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -202,11 +203,20 @@ assert _GX is not None
 _G = (_GX, _GY, 1, _GX * _GY % _P)
 
 
+@lru_cache(maxsize=256)
+def _public_point(raw: bytes) -> tuple[int, ...] | None:
+    point = _decompress(raw)
+    identity = (0, 1, 1, 0)
+    if point is None or _equal(point, identity) or not _equal(_mul(_L, point), identity):
+        return None
+    return point
+
+
 def verify(public: bytes, message: bytes, signature: bytes) -> bool:
     if len(public) != 32 or len(signature) != 64:
         return False
-    a, r = _decompress(public), _decompress(signature[:32])
-    if a is None or r is None:
+    a, r = _public_point(bytes(public)), _decompress(signature[:32])
+    if a is None or r is None or _equal(r, (0, 1, 1, 0)):
         return False
     s = int.from_bytes(signature[32:], "little")
     if s >= _L:
