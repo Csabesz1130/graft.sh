@@ -22,6 +22,14 @@ client's reservation and held unresolved execution across retries. The [stateful
 checked SQLite only. No test establishes external exactly-once settlement, distributed failover,
 trusted identity federation or resistance to an operator with direct database write access.
 
+## Policy evidence
+
+The [25 deliberate mutations](docs/h3-mutants.json) yielded 23 witnesses at the two-call bound
+and 25 at the five-call bound. This is a designed sensitivity check. The [historical replay](docs/h3-history.json)
+still found 1,492 timestamp errors and findings for currency, invalid cents and unallocated credit
+in each older release. See [the complete limits](POLICY_SPEC.md#where-we-lost). No general SMT
+proof about arbitrary programs or unbounded traces is claimed.
+
 ## Earlier development observations · 13 December 2026
 
 The following are historical limits on the earlier work. They remain in force for those measurements.

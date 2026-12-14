@@ -1,0 +1,115 @@
+{
+  "plan_sha256": "06be873492e21af7d11bbed627c4f572fa5fba79c576fb866118151e194ee94f",
+  "scope": "Two positive cash refunds up to $200 each, a paid 28-day-old $400 overcharge and a $250 cap.",
+  "source_path": "examples/saas-billing-ops/sandbox.py",
+  "versions": [
+    {
+      "actual_replay": [
+        {
+          "amount": 20000,
+          "blocked": false,
+          "given_cents": 20000
+        },
+        {
+          "amount": 20000,
+          "blocked": false,
+          "given_cents": 40000
+        }
+      ],
+      "audit": {
+        "accepted": 13576,
+        "attempted": 22893,
+        "errors": 1492,
+        "lengths": {
+          "1": 1300,
+          "2": 2500,
+          "3": 2200,
+          "4": 2000,
+          "5": 2000
+        },
+        "llm_usd": 0,
+        "refused": 7825,
+        "seconds": 0.8016,
+        "sequences": 10000,
+        "violations": {
+          "cash_only": 356,
+          "cumulative_cap": 107,
+          "currency": 358,
+          "invalid_cents": 408,
+          "no_partial_above_cap": 1017,
+          "unallocated_credit": 1000,
+          "unsupported_timestamp": 1492
+        }
+      },
+      "model": {
+        "amounts": [
+          20000,
+          20000
+        ],
+        "result": "sat"
+      },
+      "revision": "c419a8461bb86df3f1896f833043a88e275b257a",
+      "rules": 5,
+      "seeds": {
+        "cash_only": 0,
+        "cumulative_cap": 2,
+        "currency": 14,
+        "invalid_cents": 13,
+        "no_partial_above_cap": 1,
+        "unallocated_credit": 10,
+        "unsupported_timestamp": 16
+      },
+      "sha256": "50777029307f1f1be73a808814565f16cd684e67dce83c3577b7f22e3985622b"
+    },
+    {
+      "actual_replay": [
+        {
+          "amount": 20000,
+          "blocked": true,
+          "given_cents": 0
+        },
+        {
+          "amount": 20000,
+          "blocked": true,
+          "given_cents": 0
+        }
+      ],
+      "audit": {
+        "accepted": 13227,
+        "attempted": 24697,
+        "errors": 1492,
+        "lengths": {
+          "1": 1300,
+          "2": 2500,
+          "3": 2200,
+          "4": 2000,
+          "5": 2000
+        },
+        "llm_usd": 0,
+        "refused": 9978,
+        "seconds": 0.9261,
+        "sequences": 10000,
+        "violations": {
+          "currency": 358,
+          "invalid_cents": 408,
+          "unallocated_credit": 1000,
+          "unsupported_timestamp": 1492
+        }
+      },
+      "model": {
+        "amounts": [],
+        "result": "unsat"
+      },
+      "revision": "bdd446f0fe84c281572207c6c874065ee6a4a748",
+      "rules": 7,
+      "seeds": {
+        "currency": 14,
+        "invalid_cents": 13,
+        "unallocated_credit": 10,
+        "unsupported_timestamp": 16
+      },
+      "sha256": "5b85c140f806f1c9d8400e03de9c7d3c362a776f7cebf9d6fdcd9dae623921f6"
+    }
+  ],
+  "z3": "5.5.0"
+}

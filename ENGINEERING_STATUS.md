@@ -47,6 +47,13 @@ commands and the separate installed-wheel checks used for H1.
 [Stateful testing](docs/h2-stateful.json) checked 60,082 persisted transitions against an independent
 reference. See [transaction semantics](TRANSACTION_SEMANTICS.md) for failure handling and limits.
 
+## H3 · Policy compiler
+
+[Policy specification and limits](POLICY_SPEC.md) cover JSON, YAML, semantic diffs, integer and SMT
+witnesses, state transitions and retrospective findings. Fifteen parser, CLI, solver and replay tests
+passed. The two refund formats had one canonical digest. All three example files passed the schema.
+The three-call cap and rolling-window witnesses also replayed against SQLite.
+
 ## Earlier working tree note · 13 December 2026
 
 The following log describes inherited, uncommitted experiments and their original limits.
