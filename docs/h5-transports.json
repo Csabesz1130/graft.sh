@@ -1,0 +1,359 @@
+{
+  "denials": 42,
+  "llm_usd": 0,
+  "matrix": [
+    {
+      "client": "python-sdk",
+      "denial": "WOULD_DENY",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "wrap",
+      "denial": "WOULD_DENY",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "rest",
+      "denial": "WOULD_DENY",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "stdio",
+      "denial": "WOULD_DENY",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "mcp-http",
+      "denial": "WOULD_DENY",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "typescript-rest",
+      "denial": "HTTP 403",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "typescript-mcp",
+      "denial": "WOULD_DENY",
+      "mode": "shadow",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "python-sdk",
+      "denial": "DENIED",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "wrap",
+      "denial": "DENIED",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "rest",
+      "denial": "DENIED",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "stdio",
+      "denial": "DENIED",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "mcp-http",
+      "denial": "DENIED",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "typescript-rest",
+      "denial": "HTTP 403",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "typescript-mcp",
+      "denial": "DENIED",
+      "mode": "enforce",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "python-sdk",
+      "denial": "DENIED",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "wrap",
+      "denial": "DENIED",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "rest",
+      "denial": "DENIED",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "stdio",
+      "denial": "DENIED",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "mcp-http",
+      "denial": "DENIED",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "typescript-rest",
+      "denial": "HTTP 403",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "typescript-mcp",
+      "denial": "DENIED",
+      "mode": "enforce+receipt",
+      "provider_calls": 1,
+      "signed_records": 2,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "python-sdk",
+      "denial": "WOULD_DENY",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "wrap",
+      "denial": "WOULD_DENY",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "rest",
+      "denial": "WOULD_DENY",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "stdio",
+      "denial": "WOULD_DENY",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "mcp-http",
+      "denial": "WOULD_DENY",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "typescript-rest",
+      "denial": "HTTP 403",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "typescript-mcp",
+      "denial": "WOULD_DENY",
+      "mode": "replay",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "WOULD_ALLOW"
+    },
+    {
+      "client": "python-sdk",
+      "denial": "DENIED",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "wrap",
+      "denial": "DENIED",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "rest",
+      "denial": "DENIED",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "stdio",
+      "denial": "DENIED",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "mcp-http",
+      "denial": "DENIED",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "typescript-rest",
+      "denial": "HTTP 403",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "typescript-mcp",
+      "denial": "DENIED",
+      "mode": "simulate",
+      "provider_calls": 0,
+      "signed_records": 0,
+      "status": "SIMULATED"
+    },
+    {
+      "client": "python-sdk",
+      "denial": "DENIED",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "wrap",
+      "denial": "DENIED",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "rest",
+      "denial": "DENIED",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "stdio",
+      "denial": "DENIED",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "mcp-http",
+      "denial": "DENIED",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "typescript-rest",
+      "denial": "HTTP 403",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    },
+    {
+      "client": "typescript-mcp",
+      "denial": "DENIED",
+      "mode": "approval-required",
+      "provider_calls": 1,
+      "signed_records": 0,
+      "status": "CONFIRMED"
+    }
+  ],
+  "node": "v24.22.2",
+  "passed": 42,
+  "provider_calls": 21,
+  "scope": "one trusted loopback TLS provider, no real payments, no live model",
+  "sha256": {
+    "examples/graft-client.mjs": "9690316c5284937a202bd0eb35e2310c1ecec7d72a43839d95d150a333d8b4b2",
+    "examples/graft-client.ts": "3fd70e0bf2b5ee94caf5bd60cfd3ee42d31426e6d65bff38b586602570e529ab",
+    "graft/bridge.py": "ff2a85bb4c9f1d1fb80bcdcccb8218d018e6da797f613896775f9435c8e5f0ea",
+    "graft/gateway.py": "e26d593a358df0d43a0613babd333a365d8ca0ad6db1720ad03a2c60298260d7",
+    "graft/identity.py": "ddb2be874bda1cbc949fe7d742cbce0ed16e577c7096140ca4d6b7ae66bf7a59",
+    "graft/proxy.py": "f1034c6413523b999fb1c7575b30038c1eb53720b3c30cf8d4f14b5423fa7f20",
+    "graft/transport.py": "8f9d9bbf52f2b0e08243d6995ca92c8d07525d1f319178995d6be51c5b591278",
+    "scripts/transport_client.mjs": "0cf47019ca3ba082e66830de8c9097812d533ae4b064b796ed5d2839f89e85d5",
+    "scripts/transport_matrix.py": "610c3f3a3b610e5a7ec068bdee7ebc6b107d2a646cec459236d34d1ad23f920b",
+    "tests/firewall_support.py": "70f1ec918e0a743adeabf18572c58bb121f5663eedb7f06391a274f954e491df",
+    "tests/transport_support.py": "7417d14eab8cfbc61877ca660f883387f72316e482c38b9bfd88ba86aa275735"
+  }
+}

@@ -54,6 +54,15 @@ witnesses, state transitions and retrospective findings. Fifteen parser, CLI, so
 passed. The two refund formats had one canonical digest. All three example files passed the schema.
 The three-call cap and rolling-window witnesses also replayed against SQLite.
 
+## H4 and H5 · Authentication and interception
+
+[Identity tests](docs/h4-principals.json) passed all 13 cases. The
+[transport matrix](docs/h5-transports.json) paired a permitted and a refused proposal in
+all 42 client and mode combinations. The [fault matrix](docs/h5-faults.json) passed all nine
+cases. No unknown outcome was treated as proof of non-execution. The
+[interception regression run](docs/h5-tests.json) covered 45 tests including the identity cases.
+See [interception](docs/interception.md) for the exact assumptions.
+
 ## Earlier working tree note · 13 December 2026
 
 The following log describes inherited, uncommitted experiments and their original limits.

@@ -71,6 +71,10 @@ only trusted Python sandbox code. Keep external providers disconnected for offli
 revocation, account and tenant isolation, separate approvers, cross-mode substitution, concurrent
 nonce use, offline isolation and handoffs. They use ephemeral keys and synthetic roles.
 
+See [transport and failure behavior](docs/interception.md) for mode semantics, API shapes and
+the boundary between local metadata and authenticated operations. Deployment requires separate
+access controls for the local process, its configuration, provider endpoint and database.
+
 ## Residual risk
 
 The code trusts the host clock, identity issuer, policy publisher, provider adapter, reviewer and
