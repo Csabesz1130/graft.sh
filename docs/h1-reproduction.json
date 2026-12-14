@@ -1,0 +1,163 @@
+{
+  "audits": {
+    "clinical-intake-phi-ops": {
+      "accepted": 9529,
+      "attempted": 30000,
+      "errors": 0,
+      "lengths": {
+        "1": 2000,
+        "2": 2000,
+        "3": 2000,
+        "4": 2000,
+        "5": 2000
+      },
+      "llm_usd": 0,
+      "preconditions": 3,
+      "refused": 20471,
+      "seconds": 0.1582,
+      "sequences": 10000,
+      "violations": {},
+      "witnesses": {}
+    },
+    "devops-prod-change-ops": {
+      "accepted": 11354,
+      "attempted": 30000,
+      "errors": 0,
+      "lengths": {
+        "1": 2000,
+        "2": 2000,
+        "3": 2000,
+        "4": 2000,
+        "5": 2000
+      },
+      "llm_usd": 0,
+      "preconditions": 4,
+      "refused": 18646,
+      "seconds": 0.1617,
+      "sequences": 10000,
+      "violations": {},
+      "witnesses": {}
+    },
+    "ecommerce-chargeback-ops": {
+      "accepted": 11514,
+      "attempted": 30000,
+      "errors": 0,
+      "lengths": {
+        "1": 2000,
+        "2": 2000,
+        "3": 2000,
+        "4": 2000,
+        "5": 2000
+      },
+      "llm_usd": 0,
+      "preconditions": 3,
+      "refused": 18486,
+      "seconds": 0.4463,
+      "sequences": 10000,
+      "violations": {},
+      "witnesses": {}
+    },
+    "saas-billing-ops": {
+      "accepted": 17816,
+      "attempted": 30900,
+      "errors": 0,
+      "lengths": {
+        "1": 1300,
+        "2": 2500,
+        "3": 2200,
+        "4": 2000,
+        "5": 2000
+      },
+      "llm_usd": 0,
+      "preconditions": 7,
+      "refused": 13084,
+      "seconds": 1.1562,
+      "sequences": 10000,
+      "violations": {},
+      "witnesses": {}
+    }
+  },
+  "base": {
+    "cpu_torch": null,
+    "demo": [
+      "pip install .",
+      "graft --version",
+      "graft models",
+      "graft check --model prod",
+      "verify before rebase returns exit 1 with 13/52",
+      "52/52 cases, 5/5 rules, verified adapter",
+      "graft show",
+      "graft log",
+      "conflict, 12 unresolved cases",
+      "continue to a pass",
+      "continued adapter verifies",
+      "fast-forward",
+      "fast-forward without an adapter"
+    ],
+    "log_sha256": "6e8aa7cd732b832cc78f8f958de2b63ce7e5603ee3560f6fff4f8760e09969b7",
+    "passed": 332,
+    "skipped": 19,
+    "total": 351,
+    "unit_seconds": 203.046
+  },
+  "billing_shadow": {
+    "attempted_usd_cents": 17500,
+    "calls": 3,
+    "sessions": 2,
+    "violations": 2
+  },
+  "head": "bf68e713ff97dacc0bf6149e38c7c3ccdfc3ec96",
+  "legacy_fixture": {
+    "read_sha256": "4945a92f9a43a6258717fa4a70d4e3d3370a2af784cd4ccb5d54ddfc03d00cad",
+    "single_bit_flips_rejected": 17520,
+    "valid": true
+  },
+  "limits": [
+    "The original fixture checks a pinned file manifest before signature verification.",
+    "Only the four named public scenarios and synthetic demo were evaluated.",
+    "These are deterministic tests and recorded developer inputs. No live model or provider was contacted."
+  ],
+  "machine": [
+    "Linux",
+    "x86_64",
+    "3.12.3"
+  ],
+  "recorded_utc": "2026-12-14T00:06:30.223068+00:00",
+  "tools": {
+    "mypy": "Success: no issues found in 28 source files",
+    "ruff": "All checks passed!",
+    "shellcheck": "pass"
+  },
+  "total_attempts": 120900,
+  "train": {
+    "cpu_torch": "2.15.0+cpu",
+    "demo": [
+      "pip install .",
+      "graft --version",
+      "pip install .[train,sign]",
+      "graft models",
+      "graft check --model prod",
+      "verify before rebase returns exit 1 with 13/52",
+      "52/52 cases, 5/5 rules, verified adapter",
+      "graft show",
+      "graft log",
+      "conflict, 12 unresolved cases",
+      "continue to a pass",
+      "continued adapter verifies",
+      "fast-forward",
+      "fast-forward without an adapter"
+    ],
+    "log_sha256": "4faac34f568b5bdd52257a7448ba7f00d68efc765a2e031567cf79f0c927899b",
+    "passed": 351,
+    "skipped": 0,
+    "total": 351,
+    "unit_seconds": 281.159
+  },
+  "wheel": {
+    "file": "graft_sh-0.9.1-py3-none-any.whl",
+    "member_count": 36,
+    "sha256": "de7723602d077ed3fcba4da6e6e7cfdc51e5a1ee33d9f8879daa36a16f57d3e3",
+    "version": "graft 0.9.1",
+    "web_files": []
+  }
+}

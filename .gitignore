@@ -20,3 +20,5 @@ build/
 
 # rebase runs: evaluations, trained adapters, certificates
 .graft/
+
+.graft-scratch/
