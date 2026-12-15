@@ -9,11 +9,11 @@ from pathlib import Path
 from graft import evidence, policy
 from graft.bridge import rpc
 from graft.cascade import Meter, Signals, route
-from graft.gateway import Gateway, intent, tool_call
+from graft.gateway import Gateway, disconnected, tool_call
 from graft.guard import canonical
 from graft.identity import Request, sign_request
 from graft.ledger import Conflict, Ledger
-from graft.showcase import PACKS, FictionalService, run_case
+from graft.showcase import PACKS, FictionalService, isolated, run_case
 
 
 class Compiler(unittest.TestCase):
@@ -96,8 +96,8 @@ class Enterprise(unittest.TestCase):
         self.service.add("r", "owner", pack.facts, {pack.effect: pack.amount})
         self.gateway = self.service.gateway
 
-    def msg(self, key="key"):
-        return self.service.message("agent", key, "r", "refund", 20000)
+    def msg(self, key="key", gateway=None):
+        return self.service.message("agent", key, "r", "refund", 20000, gateway=gateway or self.gateway)
 
     def call(self, msg, gateway=None):
         meta = msg["params"]["_meta"]["graft"]
@@ -122,7 +122,8 @@ class Enterprise(unittest.TestCase):
 
         self.gateway.provider = dropped
         result = self.call(self.msg())
-        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertEqual(result["status"], "RECONCILIATION_REQUIRED")
+        self.assertIn("UNKNOWN", [item["body"]["status"] for item in self.service.evidence()["receipts"]])
         self.assertFalse(self.service.evidence()["valid"])
         self.assertTrue(self.service.review("r", "close")["pending"])
         tx = result["tx"]
@@ -135,11 +136,11 @@ class Enterprise(unittest.TestCase):
     def test_scope_and_expiry(self):
         msg = self.msg()
         meta = msg["params"]["_meta"]["graft"]
-        proposal = intent(self.gateway.policy, meta["key"], msg)
+        proposal = self.gateway.intent(meta["key"], msg)
         with self.assertRaises(PermissionError):
             self.gateway.call(self.service.auth_for("auditor", "execute/refund", proposal), meta["key"], msg)
         wrong = sign_request(
-            self.service.keys["agent"][1], "agent", "a", self.service.now, "other", "execute/refund", proposal
+            self.service.keys["agent"][1], "agent", "a" * 16, self.service.now, "other", "execute/refund", proposal
         )
         with self.assertRaises(PermissionError):
             self.gateway.call(wrong, meta["key"], msg)
@@ -152,14 +153,16 @@ class Enterprise(unittest.TestCase):
         self.service.auth.rotate("agent", "new", b"x" * 32)
         with self.assertRaises(PermissionError):
             self.call(self.msg())
-        proposal = intent(self.gateway.policy, "key", self.msg())
-        auth = sign_request(b"x" * 32, "new", "n", self.service.now, "store", "execute/refund", proposal)
+        proposal = self.gateway.intent("key", self.msg())
+        auth = sign_request(b"x" * 32, "new", "n" * 16, self.service.now, "store", "execute/refund", proposal)
         self.assertEqual(self.gateway.call(auth, "key", self.msg())["status"], "CONFIRMED")
 
     def test_approval_is_bound_to_intent(self):
-        self.gateway.mode = "approval"
+        self.gateway = Gateway(self.service.auth, self.service.policy, self.service.provider, mode="approval-required")
         self.assertEqual(self.call(self.msg())["reason"], "approval_required")
-        approved = self.service.message("agent", "new", "r", "refund", 20000, approve=True)
+        approved = self.service.message("agent", "new", "r", "refund", 20000, approve=True, gateway=self.gateway)
+        with self.assertRaises(PermissionError):
+            self.call(approved, self.service.gateway)
         self.assertEqual(self.call(approved)["status"], "CONFIRMED")
 
     def test_malformed_and_forged_principal(self):
@@ -172,8 +175,12 @@ class Enterprise(unittest.TestCase):
 
     def test_shadow_and_replay_cannot_forward(self):
         for mode in ("shadow", "replay"):
-            preview = Gateway(self.service.auth, self.service.policy, self.service.provider, mode=mode)
-            self.assertEqual(self.call(self.msg(), preview)["status"], "WOULD_ALLOW")
+            with self.assertRaises(ValueError):
+                Gateway(self.service.auth, self.service.policy, self.service.provider, mode=mode)
+        shadow = Gateway(self.service.auth, self.service.policy, mode="shadow")
+        self.assertEqual(self.call(self.msg(gateway=shadow), shadow)["status"], "WOULD_ALLOW")
+        with disconnected(self.service.auth, self.service.policy, "replay") as replay:
+            self.assertEqual(self.call(self.msg(gateway=replay), replay)["status"], "WOULD_ALLOW")
         self.assertFalse(self.service.provider_log)
         self.assertEqual(self.service.ledger.history("acme"), [])
 
@@ -181,12 +188,13 @@ class Enterprise(unittest.TestCase):
         self.call(self.msg())
         items = self.service.evidence()["receipts"]
         signer = self.service.signer
-        keys = {signer.kid: signer.public}
+        keys = evidence.Trust.pair(signer.public, signer.execution_public)
         self.assertTrue(evidence.verify_chain(items, keys, "acme"))
         self.assertFalse(evidence.verify_chain(items, keys, "other"))
         self.assertFalse(evidence.verify_chain(items, keys, "acme", root="0" * 64))
         self.assertFalse(evidence.verify_chain(items, keys, "acme", upstream="1" * 64))
-        self.assertFalse(evidence.verify_chain(items, {signer.kid: bytes(32)}, "acme"))
+        swapped = evidence.Trust.pair(signer.execution_public, signer.public)
+        self.assertFalse(evidence.verify_chain(items, swapped, "acme"))
         for attack in (items[::-1], items[:-1], items * 2, items[1:]):
             self.assertFalse(evidence.verify_chain(attack, keys, "acme"))
         altered = copy.deepcopy(items)
@@ -202,3 +210,33 @@ class Enterprise(unittest.TestCase):
                 self.assertEqual([x["status"] for x in result["transactions"]], ["DENIED", "CONFIRMED", "DENIED"])
                 self.assertTrue(result["evidence"]["valid"])
                 self.assertEqual(result["obligations"][1]["after"]["status"], "closed")
+
+    def test_isolated_recovery_demonstrations(self):
+        race = isolated("billing", scenario="race")
+        self.assertCountEqual([row["status"] for row in race["experiment"]["outcomes"]], ["CONFIRMED", "DENIED"])
+        self.assertEqual(race["provider_records"], 1)
+        self.assertEqual(race["exposure"]["used"], 20000)
+        self.assertTrue(race["evidence"]["valid"])
+        lost = isolated("payments", scenario="lost-reply")
+        self.assertEqual(lost["experiment"]["first"]["status"], "RECONCILIATION_REQUIRED")
+        self.assertEqual(lost["experiment"]["attempted_close"]["status"], "BLOCKED")
+        self.assertTrue(lost["experiment"]["retry"]["replay"])
+        self.assertEqual(lost["experiment"]["lookup"]["status"], "CONFIRMED")
+        self.assertEqual(lost["experiment"]["closure"]["status"], "closed")
+        self.assertEqual(lost["provider_records"], 1)
+        self.assertTrue(lost["evidence"]["valid"])
+
+    def test_scoped_account_and_upstream_are_bound(self):
+        pack = PACKS["billing"]
+        service = FictionalService(self.root / "upstream.db", pack.spec("billing"), upstream="1" * 64)
+        with self.assertRaises(PermissionError):
+            service.add("r", "outside", pack.facts, {pack.effect: pack.amount})
+        service.add("r", "owner", pack.facts, {pack.effect: pack.amount})
+        msg = service.message("agent", "k", "r", "refund", 20000)
+        other = Gateway(service.auth, service.policy, service.provider, mode="enforce+receipt", upstream="2" * 64)
+        with self.assertRaises(PermissionError):
+            self.call(msg, other)
+        self.assertEqual(self.call(msg, service.gateway)["status"], "CONFIRMED")
+        self.assertTrue(service.evidence()["valid"])
+        for item in service.evidence()["receipts"]:
+            self.assertEqual(item["body"]["upstream_read_receipt_sha256"], "1" * 64)

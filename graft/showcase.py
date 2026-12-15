@@ -11,8 +11,8 @@ from pathlib import Path
 from graft import evidence, signing
 from graft.bridge import rpc
 from graft.cascade import Meter
-from graft.gateway import Gateway, intent
-from graft.identity import Authority, Principal, sign_request
+from graft.gateway import Gateway
+from graft.identity import Authority, PolicyGrant, Principal, sign_request
 from graft.ledger import Conflict, Ledger
 from graft.policy import compile_policy, counterexample
 
@@ -225,9 +225,9 @@ PACKS = {
 
 
 class FictionalService:
-    def __init__(self, path, spec, *, upstream=None, clock=None):
+    def __init__(self, path, spec, *, account="owner", upstream=None, clock=None):
         self.policy = compile_policy(spec)
-        self.signer = evidence.Signer(signing._crypto()[0].Ed25519PrivateKey.generate())
+        self.signer = evidence.Signer.ephemeral()
         self.now = 1800000000
         self.ledger = Ledger(path, clock=clock or (lambda: self.now), signer=self.signer)
         self.keys = {}
@@ -242,10 +242,12 @@ class FictionalService:
             ("other", first.role, {"execute/" + tool for tool in self.policy.rules}),
         ]:
             principal = Principal(
-                "acme", "person-" + kid, kid, "service", role, frozenset(scopes), "store", self.now + 3600
+                "acme", "person-" + kid, kid, "service", role, frozenset(scopes), "store", self.now + 3600,
+                frozenset({account}),
             )
             self.keys[kid] = (principal, secrets.token_bytes(32))
-        self.auth = Authority(self.ledger, "store", self.keys)
+        grant = PolicyGrant.pin("publisher", "acme", "store", self.policy, self.now, self.now + 3600)
+        self.auth = Authority(self.ledger, "store", self.keys, grants=[grant])
         self.gateway = Gateway(self.auth, self.policy, self.provider, mode="enforce+receipt", upstream=upstream)
 
     def provider(self, tenant, tx, tool, args):
@@ -267,18 +269,19 @@ class FictionalService:
         req = self.auth_for("admin", "admin", dict(data, policy=self.policy.sha256))
         self.gateway.provision(req, **data)
 
-    def message(self, kid, key, resource, tool, amount, *, approve=False):
+    def message(self, kid, key, resource, tool, amount, *, approve=False, gateway=None):
         msg = {
             "jsonrpc": "2.0",
             "id": key,
             "method": "tools/call",
             "params": {"name": tool, "arguments": {"amount": amount, "unit": self.policy.unit, "resource": resource}},
         }
-        proposal = intent(self.policy, key, msg)
+        gateway = gateway or self.gateway
+        proposal = gateway.intent(key, msg)
         if approve:
-            payload = dict(intent=proposal, requester=self.keys[kid][0].human, expires=self.now + 120)
+            payload = dict(intent=proposal, requester=self.keys[kid][0].human, expires=self.now + 120, executor_kid=kid)
             req = self.auth_for("approver", "approve", payload)
-            self.gateway.approve(req, proposal, payload["requester"], payload["expires"])
+            gateway.approve(req, proposal, payload["requester"], payload["expires"], executor_kid=kid)
         req = self.auth_for(kid, "execute/" + tool, proposal)
         msg["params"]["_meta"] = {"graft": {"auth": asdict(req), "key": key}}
         return msg
@@ -290,12 +293,13 @@ class FictionalService:
 
     def evidence(self):
         receipts = [row["receipt"] for row in self.ledger.history("acme") if row["receipt"]]
-        public = self.signer.public
+        trust = evidence.Trust.pair(self.signer.public, self.signer.execution_public)
         return {
             "receipts": receipts,
             "root": evidence.merkle(receipts) if receipts else None,
-            "public_key": signing.public_line(public),
-            "valid": evidence.verify_chain(receipts, {self.signer.kid: public}, "acme", upstream=self.gateway.upstream),
+            "public_key": signing.public_line(self.signer.public),
+            "execution_public_key": signing.public_line(self.signer.execution_public),
+            "valid": evidence.verify_chain(receipts, trust, "acme", upstream=self.gateway.upstream),
         }
 
 
@@ -313,11 +317,9 @@ def compute_demo(ledger):
 
 
 def run_case(path, name="billing", spec=None):
-    import json
-
     pack = PACKS[name]
     spec = pack.spec(name) if spec is None else spec
-    demo = FictionalService(path, spec)
+    demo = FictionalService(path, spec, account=pack.scope)
     if pack.tool not in demo.policy.rules or pack.unit != demo.policy.unit:
         raise ValueError("the simulation requires the scenario's tool and unit")
     shadow = Gateway(demo.auth, demo.policy, mode="shadow")
@@ -329,10 +331,10 @@ def run_case(path, name="billing", spec=None):
             facts[pack.blocked_fact] = not facts[pack.blocked_fact]
         demo.add(resource, pack.scope, facts, {pack.effect: pack.amount})
         early = demo.review(resource, "close")
+        message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review, gateway=shadow)
+        preview = rpc(shadow, message)["result"]["structuredContent"]
         message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review)
-        preview = json.loads(rpc(shadow, message)["result"]["content"][0]["text"])
-        message = demo.message(kid, resource, resource, pack.tool, pack.amount)
-        result = json.loads(rpc(demo.gateway, message)["result"]["content"][0]["text"])
+        result = rpc(demo.gateway, message)["result"]["structuredContent"]
         if result["status"] == "CONFIRMED" and demo.policy.rules[pack.tool].fulfills == pack.effect:
             demo.review(resource, "verified", pack.effect, "synthetic provider reconciled")
         closed = demo.review(resource, "close")
@@ -351,6 +353,7 @@ def run_case(path, name="billing", spec=None):
                 amount=pack.amount,
                 agent=kid,
                 shadow=preview["status"],
+                shadow_reason=preview["reason"],
                 used=balance["used"],
                 **result,
             )
@@ -372,17 +375,15 @@ def run_case(path, name="billing", spec=None):
 
 def recovery_case(path, name, scenario):
     """Two workers share one customer budget. A lost response requires a provider lookup."""
-    import json
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
     pack = PACKS[name]
-    demo = FictionalService(path, pack.spec(name))
+    demo = FictionalService(path, pack.spec(name), account=pack.scope)
 
-    def submit(resource, kid):
-        message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review)
-        reply = rpc(demo.gateway, message)
-        return json.loads(reply["result"]["content"][0]["text"])
+    def submit(resource, kid, *, retry=False):
+        message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review and not retry)
+        return rpc(demo.gateway, message)["result"]["structuredContent"]
 
     demo.add("A", pack.scope, pack.facts, {pack.effect: pack.amount})
     demo.add("B", pack.scope, pack.facts, {pack.effect: pack.amount})
@@ -405,7 +406,7 @@ def recovery_case(path, name, scenario):
         demo.gateway.provider = lost
         unknown = submit("A", "agent")
         blocked = demo.review("A", "close")
-        replay = submit("A", "agent")
+        replay = submit("A", "agent", retry=True)
         tx = unknown["tx"]
         auth = demo.auth_for("reviewer", "reconcile", {"tx": tx})
         result = demo.gateway.reconcile(auth, tx, lambda tenant, key: demo.provider_log[tenant, key])
@@ -429,11 +430,7 @@ def recovery_case(path, name, scenario):
 
 
 def isolated(name, spec=None, *, scenario="standard"):
-    scratch = Path.cwd() / ".graft-scratch"
-    if scratch.is_symlink():
-        raise ValueError("unsafe scratch")
-    scratch.mkdir(mode=0o700, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+    with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "showcase.db"
         if scenario != "standard":
             if spec is not None:
