@@ -1,10 +1,17 @@
 """Small synthetic contracts for authenticated custody, recovery and policy semantics."""
 
 import copy
+import hashlib
+import http.client
 import importlib.util
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from http.server import HTTPServer
 from pathlib import Path
+from threading import Thread
 
 from graft import evidence, policy
 from graft.bridge import rpc
@@ -14,6 +21,7 @@ from graft.guard import canonical
 from graft.identity import Request, sign_request
 from graft.ledger import Conflict, Ledger
 from graft.showcase import PACKS, FictionalService, isolated, run_case
+from graft.studio import ASSETS, Handler
 
 
 class Compiler(unittest.TestCase):
@@ -240,3 +248,128 @@ class Enterprise(unittest.TestCase):
         self.assertTrue(service.evidence()["valid"])
         for item in service.evidence()["receipts"]:
             self.assertEqual(item["body"]["upstream_read_receipt_sha256"], "1" * 64)
+
+
+class Studio(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        class QuietHandler(Handler):
+            def log_message(self, *args):
+                pass
+
+        cls.server = HTTPServer(("127.0.0.1", 0), QuietHandler)
+        cls.addClassCleanup(cls.server.server_close)
+        worker = Thread(target=cls.server.serve_forever, kwargs={"poll_interval": 0.02})
+        worker.start()
+        cls.addClassCleanup(worker.join)
+        cls.addClassCleanup(cls.server.shutdown)
+
+    def request(self, path, body=None, *, status=200, headers=None):
+        conn = http.client.HTTPConnection(*self.server.server_address, timeout=10)
+        try:
+            if isinstance(body, dict):
+                body = canonical(body)
+            conn.request("GET" if body is None else "POST", path, body,
+                         {"Content-Type": "application/json", **(headers or {})})
+            response = conn.getresponse()
+            raw = response.read()
+            self.assertEqual(response.status, status, raw[:400])
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
+            return json.loads(raw) if response.headers.get_content_type() == "application/json" else raw
+        finally:
+            conn.close()
+
+    def test_assets_and_request_boundaries(self):
+        for path in ASSETS:
+            self.assertTrue(self.request(path))
+        self.assertIn(b"Read-to-Write Observatory", self.request("/"))
+        self.assertIn(b"/observatory.js", self.request("/"))
+        self.assertEqual(set(self.request("/packs")), set(PACKS))
+        self.request("/../studio.py", status=404)
+        self.request("/", headers={"Host": "invalid.example"}, status=403)
+        self.request("/", headers={"Origin": "https://invalid.example"}, status=403)
+        self.request("/observatory", {}, headers={"Sec-Fetch-Site": "cross-site"}, status=403)
+        self.request("/observatory", {}, headers={"Content-Type": "text/plain"}, status=403)
+        self.request("/observatory", b" " * 32769, status=413)
+        self.request("/observatory", b'{"mode":"clean","mode":"tamper"}', status=400)
+        self.request("/observatory", {"mode": "unknown"}, status=400)
+        self.request("/observatory", {"mode": "clean", "url": "unregistered"}, status=400)
+        self.request("/simulate", {"scenario": "billing", "source": '{"id":0,"id":1}'}, status=400)
+        self.request("/recovery", {"scenario": "billing", "fault": "standard"}, status=400)
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_policy_drafts_and_recovery_use_independent_ledgers(self):
+        spec = PACKS["billing"].spec("billing")
+        spec["limit"] = 45000
+        data = self.request("/simulate", {"scenario": "billing", "source": json.dumps(spec)})
+        self.assertTrue(data["diff"]["migration_required"])
+        self.assertEqual(data["transactions"][-1]["used"], 40000)
+        self.assertEqual(data["transactions"][-1]["shadow"], "WOULD_ALLOW")
+        self.assertTrue(data["evidence"]["valid"])
+        self.assertEqual(len(evidence.decode(canonical(data["evidence"]["receipts"]))), 4)
+        lost = self.request("/recovery", {"scenario": "billing", "fault": "lost-reply"})
+        self.assertEqual(lost["exposure"]["used"], 20000)
+        self.assertTrue(lost["experiment"]["retry"]["replay"])
+        self.assertEqual(lost["provider_records"], 1)
+
+    @staticmethod
+    def read(data, receipt):
+        from graft.ifc import ReadTrust, verify_read
+
+        pub = data["public_keys"]
+        body = json.loads(receipt)["body"]
+        trust = ReadTrust(bytes.fromhex(pub["reader"]), data["source"]["sha256"], body["scope_policy_sha256"],
+                          label_authority=bytes.fromhex(pub["labels"]))
+        return verify_read(receipt, data["leaves"].encode(), trust, session=body["session"],
+                           labels=data["signed_labels"].encode())
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_confirmed_trace_round_trips_through_the_cli(self):
+        from graft.cli import main
+
+        data = self.request("/observatory", {"mode": "clean"})
+        read = self.read(data, data["read_receipt"].encode())
+        self.assertEqual(read.upstream, data["ifc"]["upstream"])
+        self.assertEqual(read.merkle_root, data["ifc"]["merkle_root"])
+        self.assertEqual(len(read.spans), len(data["source"]["spans"]))
+        for span in data["source"]["spans"]:
+            raw = span["artifact"].encode()
+            self.assertEqual((span["sha256"], span["start"], span["end"]),
+                             (hashlib.sha256(raw).hexdigest(), 0, len(raw)))
+            self.assertIn((span["sha256"], span["start"], span["end"]), read.spans)
+        self.assertEqual(data["authorization"]["body"]["upstream_read_receipt_sha256"], read.upstream)
+        self.assertEqual(data["execution"]["body"]["upstream_read_receipt_sha256"], read.upstream)
+        with tempfile.TemporaryDirectory() as tmp:
+            trust, chain = Path(tmp) / "trust.json", Path(tmp) / "chain.json"
+            chain.write_bytes(data["chain_canonical"].encode())
+            trust.write_text(json.dumps(data["trust"], indent=2))
+            with redirect_stdout(io.StringIO()) as output:
+                status = main(["verify-chain", str(chain), "--trust", str(trust), "--tenant", data["tenant"],
+                               "--root", data["verification"]["chain_root"], "--upstream", read.upstream,
+                               "--confirmed"])
+            self.assertEqual(status, 0)
+            self.assertTrue(json.loads(output.getvalue())["valid"])
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_tampering_and_injection_have_distinct_evidence(self):
+        corrupted = self.request("/observatory", {"mode": "tamper"})
+        raw = bytearray(corrupted["read_receipt"].encode())
+        self.assertFalse(corrupted["verification"]["read"])
+        self.assertEqual(corrupted["dispatches"], 0)
+        self.assertIsNone(corrupted["reservation"])
+        with self.assertRaises(ValueError):
+            self.read(corrupted, bytes(raw))
+        self.assertEqual(corrupted["tamper"]["xor"], 1)
+        raw[corrupted["tamper"]["byte_index"]] ^= 1
+        self.read(corrupted, bytes(raw))
+        injected = self.request("/observatory", {"mode": "injection"})
+        self.assertTrue(injected["verification"]["read"])
+        self.assertFalse(injected["ifc"]["allowed"])
+        self.assertIsNone(injected["authorization"])
+        self.assertEqual(injected["dispatches"], 0)
+        approved = self.request("/observatory", {"mode": "step_up"})
+        self.assertEqual(injected["ifc"]["merkle_root"], approved["ifc"]["merkle_root"])
+        self.assertTrue(approved["step_up_mandate"])
+        self.assertTrue(approved["verification"]["confirmed"])
+        self.assertEqual(approved["dispatches"], 1)
