@@ -298,6 +298,25 @@ class ClientTests(Protocols, unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(first.resource)
         self.verify(complete=False)
 
+    async def test_repeat_checkout_does_not_probe_completed_order(self):
+        checkout = route("acp")
+        client = await self.http(checkout)
+        first = await client.pay(self.subject, checkout, self.envelope)
+        second = await client.pay(self.subject, checkout, self.envelope)
+        other = replace(checkout, url="https://shop.example/checkout_sessions/cs_other")
+        changed = await client.pay(self.subject, other, self.envelope)
+        self.assertEqual(first.decision.status, "CONFIRMED")
+        self.assertEqual((second.decision.replay, second.decision.tx), (True, first.decision.tx))
+        self.assertEqual(changed.decision.status, "DENIED")
+        self.assertEqual((len(self.probes), len(self.submissions)), (1, 1))
+
+    async def test_bad_intent_cannot_reach_merchant(self):
+        client = await self.http(route())
+        rejected = await client.pay(self.subject, route(), dict(self.envelope, signature=""))
+        self.assertEqual(rejected.decision.reason, "invalid_mandate")
+        self.assertFalse(self.probes)
+        self.assertFalse(self.submissions)
+
     async def test_independent_provider_evidence_required(self):
         def wrong(tx, q, ref):
             return self.proof(tx, q, ref + "other")
@@ -379,6 +398,9 @@ class ClientTests(Protocols, unittest.IsolatedAsyncioTestCase):
             http.headers["Authorization"] = "operator"
             for bad in ({"url": route().url}, {"product": "buy", "amount": 1}, {"product": "absent"}):
                 self.assertEqual((await http.post("/pay", json=bad)).status_code, 400)
+            invalid = (b'{"jsonrpc":"2.0","id":"\\ud800","method":"tools/call",'
+                       b'"params":{"name":"buy","arguments":{}}}')
+            self.assertEqual((await http.post("/mcp", content=invalid)).status_code, 400)
             self.assertFalse(self.probes)
             response = await http.post("/pay", json={"product": "buy"})
             self.assertEqual(response.json()["status"], "CONFIRMED")

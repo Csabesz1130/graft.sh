@@ -103,11 +103,14 @@ class Route:
     def merchant(self):
         return merchant(self.url)
 
+    @property
+    def commitment(self):
+        return digest({**asdict(self), "arguments": strict_json(self.arguments)})
+
     def quote(self, terms, amount, *, challenge=None, expires=None):
-        config = {**asdict(self), "arguments": strict_json(self.arguments)}
         return Quote(
             self.protocol, self.url, self.sku, self.category, self.currency, amount, self.payee,
-            challenge, expires, digest([config, terms]), self.tool,
+            challenge, expires, digest([self.commitment, terms]), self.tool,
         )
 
 

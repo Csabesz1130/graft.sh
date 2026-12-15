@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from graft import signing
 from graft.guard import canonical, digest
+from graft.ifc.receipt import check_ed, pinned
 from graft.ledger import identifier, integer
 
 DOMAIN = b"graft payguard open payment intent v1\n"
@@ -186,10 +187,10 @@ class Mandate:
             if type(encoded) is not str or len(encoded) != 88 or expected != canonical(body):
                 raise ValueError
             signature = base64.b64decode(encoded, validate=True)
-            if base64.b64encode(signature).decode() != encoded:
+            if len(signature) != 64 or base64.b64encode(signature).decode() != encoded:
                 raise ValueError
-            if not signing.verify(public, DOMAIN + expected, signature):
-                raise ValueError
+            pinned(public)
+            check_ed(public, signature, DOMAIN + expected)
             return mandate
         except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError, OverflowError):
             raise PermissionError("invalid payment mandate") from None

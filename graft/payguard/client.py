@@ -78,9 +78,9 @@ class PaymentClient:
         """Probe an operator-registered route only after verifying mandate scope and read-side permissions."""
         if type(route) is not wire.Route or type(subject) is not Subject:
             raise TypeError("registered route and subject required")
-        why = self.guard._probe(subject, route, envelope)
-        if why:
-            return PaymentResult(Decision("", "DENIED", why, 0))
+        prior = self.guard._probe(subject, route, envelope)
+        if prior is not None:
+            return PaymentResult(prior)
         try:
             offer = wire.challenge(route, *await self._send(route))
         except _INVALID:
@@ -95,7 +95,7 @@ class PaymentClient:
             quote = offer.quote
         except _INVALID:
             return PaymentResult(Decision("", "DENIED", "invalid_challenge", 0))
-        decision, validity = self.guard._dispatch(subject, quote, envelope)
+        decision, validity = self.guard._dispatch(subject, quote, envelope, route_sha256=offer.route.commitment)
         if validity is None:
             return PaymentResult(decision)
         issued, expires = validity
@@ -150,9 +150,10 @@ class PaymentGateway:
             event = await receive()
             if event["type"] != "http.request":
                 raise ValueError("incomplete request")
-            raw.extend(event.get("body", b""))
-            if len(raw) > wire.MAX_HEADER:
+            chunk = event.get("body", b"")
+            if len(raw) + len(chunk) > wire.MAX_HEADER:
                 return 413, {"error": "request too large"}
+            raw.extend(chunk)
             if not event.get("more_body", False):
                 break
         data = bytes(raw)
@@ -165,6 +166,9 @@ class PaymentGateway:
                 or set(obj["params"]) != {"name", "arguments"} or obj["params"]["arguments"] != {}
             ):
                 raise ValueError("unsupported MCP payment call")
+            # Reject unencodable IDs before a payment could succeed and its response fail to serialize.
+            if isinstance(obj["id"], str) and len(obj["id"].encode("utf-8")) > 256:
+                raise ValueError("MCP request ID too long")
             name = obj["params"]["name"]
         else:
             if set(obj) != {"product"}:

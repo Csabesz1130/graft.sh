@@ -11,6 +11,7 @@ from graft import ifc as flow
 from graft import signing
 from graft.gateway import UnknownOutcome, validate_ack
 from graft.guard import digest
+from graft.ifc.receipt import pinned as check_public
 from graft.ledger import HELD, Budget, Conflict, Decision, identifier
 
 from .model import Limits, Mandate, Quote, Subject
@@ -95,8 +96,7 @@ class PayGuard:
             raise ValueError("payment policy and trusted user keys required")
         for human, public in self.user_keys.items():
             identifier(human)
-            if type(public) is not bytes or signing._public_point(public) is None:
-                raise ValueError("invalid Ed25519 public key")
+            check_public(public)
         if len(set(self.user_keys.values())) != len(self.user_keys):
             raise ValueError("one payment signing key per user required")
         if ifc is not None and not isinstance(ifc, flow.Bound):
@@ -158,22 +158,39 @@ class PayGuard:
         )
 
     def _probe(self, subject, route, envelope):
-        """Do not contact a merchant on behalf of an unauthorized caller or disclose a tainted tool request."""
+        """Prevent unauthorized probes. Replay a known decision without contacting the merchant again."""
         try:
             public = self.user_keys[subject.human]
             mandate = Mandate.verify(envelope, public)
         except (KeyError, PermissionError):
-            return "invalid_mandate"
+            return Decision("", "DENIED", "invalid_mandate", 0)
         with self.ledger.atomic(self.tenant) as (sql, now):
             if not self._active(sql, subject.human, public):
-                return "inactive_payment_authority"
+                return Decision("", "DENIED", "inactive_payment_authority", 0)
             if route.currency != self.limits.currency:
-                return "unsupported_currency"
-            return mandate.check_scope(self.tenant, subject, route, now) or self._flow(
+                return Decision("", "DENIED", "unsupported_currency", 0)
+            why = mandate.check_scope(self.tenant, subject, route, now) or self._flow(
                 sql, now, subject, route, {"probe": route.url}, probe=True,
             )
+            if why:
+                return Decision("", "DENIED", why, 0)
+            row = sql.one(
+                "SELECT * FROM graft_tx WHERE tenant=? AND idem=?",
+                self.tenant, digest(["payguard/1", subject.purchase]),
+            )
+            if row is None:
+                return None
+            context = json.loads(row["context"])
+            if (
+                row["bucket"] != self.budget.bucket or context.get("human") != subject.human
+                or context.get("task") != digest(subject.task) or context.get("route_sha256") != route.commitment
+                or context.get("mandate_sha256") != digest(mandate.body())
+                or context.get("ifc_sha256") != (self.ifc.commitment if self.ifc is not None else None)
+            ):
+                return Decision("", "DENIED", "purchase_changed", 0, True)
+            return Decision(row["tx"], row["status"], row["reason"], row["version"], True)
 
-    def _dispatch(self, subject, quote, envelope):
+    def _dispatch(self, subject, quote, envelope, *, route_sha256=None):
         if type(subject) is not Subject or type(quote) is not Quote:
             raise TypeError("trusted subject and normalized quote required")
         ledger, tenant = self.ledger, self.tenant
@@ -195,6 +212,7 @@ class PayGuard:
             "approver": subject.human if self.ifc is not None and self.ifc.step_up is not None else None,
             "policy_sha256": self.policy_sha256, "policy_version": 1, "task": task,
             "mandate_sha256": digest(mandate.body()), "protocol": quote.protocol, "merchant": quote.merchant,
+            "route_sha256": route_sha256,
             "upstream_read_receipt_sha256": self.ifc.upstream if self.ifc is not None else None,
             "ifc_sha256": self.ifc.commitment if self.ifc is not None else None,
         }
