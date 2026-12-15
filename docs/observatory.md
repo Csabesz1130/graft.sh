@@ -41,10 +41,12 @@ and **Walkthrough** links open the existing private workbench and the guided dem
 
 These commands run in the checkout with the corresponding Steiner files already
 installed. Set `TMPDIR` to a new private scratch directory. The scripts use ephemeral
-test identities and remove their temporary vaults, ledgers and proof files on exit.
+test identities and remove temporary vaults, ledgers and key files on exit. The JSON
+output retains the synthetic public proof material. The optional `--probe` tests
+whether the installed binary allows signing custom reads in a clean configuration.
 
 ```sh
-python -m scripts.steiner_ifc --binary /path/to/steiner-linux-x86_64-musl \
+python -m scripts.steiner_ifc --probe --binary /path/to/steiner-linux-x86_64-musl \
   --verifier /path/to/steiner/verify/verify_receipt.py
 python -m scripts.steiner_hybrid --node /path/to/node \
   --verifier /path/to/steiner/verify/hybrid.mjs
@@ -61,7 +63,7 @@ python -m scripts.steiner_hybrid --node /path/to/node \
   fixed public self-test was signed by the installed Steiner binary. Its locked fixture
   and signed action are separate from the custom vault.
 * Where custom signing is licensed, supply the existing test entitlement via
-  `STEINER_ENTITLEMENT` and add `--native` to the first command. That mode requires
+  `STEINER_ENTITLEMENT` and replace `--probe` with `--native` in the first command. That mode requires
   `steiner receipt create` to emit each custom read. It has no fallback to the fixture
   reader. This path remains to be verified on an entitled host.
 * [Hybrid results](../results/steiner-hybrid.json) cover the opposite direction. Graft
@@ -70,6 +72,16 @@ python -m scripts.steiner_hybrid --node /path/to/node \
   pinned reader, corpus, scope, span commitment and summary, then checks the signed
   timing labels before deciding on the refund. This check requires Node with ML-DSA
   support and the IFC extra. The installed legacy binary did not sign a hybrid receipt.
+
+## Verify the archived public examples
+
+From a checkout with the IFC extra, run `python -m scripts.verify_steiner_samples`.
+No external checkout or network connection is needed. The command checks exact read
+envelopes, leaf commitments, label and human signatures, rule outcomes, authorization
+and execution signatures, and the synthetic provider reference. It evaluates historical
+time at the original decision. A tamper case stores the original valid bytes and applies
+the declared bit change locally. Each verification uses the public test pins in the
+bundle. Real audits require an independently authenticated copy of those pins.
 
 See [IFC trust and freshness](ifc.md) and [payment adapter responsibilities](payguard.md)
 before connecting an application. Every provider result here comes from a test adapter.

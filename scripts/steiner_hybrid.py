@@ -83,6 +83,10 @@ def run(node: Path, verifier: Path):
             "verifier_sha256": hashlib.sha256(verifier.read_bytes()).hexdigest(),
             "receipt_sha256": read.upstream, "spans": len(read.spans), "merkle_root": read.merkle_root,
             "minimum_integrity": read.min_integrity_seen, "checks": rows, "trials": trials, "amount_cents": 18000,
+            "proof": {"receipt": receipt.decode(), "leaves": leaves.decode(), "labels": labels.decode(),
+                      "reader_hex": native.reader.hex(), "pq_public_hex": native.pq_public.hex(),
+                      "label_authority_hex": gate.trust.label_authority.hex(),
+                      "corpus_sha256": native.corpus_sha256, "scope_sha256": native.scope_policy_sha256},
             "limit_cents": 25000, "live_usd": 0,
             "scope": "Steiner checks detached signatures. Graft also checks leaves, pins and labels. Test keys only.",
         }

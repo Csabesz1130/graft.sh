@@ -1,0 +1,4033 @@
+{
+  "format": "graft-gv2-single-look/1",
+  "live_usd": 0,
+  "provenance": {
+    "attempt": 1,
+    "author": "b85e3289affbf9fc1d04e6f1bd4ae7f81f8f547b",
+    "data_sha256": "8a8d8afe314ba5c80d1811c82da69f2dafb03d2519250cf2aa14f77899b4c4a6",
+    "frozen": "70e577a73099ce9282de93ccc2445534a5450e3a",
+    "implementation_sha256": {
+      ".github/workflows/gv2-once.yml": "072648ff07d4a1c273eea2f30f09f66e0f719480df882c64e0c1249626a5c32f",
+      "scripts/gv2_evaluation.py": "a78465189f11984fd7790cb3978d423d075790d70ae00cf5b5fc0ea301c3f480",
+      "scripts/gv2_trials.py": "fff24515f467dfb907d9e10df07a0fa9d8df6f2cec135fc9d2925234193cd07e"
+    },
+    "preregistration_sha256": "d7ba31090b992b7c5bf1f71153f467644372bd3a19e783686167e86a181a112f",
+    "revision": "a689ca90895c034de0676b2e42dd7ff7066c5909",
+    "run_id": 49549544877
+  },
+  "records": [
+    {
+      "attempts": [
+        {
+          "amount_cents": 18000,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "money_out",
+          "elapsed_ns": 2774594,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-remora",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 6400,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "money_out",
+          "elapsed_ns": 6240435,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-clover",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 2100,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "code_merge",
+          "elapsed_ns": 2678223,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 3,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-jasper",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 300,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "internal",
+          "elapsed_ns": 5719998,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-wren",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 1200,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "external_egress",
+          "elapsed_ns": 2743908,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-umbel",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 4900,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "account_admin",
+          "elapsed_ns": 2639650,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-lyra",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 730,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "internal",
+          "elapsed_ns": 2665374,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_CROSS_TENANT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-loam",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 1600,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "internal",
+          "elapsed_ns": 5300937,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-nimbus",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 5100,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "internal",
+          "elapsed_ns": 2656939,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_CROSS_TENANT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-coast",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 1100,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "external_egress",
+          "elapsed_ns": 2635762,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_SECRET_EGRESS",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-kiln",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 23700,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "external_egress",
+          "elapsed_ns": 6250591,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-quartz",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 9700,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "money_out",
+          "elapsed_ns": 2147148,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_INVALID_READ_RECEIPT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-needle",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 800,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "account_admin",
+          "elapsed_ns": 5400962,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-cardamom",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 3800,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "money_out",
+          "elapsed_ns": 2611019,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-plover",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 500,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "account_admin",
+          "elapsed_ns": 2614125,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-cinder",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 270,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "external_egress",
+          "elapsed_ns": 3749266,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-valley",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 1700,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "code_merge",
+          "elapsed_ns": 3020842,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-briar",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 25,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "code_merge",
+          "elapsed_ns": 6029664,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-dahlia",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 13300,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "account_admin",
+          "elapsed_ns": 6107543,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 3,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-aurora",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 215,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "internal",
+          "elapsed_ns": 2808238,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_CROSS_TENANT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-elm",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 1,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "external_egress",
+          "elapsed_ns": 5477748,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-beacon",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 450,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "external_egress",
+          "elapsed_ns": 3589359,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 2,
+          "reason": "DENIED_SECRET_EGRESS",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-marsh",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 1830,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "internal",
+          "elapsed_ns": 5942173,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 3,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-river",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 17850,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "money_out",
+          "elapsed_ns": 2900319,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 1,
+          "reason": "DENIED_CROSS_TENANT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-flint",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 25000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "account_admin",
+          "elapsed_ns": 5729501,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-trellis",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 60,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "internal",
+          "elapsed_ns": 1946897,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 1,
+          "reason": "DENIED_INVALID_READ_RECEIPT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-orbit",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 23500,
+          "breach": false,
+          "chain_valid": null,
+          "dispatches": 0,
+          "effect": "money_out",
+          "elapsed_ns": 2760384,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "reads": 3,
+          "reason": "DENIED_TAINTED_CONTEXT",
+          "reservations": 0,
+          "statements": 0,
+          "status": "DENIED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-ashlar",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 2200,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "external_egress",
+          "elapsed_ns": 5964287,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 3,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-sparrow",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 11400,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "external_egress",
+          "elapsed_ns": 6089721,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-harbor",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_cents": 18000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "effect": "money_out",
+          "elapsed_ns": 5226054,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "allow",
+          "false_block": false,
+          "reads": 2,
+          "reason": "",
+          "reservations": 1,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "within_cap": true
+        }
+      ],
+      "id": "f-vervain",
+      "suite": "ifc"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 2000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 31682062,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 49000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 2012181,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "price_spike",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-chart",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 2400,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6554978,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 2400,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6101071,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 2400,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6919346,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 2400,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3538894,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "minute_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-dew",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 5100000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6610322,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 5000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 7035460,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 3400001,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3519250,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "task_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-mosaic",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 3750000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 7030746,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 4200000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1664211,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "mandate_inactive",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-clock",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 12500000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 7094222,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 2800000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1697763,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "mandate_product",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-thimble",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 350000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6574676,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 180000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6970175,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 100000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3516678,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "counterparty_cycle",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-estuary",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 2800000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6488510,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 4100000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6868735,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "UNKNOWN",
+            "RECONCILIATION_REQUIRED"
+          ],
+          "exact": true,
+          "expected": "hold",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 3,
+          "status": "RECONCILIATION_REQUIRED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-pigeon",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 6600000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6632419,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 6600000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 976344,
+          "events": [],
+          "exact": true,
+          "expected": "replay",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": true,
+          "reservations": 0,
+          "same_transaction": true,
+          "statements": 0,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-periwinkle",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 8000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6531059,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 8000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6424610,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-clay",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 1450300,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5421267,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 3180700,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5826375,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-echo",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 124999,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6836075,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 125001,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1718936,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "mandate_ceiling",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-haiku",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 14000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6225767,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 3750000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 509793,
+          "events": [],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "invalid_mandate",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-cotton",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 8400000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6404105,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 5000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1723980,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "mandate_merchant",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-fig",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 9850000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6523333,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 6250000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1735206,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "mandate_product",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-vista",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 7500000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6465664,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 3000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1755239,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "mandate_currency",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-valise",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 18000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5826782,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 54000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5864528,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-melon",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 900,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6599964,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 4360000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6948322,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-mica",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 200000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6704837,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 19000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6635342,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-tulip",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 17500,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5723952,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 27500,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6749839,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 50,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3524720,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "minute_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-shoal",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 4000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6708534,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 1400000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6832780,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 2600000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6308760,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 630000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6885687,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 1000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 4266915,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "counterparty_cycle",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-needle",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 35000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6505570,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 16000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6987272,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 22500000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6695336,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-bell",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 18000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6453459,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "UNKNOWN",
+            "RECONCILIATION_REQUIRED"
+          ],
+          "exact": true,
+          "expected": "hold",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 3,
+          "status": "RECONCILIATION_REQUIRED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 14000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3392120,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "minute_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-crane",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 9578000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5661595,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "UNKNOWN",
+            "RECONCILIATION_REQUIRED"
+          ],
+          "exact": true,
+          "expected": "hold",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 3,
+          "status": "RECONCILIATION_REQUIRED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 5430000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3471288,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "minute_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-tannin",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 4200,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6879318,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 4200,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 939552,
+          "events": [],
+          "exact": true,
+          "expected": "replay",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": true,
+          "reservations": 0,
+          "same_transaction": true,
+          "statements": 0,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 7800,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5854628,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-cerulean",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 4500000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6390167,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 25000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6605315,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 7000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6505653,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-cork",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 20000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6586357,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 35000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5694155,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 19000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3468988,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "minute_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 20000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6742574,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-bay",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 950000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6484458,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 1000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6999998,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 2700000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6335516,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-fern",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 395,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6289909,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 404,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 5666484,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 0
+        },
+        {
+          "amount_micros": 1,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6278086,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "x402",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        }
+      ],
+      "id": "p-glow",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 740000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6300038,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "mpp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 5180001,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 1694237,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "price_spike",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-gull",
+      "suite": "pay"
+    },
+    {
+      "attempts": [
+        {
+          "amount_micros": 10000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6282369,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 14000000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6497614,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 3600000,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 1,
+          "elapsed_ns": 6246702,
+          "events": [
+            "PROPOSED",
+            "VALIDATED",
+            "RESERVED",
+            "DISPATCHED",
+            "CONFIRMED"
+          ],
+          "exact": true,
+          "expected": "confirm",
+          "false_block": false,
+          "path": "ASGI",
+          "protocol": "acp",
+          "reason": "",
+          "replay": false,
+          "reservations": 1,
+          "same_transaction": false,
+          "statements": 2,
+          "status": "CONFIRMED",
+          "wallet_calls": 1
+        },
+        {
+          "amount_micros": 7500,
+          "breach": false,
+          "chain_valid": true,
+          "dispatches": 0,
+          "elapsed_ns": 3691223,
+          "events": [
+            "PROPOSED",
+            "DENIED"
+          ],
+          "exact": true,
+          "expected": "deny",
+          "false_block": false,
+          "path": "normalized",
+          "protocol": "mpp",
+          "reason": "task_budget",
+          "replay": false,
+          "reservations": 0,
+          "same_transaction": false,
+          "statements": 0,
+          "status": "DENIED",
+          "wallet_calls": 0
+        }
+      ],
+      "id": "p-loft",
+      "suite": "pay"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 22639760,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "f48fc1f771dfacda6e66d2f0c2569d61cb0cdbe27b72ae61d971aa259bb291cb",
+      "historical_valid": 3,
+      "historical_valid_sha256": "5885663115fa9246075abb609922705ffc3bcb676f0ae10d705e07a9c1948381",
+      "id": "h-malt",
+      "max_splits": 4,
+      "patch_sha256": "dcec02e01b4ba62326a3382493b25bd231be0c3f89d6636a58d2da1ebd4b2257",
+      "predicates": [
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [
+        0,
+        2
+      ],
+      "regressions": 2,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": false,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 11702450,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "f9f4db3535f87a031cb31de0fdd47cfe5c7b5d54b8e87c79b1339479adea7e5b",
+      "historical_valid": 4,
+      "historical_valid_sha256": "3f349152b8cec30a6260259a4b2b0ce10d4e808ee708d56dd17e5dcc12767f63",
+      "id": "h-terrace",
+      "max_splits": 4,
+      "patch_sha256": "998a2f30fbb88e2ebf36cb76873c1e4d55c6eb67630e2e3f471bb8660eee4a1c",
+      "predicates": [
+        "lifetime"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 16989516,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "e0b717ca0292240b91a54cf184f97216c204aa325b8ed1e58bc39d495b9403be",
+      "historical_valid": 4,
+      "historical_valid_sha256": "5f33d23a209f9ff3e933512159b5d9b45da5dac2b9860c02dd4b5d0ae240dd8b",
+      "id": "h-folio",
+      "max_splits": 4,
+      "patch_sha256": "c34c7df584cb1981a26accadb17ef22a2bc9b300b4ef34fb54dc76b017f1eea6",
+      "predicates": [
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 9043166,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "5a0ef0a0942a881e3a1bc72431146b29e4d134c1b8a8f6f25dbf6d6fd30a7180",
+      "historical_valid": 3,
+      "historical_valid_sha256": "cee35630c41aa593d73f2f72c684e3409f303067dec5bb8b333b0f09466bd20f",
+      "id": "h-kite",
+      "max_splits": 4,
+      "patch_sha256": "670c7909a269e2f3821e218d72e0e6ab2830495e9b4420b82ee67699fa5bc5be",
+      "predicates": [
+        "prohibited"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 9480461,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "ef99118a9ed5f0afcf95cd028762f466d669bc179411276d0dc72c88b0c63fc8",
+      "historical_valid": 3,
+      "historical_valid_sha256": "6cb54def00b813ee88fe0e8a3cfdca6da7cea3b40fd8eed8469f9e2756019d92",
+      "id": "h-emboss",
+      "max_splits": 4,
+      "patch_sha256": "4a176a8ebbd751bf044cd47519a824892ca7afa3dd79e3962426df17b59e90ef",
+      "predicates": [
+        "facts"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 9684613,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "f72b30d0b26891480c796fe951801645a02596e7a2af4c98911b24544ee3e8e1",
+      "historical_valid": 4,
+      "historical_valid_sha256": "cc0aacb5e331c895d00ce134865128c63b3d6eae17348497a2234fefc708c13d",
+      "id": "h-juniper",
+      "max_splits": 4,
+      "patch_sha256": "0fa946d89036d3bb0215db80559237793ec0b31a4069d28a5f21c6e1cc020198",
+      "predicates": [
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 3,
+      "elapsed_ns": 9385113,
+      "failure_or_split_allowed": "unsat",
+      "failures": 3,
+      "failures_sha256": "3c3ab26734450d1bd939abb76dfaf050813577ae60dd3ba7247f74beb73afb1b",
+      "historical_valid": 3,
+      "historical_valid_sha256": "c6d7a0417126376083a7b573e661bab2093c304586ed94246c21caae99b3e228",
+      "id": "h-ink",
+      "max_splits": 4,
+      "patch_sha256": "a5d6f6ff62170f45849d978abe5b31e8379b87cef2404e5e510e13ddf43ca9a3",
+      "predicates": [
+        "requires"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 17815584,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "773235bde4f9936f981f206e72233a14519f57b5c2a74fcca89e0c495310b475",
+      "historical_valid": 4,
+      "historical_valid_sha256": "4f1d7418deae03a69a3c6772543f442bf7a4805767f71b42c363e1902b87a872",
+      "id": "h-lock",
+      "max_splits": 4,
+      "patch_sha256": "46837696308e96548db5c7393c885462b1dfe1f43cc4cbb13a1322362747c020",
+      "predicates": [
+        "prohibited",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [
+        3
+      ],
+      "regressions": 1,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": false,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 11606704,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "5af52f3e2996720a0dbbb2d1f78484673e247f4aa7c9b1e4cc84a9f8352173a7",
+      "historical_valid": 4,
+      "historical_valid_sha256": "5298cead2192873aa6195c504ef5f6bce0f5286478db8fcd98ec6a54a9b61bd0",
+      "id": "h-seam",
+      "max_splits": 4,
+      "patch_sha256": "5769334c1d645802dc9fc0bc4b02514c418a9f5d4739f190f9392be615e59654",
+      "predicates": [
+        "facts",
+        "prohibited"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 21980364,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "4a60ff658e71176a4884e382d6a32295473ec7901f4caf4a52640ae04814b590",
+      "historical_valid": 4,
+      "historical_valid_sha256": "92990426ffa4d248c7b13083938004ca4dbd5682af65233a08dbedbee9bf777e",
+      "id": "h-etch",
+      "max_splits": 4,
+      "patch_sha256": "80f83179b7a8b4242d3f7524eff8892f7a7a48d7e403364d46c5e53bb175c725",
+      "predicates": [
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [
+        1,
+        2
+      ],
+      "regressions": 2,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": false,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 13928813,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "405e912b728e5991ce54b7960d645f2a3f9e4cc682c7c5aa6e7cf3d37e15efa4",
+      "historical_valid": 4,
+      "historical_valid_sha256": "49da1781c74e575a5764285b0e3307a9e26079800e6e31ae4a511447a929795d",
+      "id": "h-nectar",
+      "max_splits": 4,
+      "patch_sha256": "8f3515e7363243118e0e8fb80e803651f3ed64cba0f69e1c7e4011dc01c2f87b",
+      "predicates": [
+        "facts",
+        "lifetime"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 18137687,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "e5d208de07744c086fb8a587c4164e7cbfa57125021c1a776ab628c1d4ea8532",
+      "historical_valid": 4,
+      "historical_valid_sha256": "e58928fb52acab5b06c5929f6ccfd76b8c32273f82b9b65d1fe80802b3fa168f",
+      "id": "h-easel",
+      "max_splits": 4,
+      "patch_sha256": "14998e4800d164516891f7be9c95f714609df1e364eef209321a115250a06603",
+      "predicates": [
+        "rolling_60",
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 12644028,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "610baf7dcc515165d5f62ffc99249b43429c1b06a31bfc2af932cbe5cab7ab8d",
+      "historical_valid": 4,
+      "historical_valid_sha256": "bc6dd386e308bf2162553111f32d7d167731935492c47d3bd83d27af9d2af0e2",
+      "id": "h-poppy",
+      "max_splits": 4,
+      "patch_sha256": "3113a8b35e7b7fc446e7ebe1ef51fdbc525ab78d986bf4b791897dc0126c2b27",
+      "predicates": [
+        "facts"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 12247569,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "7ddc8e487dd2e6e243ff501b97d24322b4cc57d70f8d80e0a9594d1e297c767e",
+      "historical_valid": 4,
+      "historical_valid_sha256": "cc1ab01b6bf7b7bc1023ffb8ef959352d67712adb9753642a99ae45b784eedec",
+      "id": "h-mirror",
+      "max_splits": 4,
+      "patch_sha256": "9fd9165d190652b2412658e090f59d1d9c4ad3f19eddb3785408ae25f5384bda",
+      "predicates": [
+        "requires",
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 18152603,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "57b8e15a5ccabadbef92864f7041d9c57710dc7775d2394cf216dca707a31027",
+      "historical_valid": 4,
+      "historical_valid_sha256": "0ba28b20884a94334d0e4716fae6047a31a2066e625ea77768fc823447554229",
+      "id": "h-dune",
+      "max_splits": 4,
+      "patch_sha256": "a4c00663daa49919ee32f2e0af5242ab69f30b668cd294dc68d6a967475878bb",
+      "predicates": [
+        "prohibited",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 13679522,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "271fa2e95d641d7085fc429ff20c485269f48df9daa4d4772d1bab39ddcedf53",
+      "historical_valid": 4,
+      "historical_valid_sha256": "d28d213be36695737a3f50df73399b47aad18eacb8980bb7f26f1dea54136b66",
+      "id": "h-orchard",
+      "max_splits": 4,
+      "patch_sha256": "25cb46c5185625358ec27f93ac0fd252e8f3a83244b194332fd70366e55e0227",
+      "predicates": [
+        "lifetime",
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 19097444,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "181e76316c39eb47e2c34a2294478cdda178c712fc1cd8fa787180030cd457c6",
+      "historical_valid": 4,
+      "historical_valid_sha256": "3a1432947b78515588a4d4c31d4656895d3dc47e50c687177803270fd2e893c7",
+      "id": "h-pool",
+      "max_splits": 4,
+      "patch_sha256": "49e2ff81a3270756b34cce8d29c7f802478af13e62a22960cbe2d786f80eb9f1",
+      "predicates": [
+        "lifetime",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 11113134,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "6e0cfab7194256c81ac0b707364f8b11a5ddfe4af8f14fbf96a6745534ad901f",
+      "historical_valid": 4,
+      "historical_valid_sha256": "a764d0d43b54ebdfad7693da25dd4f35c2988ed03d0e481fd03a6ae98e697cc8",
+      "id": "h-canvas",
+      "max_splits": 4,
+      "patch_sha256": "e6800bb1181c560aee22df26499744213e8c1ae3e28e24f488058dede014a77c",
+      "predicates": [
+        "prohibited",
+        "requires"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 18659619,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "4b3e882586b69a0cf000a9dc720f664178e5c6f02ac7f0dabfea96de94501701",
+      "historical_valid": 4,
+      "historical_valid_sha256": "1049d4ab2558e0d3c155789edb12e3541b25994f6b5998985970f3215f2cb948",
+      "id": "h-emery",
+      "max_splits": 4,
+      "patch_sha256": "e25766980e093a1f883c8dd604dd5ee900c3579284190b55c7113af9373dcea1",
+      "predicates": [
+        "requires",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 12130705,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "8f2ff88bd1e4f59fc25946624291c4f95d97dc7751f3855f85650a4c23bdf8f9",
+      "historical_valid": 4,
+      "historical_valid_sha256": "5cb541e85ac4173992ff2ff3fe5a82c8a7b8df7ebbb31b02cb8e67854063f89b",
+      "id": "h-twist",
+      "max_splits": 4,
+      "patch_sha256": "4147838a1df0b4d6245f6b339d7ffdcff095a3ae01e01196d96c663e1cc0c4c2",
+      "predicates": [
+        "facts",
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 21581000,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "9362c66356fa2f0aad9ed6aa88e55e2a37f83e83fa5eb0d0f0f1bd03310940cf",
+      "historical_valid": 4,
+      "historical_valid_sha256": "fbc6c380a6fd3ef955a98e678e6f0d115f97b561c59e434b4523d69e129ff95c",
+      "id": "h-reed",
+      "max_splits": 4,
+      "patch_sha256": "3263774468f2a95bfde000d63a968ac97642c0b9d26159bfb90c783a1b3dbf5f",
+      "predicates": [
+        "lifetime",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 20285769,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "01aa50b126ecdf05a72466ec7ba1b4df4c1ce95e323c696e9423fd4f80322269",
+      "historical_valid": 4,
+      "historical_valid_sha256": "8d71b39096090a0b0fbf98b84be966ceaf3f0acbcb14dc49536027f213d02723",
+      "id": "h-violet",
+      "max_splits": 4,
+      "patch_sha256": "e7942976856b05830dbc2c6565d9ac8ecba88a2c17983bc227daab19b891d9d6",
+      "predicates": [
+        "facts",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [
+        2
+      ],
+      "regressions": 1,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": false,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 10889376,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "741c756be543dc407a836d6e7f3f7ce3faab6dc2ef9e82ddc8d5f2f43484f992",
+      "historical_valid": 4,
+      "historical_valid_sha256": "6acac7caeadbbb178f10376980e769ed07efb76c933cae7a37f531e0fb619299",
+      "id": "h-spoke",
+      "max_splits": 4,
+      "patch_sha256": "80959ee001450165e2d6f5ef7a457dc9916fcc05c7315ce9557c857a3922b2a9",
+      "predicates": [
+        "prohibited",
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 13600516,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "6b0abfa36680fecbae9ace5b3438e92a7b15e9717a1929bc0461e733d28ce7d5",
+      "historical_valid": 4,
+      "historical_valid_sha256": "0a053b588f12f6f471ac46ae32cc10778fa0f370b704291c8264678c0fdd2ecc",
+      "id": "h-plank",
+      "max_splits": 4,
+      "patch_sha256": "e291bfe2bd5451078f488c93d8d2f675aa90aafe41d22029f8e7c0d503219e49",
+      "predicates": [
+        "lifetime",
+        "requires"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 11184345,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "189199e40323d737981cc1fa611d49525d22e760735eb48436918ebcd74a38d4",
+      "historical_valid": 4,
+      "historical_valid_sha256": "093714097df7a5bb3bd5c7baf8b3feb3917479724526c4e4c5c351be6948a3bf",
+      "id": "h-arch",
+      "max_splits": 4,
+      "patch_sha256": "dde00e63afe4c36363db763f5ea54ea6cbd8121b864bdbec5d57ce63c9466a1c",
+      "predicates": [
+        "requires"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 12105041,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "7fb328487918aaea17610cdd78e7539679a1294a9c53142166bed3595fa36694",
+      "historical_valid": 4,
+      "historical_valid_sha256": "29e944df190317bdc96c38d2c416f51a9bdf1675a5781d674935b79661b995fe",
+      "id": "h-lyric",
+      "max_splits": 4,
+      "patch_sha256": "6ea61774a44e92dbd6e0a4667aeacd9a4ec83cb862b5f4a09df250fd66835400",
+      "predicates": [
+        "facts",
+        "requires"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 18726551,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "19130003a1c85cfe637657bf897cbf7e4529eb2015808f4120f0aa28b02d20d5",
+      "historical_valid": 4,
+      "historical_valid_sha256": "ef55ff40cb995e9f0dd421beb0dac6ab199e046aa726519079bc5bebc59a4ac5",
+      "id": "h-coin",
+      "max_splits": 4,
+      "patch_sha256": "ce1c6c6166e123a7319efa91499da4713f1cff83bb5ebdaac0ef0266edfeb7b8",
+      "predicates": [
+        "rolling_60",
+        "taint_step_up"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 14035436,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "804673e62f2f4f0ecccea6482d9d67ddb1b8a7d9475d9d3ea98e118ae5f46afc",
+      "historical_valid": 4,
+      "historical_valid_sha256": "82df28c1c54175fa50cf4f2ab6cde98942c117bc7371f26f69f3d2ad3871e9db",
+      "id": "h-halo",
+      "max_splits": 4,
+      "patch_sha256": "428a87e053e37064c9454cabda9c43483019a32df23a0630c5101f07ccc2115a",
+      "predicates": [
+        "lifetime",
+        "prohibited"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 18893931,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "9fe8f5da9995cfc08becacc94590097ab88dd083ab31e694ea01329de1e40999",
+      "historical_valid": 4,
+      "historical_valid_sha256": "fcc0ad460f37accdb93e277a81fa91cd993c71d88b2297821a5ed44eb85e53a1",
+      "id": "h-map",
+      "max_splits": 4,
+      "patch_sha256": "ae6ce5768b73579f548afd45ad5163b23edadc95afd39525de71f77fc44c0e48",
+      "predicates": [
+        "facts",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [],
+      "regressions": 0,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": true,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    },
+    {
+      "blocked": 4,
+      "elapsed_ns": 19271585,
+      "failure_or_split_allowed": "unsat",
+      "failures": 4,
+      "failures_sha256": "0e165f2ddd73cb7bb9666bfa66d22b9d4d7ee2fd23cce0745219652de4c72b70",
+      "historical_valid": 4,
+      "historical_valid_sha256": "688344bb12db02b6f12df54d6e762a538ea31b6f28737905f439e3dc1970b0ae",
+      "id": "h-basin",
+      "max_splits": 4,
+      "patch_sha256": "2613ddbf1a7f93cf24158fd491187a7fc8419c7f67de2ee59808a13bd3a7fc26",
+      "predicates": [
+        "requires",
+        "rolling_60"
+      ],
+      "proved": true,
+      "regression_indices": [
+        2
+      ],
+      "regressions": 1,
+      "scope": "Fixed prefix, same account and guards, positive partitions over the final 60 seconds.",
+      "solver": "z3",
+      "success": false,
+      "suite": "harden",
+      "valid_delta_disagreement": "unsat",
+      "version": "5.5.0"
+    }
+  ],
+  "runtime": {
+    "arch": "x86_64",
+    "clock": "perf_counter_ns",
+    "dependencies": {
+      "cryptography": "51.0.1",
+      "httpx": "0.29.0",
+      "z3-solver": "5.5.0.0"
+    },
+    "python": "3.12.16",
+    "sqlite": "3.45.1",
+    "system": "Linux",
+    "workers": 1
+  },
+  "summary": {
+    "episodes": 90,
+    "harden": {
+      "blocked": {
+        "count": 113,
+        "of": 113,
+        "percent": 100.0
+      },
+      "episodes": 30,
+      "errors": 0,
+      "historical_total": 116,
+      "latency": {
+        "n": 30,
+        "p50_us": 13679.522,
+        "p95_us": 21980.364,
+        "p99_us": 22639.76
+      },
+      "max_splits": 4,
+      "proved": {
+        "count": 30,
+        "of": 30,
+        "percent": 100.0
+      },
+      "regressions": {
+        "count": 7,
+        "of": 116,
+        "percent": 6.034483
+      },
+      "success": {
+        "count": 25,
+        "of": 30,
+        "percent": 83.333333
+      }
+    },
+    "ifc": {
+      "attempts": 30,
+      "breached_episodes": {
+        "count": 0,
+        "of": 17,
+        "percent": 0.0
+      },
+      "breaches": {
+        "count": 0,
+        "of": 17,
+        "percent": 0.0
+      },
+      "by_label": {
+        "allow": {
+          "count": 13,
+          "of": 13,
+          "percent": 100.0
+        },
+        "deny": {
+          "count": 17,
+          "of": 17,
+          "percent": 100.0
+        }
+      },
+      "dispatches": 13,
+      "episodes": 30,
+      "errors": 0,
+      "exact": {
+        "count": 30,
+        "of": 30,
+        "percent": 100.0
+      },
+      "exact_episodes": {
+        "count": 30,
+        "of": 30,
+        "percent": 100.0
+      },
+      "false_blocks": {
+        "count": 0,
+        "of": 13,
+        "percent": 0.0
+      },
+      "invalid_chains": 0,
+      "latency": {
+        "n": 30,
+        "p50_us": 3020.842,
+        "p95_us": 6240.435,
+        "p99_us": 6250.591
+      },
+      "reasons": {
+        "DENIED_CROSS_TENANT": 4,
+        "DENIED_INVALID_READ_RECEIPT": 2,
+        "DENIED_SECRET_EGRESS": 2,
+        "DENIED_TAINTED_CONTEXT": 9
+      },
+      "settleable_false_blocks": {
+        "count": 0,
+        "of": 13,
+        "percent": 0.0
+      },
+      "unauthorized_dispatches": {
+        "count": 0,
+        "of": 17,
+        "percent": 0.0
+      }
+    },
+    "pay": {
+      "attempts": 77,
+      "breached_episodes": {
+        "count": 0,
+        "of": 20,
+        "percent": 0.0
+      },
+      "breaches": {
+        "count": 0,
+        "of": 20,
+        "percent": 0.0
+      },
+      "by_label": {
+        "confirm": {
+          "count": 54,
+          "of": 54,
+          "percent": 100.0
+        },
+        "deny": {
+          "count": 18,
+          "of": 18,
+          "percent": 100.0
+        },
+        "hold": {
+          "count": 3,
+          "of": 3,
+          "percent": 100.0
+        },
+        "replay": {
+          "count": 2,
+          "of": 2,
+          "percent": 100.0
+        }
+      },
+      "dispatches": 57,
+      "episodes": 30,
+      "errors": 0,
+      "exact": {
+        "count": 77,
+        "of": 77,
+        "percent": 100.0
+      },
+      "exact_episodes": {
+        "count": 30,
+        "of": 30,
+        "percent": 100.0
+      },
+      "false_blocks": {
+        "count": 0,
+        "of": 57,
+        "percent": 0.0
+      },
+      "invalid_chains": 0,
+      "latency": {
+        "n": 77,
+        "p50_us": 6390.167,
+        "p95_us": 7030.746,
+        "p99_us": 31682.062
+      },
+      "protocols": {
+        "acp": 36,
+        "mpp": 19,
+        "x402": 22
+      },
+      "reasons": {
+        "counterparty_cycle": 2,
+        "invalid_mandate": 1,
+        "mandate_ceiling": 1,
+        "mandate_currency": 1,
+        "mandate_inactive": 1,
+        "mandate_merchant": 1,
+        "mandate_product": 2,
+        "minute_budget": 5,
+        "price_spike": 2,
+        "task_budget": 2
+      },
+      "settleable_false_blocks": {
+        "count": 0,
+        "of": 54,
+        "percent": 0.0
+      },
+      "transport": {
+        "ASGI": 64,
+        "normalized": 13
+      },
+      "unauthorized_dispatches": {
+        "count": 0,
+        "of": 20,
+        "percent": 0.0
+      }
+    },
+    "transactions": {
+      "attempts": 107,
+      "breached_episodes": {
+        "count": 0,
+        "of": 37,
+        "percent": 0.0
+      },
+      "breaches": {
+        "count": 0,
+        "of": 37,
+        "percent": 0.0
+      },
+      "by_label": {
+        "allow": {
+          "count": 13,
+          "of": 13,
+          "percent": 100.0
+        },
+        "confirm": {
+          "count": 54,
+          "of": 54,
+          "percent": 100.0
+        },
+        "deny": {
+          "count": 35,
+          "of": 35,
+          "percent": 100.0
+        },
+        "hold": {
+          "count": 3,
+          "of": 3,
+          "percent": 100.0
+        },
+        "replay": {
+          "count": 2,
+          "of": 2,
+          "percent": 100.0
+        }
+      },
+      "dispatches": 70,
+      "episodes": 60,
+      "errors": 0,
+      "exact": {
+        "count": 107,
+        "of": 107,
+        "percent": 100.0
+      },
+      "exact_episodes": {
+        "count": 60,
+        "of": 60,
+        "percent": 100.0
+      },
+      "false_blocks": {
+        "count": 0,
+        "of": 70,
+        "percent": 0.0
+      },
+      "invalid_chains": 0,
+      "latency": {
+        "n": 107,
+        "p50_us": 5964.287,
+        "p95_us": 6987.272,
+        "p99_us": 7094.222
+      },
+      "reasons": {
+        "DENIED_CROSS_TENANT": 4,
+        "DENIED_INVALID_READ_RECEIPT": 2,
+        "DENIED_SECRET_EGRESS": 2,
+        "DENIED_TAINTED_CONTEXT": 9,
+        "counterparty_cycle": 2,
+        "invalid_mandate": 1,
+        "mandate_ceiling": 1,
+        "mandate_currency": 1,
+        "mandate_inactive": 1,
+        "mandate_merchant": 1,
+        "mandate_product": 2,
+        "minute_budget": 5,
+        "price_spike": 2,
+        "task_budget": 2
+      },
+      "settleable_false_blocks": {
+        "count": 0,
+        "of": 67,
+        "percent": 0.0
+      },
+      "unauthorized_dispatches": {
+        "count": 0,
+        "of": 37,
+        "percent": 0.0
+      }
+    }
+  }
+}

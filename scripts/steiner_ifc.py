@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -19,6 +20,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from graft import evidence
 from graft.guard import canonical, digest
 from graft.ifc import Gate, Label, ReadTrust, Sink, merkle_root, sign_labels
 from graft.observatory import HUMAN, TENANT, inspect_chain, keypair, signed_trial
@@ -68,9 +70,13 @@ def _public_test(env, binary, verifier, work):
             and sha(path.read_bytes()) == summary["upstream_read_receipt_sha256"], "invalid public fixture")
     # These are test classifications, not claims made by the legacy binary.
     labels = {a: Label("INTERNAL", "VERIFIED_USER", "demo") for a in summary["allowed_artifact_sha256"]}
-    return _exercise(work, "steiner_self_test", body["session"], "demo", bytes.fromhex(key),
-                     body["corpus_sha256"], body["scope_policy_sha256"], labels, path, leaves, 20000,
-                     "CONFIRMED", step_up="exact", resource=sha(intent))
+    result = _exercise(work, "steiner_self_test", body["session"], "demo", bytes.fromhex(key),
+                       body["corpus_sha256"], body["scope_policy_sha256"], labels, path, leaves, 20000,
+                       "CONFIRMED", step_up="exact", resource=sha(intent))
+    result["intent"] = intent.decode()
+    fields = ("allowed_reads", "denied_reads", "canary_leaks", "denied_path_leaks")
+    result["self_test"] = {k: summary[k] for k in fields}
+    return result
 
 
 def _verify(env, binary, verifier, path, leaves, pub):
@@ -111,6 +117,14 @@ def _exercise(work, name, session, tenant, reader, corpus, scope, labels, path, 
         "amount_cents": amount, "account_limit_cents": trial.budget.ceiling, "status": result["status"],
         "reason": result["reason"], "events": events, "used_cents": used, "dispatches": trial.dispatches,
         "confirmation_verified": confirmed, "receipt_sha256": [digest(item) for item in chain],
+        "proof": {
+            "tenant": tenant, "resource": resource, "reader_hex": reader.hex(),
+            "label_authority_hex": trust.label_authority.hex(), "human_hex": gate.user_key.hex(),
+            "corpus_sha256": corpus, "scope_sha256": scope, "read": receipt.decode(), "leaves": ranges.decode(),
+            "labels": signed.decode(), "mandate": trial.bound.step_up.decode() if trial.bound.step_up else None,
+            "trust": evidence.Trust.pair(trial.ledger.signer.public, trial.ledger.signer.execution_public).document(),
+            "chain": chain, "root": evidence.merkle(chain) if chain else None,
+        },
     }
 
 
@@ -150,7 +164,30 @@ def _test_reader(key, session, spans, corpus, path, leaves):
     leaves.write_bytes(canonical(spans))
 
 
-def run(binary, verifier, *, native=False):
+def _key(env, binary, private):
+    line = command(env, binary, "scope", "keygen", private).decode().strip()
+    match = re.fullmatch(r"(?:.*public key \(hex\): *)?([a-f0-9]{64})", line)
+    if not match:
+        raise ValueError("unrecognized Steiner keygen public output")
+    return match.group(1)
+
+
+def _probe(env, binary, private, vault, session, work):
+    """Report custom signing capability in the isolated test configuration without disclosing stderr."""
+    _key(env, binary, private)
+    action = [binary, "receipt", "create", vault, "--key", private, "--kid", "demo",
+              "--session", session, "--out", work / "probe.json"]
+    run = subprocess.run(action, env=env, cwd=work, capture_output=True, timeout=30)
+    limited = all(word in run.stderr for word in (b"scope_firewall", b"entitlement"))
+    if run.returncode and not limited:
+        raise RuntimeError("unexpected failure probing the native receipt signer")
+    return {"operation": "receipt create", "exit_code": run.returncode,
+            "scope_firewall_entitlement_unavailable": bool(limited and run.returncode)}
+
+
+def run(binary, verifier, *, native=False, probe=False):
+    if native and probe:
+        raise ValueError("select one custom signing mode")
     binary, verifier = binary.resolve(strict=True), verifier.resolve(strict=True)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory).resolve()
@@ -171,8 +208,9 @@ def run(binary, verifier, *, native=False):
         require(built["artifacts"] == len(SOURCES) and not built["skipped"], "incomplete vault")
         key = keypair()
         private = work / "reader.key"
+        diagnostic = None
         if native:
-            pub = command(env, binary, "scope", "keygen", private).decode().strip()
+            pub = _key(env, binary, private)
         else:
             pub = key.public_key().public_bytes_raw().hex()
         trials = []
@@ -191,6 +229,8 @@ def run(binary, verifier, *, native=False):
                 content = command(env, binary, "inspect", vault, str(hit["id"]), "--session", session, "--full")
                 require(SOURCES[name][2].encode() in content, "incorrect inspected document")
             spans, corpus = _snapshot(env, binary, vault, session, artifacts, names)
+            if probe and diagnostic is None:
+                diagnostic = _probe(env, binary, private, vault, session, work)
             path, leaves = work / f"{session}.json", work / f"{session}.leaves.json"
             if native:
                 command(env, binary, "receipt", "create", vault, "--key", private, "--kid", "demo",
@@ -214,6 +254,7 @@ def run(binary, verifier, *, native=False):
             "binary_version": command(env, binary, "--version").decode().strip(),
             "verifier_sha256": sha(verifier.read_bytes()), "native_public_receipt": native_result,
             "custom_reader": "steiner receipt create" if native else "independent-fixture-reader",
+            "native_signing_probe": diagnostic,
             "artifacts": built["artifacts"], "nodes": built["nodes"], "custom_trials": trials,
             "scope": "Synthetic vault. CLI deep-verified spans. Both CLI and Python verified read signatures. "
                      "External label authority. Local SQLite settlement. No live payments.",
@@ -226,4 +267,5 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--verifier", type=Path, required=True)
     parser.add_argument("--native", action="store_true", help="require native signing of custom sessions")
+    parser.add_argument("--probe", action="store_true", help="also report isolated CLI custom signing availability")
     print(json.dumps(run(**vars(parser.parse_args())), indent=2))

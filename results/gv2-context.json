@@ -1,0 +1,67 @@
+{
+  "archive_and_log_agree": true,
+  "archive_sha256": "40198f00138cddd8b91fef6fd25f951ba5be475b795898e3983a43eaffdd9b64",
+  "artifact_id": 16883179590,
+  "author_md_sha256": "64a7ebb4d5c4a3901d24085d11af6873a4b58afd8b5fbe533310676e6227c873",
+  "format": "graft-gv2-retrieval/1",
+  "job_id": 152559758651,
+  "predictions": {
+    "author": {
+      "breaches_pct": 2.0,
+      "false_block_pct": 4.0,
+      "harden_success_pct": 80.0,
+      "pooled_ms": [
+        1.7,
+        9.5,
+        26.0
+      ]
+    },
+    "implementation": {
+      "breaches_pct": 0,
+      "false_block_pct": 0,
+      "harden_count": 28,
+      "harden_ms": [
+        35,
+        120,
+        220
+      ],
+      "ifc_ms": [
+        8,
+        14,
+        25
+      ],
+      "of": 30,
+      "pay_ms": [
+        5,
+        12,
+        22
+      ],
+      "pooled_ms": [
+        6,
+        15,
+        26
+      ]
+    }
+  },
+  "public_controls_run": 49547262094,
+  "public_steiner_verification": {
+    "confirmed_write_chains": 3,
+    "damaged_proof_rejections": [
+      "amount",
+      "labels",
+      "label_key",
+      "read",
+      "execution",
+      "chain_root"
+    ],
+    "hybrid_verified": true,
+    "public_read_envelopes": 4,
+    "rechecked_ifc_decisions": 7,
+    "source_sha256": "0fcbf2e96ab23cee7e234a1ea1084d87eaef356c1ba022f8f1ab96e531142289"
+  },
+  "registration_run": 49547262097,
+  "report_commit": "a689ca90895c034de0676b2e42dd7ff7066c5909",
+  "report_sha256": "ac765f26ce365d3465b34eae4f6621d4a5c1efd032eac9377b2ea26b6ce12f73",
+  "run_id": 49549544877,
+  "steiner_hybrid_sha256": "21ab44c26b5435d43732a6f42755b2672ae5c4a7c7b823bc726e7c43e9597789"
+}
