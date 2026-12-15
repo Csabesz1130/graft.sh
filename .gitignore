@@ -22,3 +22,5 @@ build/
 .graft/
 
 .graft-scratch/
+
+.graft-v2-scratch/
