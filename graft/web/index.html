@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Graft Studio</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
+<title>Policy lab · Steiner × Graft</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
 <body>
 <header><div class="brand"><svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true">
 <path d="M6 4v20M20 4v4q0 7-7 7H6" fill="none" stroke="currentColor" stroke-width="2.5"/>
 <g fill="#79e3bc"><circle cx="6" cy="4" r="3.5"/><circle cx="20" cy="4" r="3.5"/><circle cx="6" cy="24" r="3.5"/></g>
-</svg>graft <span>Studio</span></div><div class="scope">Synthetic workspace</div></header>
+</svg>graft <span>Studio</span></div><div class="scope"><a href="/">Observatory</a> · <a href="/pilot">Walkthrough</a></div></header>
 <main>
 <section class="mast"><div><small>SCENARIO PLAYGROUND</small><h1 id="heading">Transaction review</h1></div>
 <label>Scenario<select id="pack"></select></label></section>
@@ -14,10 +14,10 @@
 <nav aria-label="Workspace"><button data-view="activity" aria-pressed="true">Transactions</button>
 <button data-view="policy">Policy Studio</button><button data-view="witness">Counterexample</button>
 <button data-view="shadow">Shadow</button><button data-view="tasks">Obligations</button>
-<button data-view="proof">Evidence</button></nav>
+<button data-view="proof">Evidence</button><button data-view="recovery">Recovery</button></nav>
 <section id="activity" class="view">
 <div class="toolbar"><h2>Decision log</h2><label>Outcome<select id="filter">
-<option value="">All outcomes</option><option>CONFIRMED</option><option>DENIED</option></select></label></div>
+<option value="">All outcomes</option><option>CONFIRMED</option><option>DENIED</option><option>RECONCILIATION_REQUIRED</option></select></label></div>
 <div class="scroll"><table><thead><tr><th>Request</th><th>Agent</th><th>Amount</th><th>Decision</th>
 <th>Used after</th><th>Reason</th></tr></thead><tbody id="rows"></tbody></table></div>
 <article id="detail"></article></section>
@@ -33,5 +33,11 @@
 <section id="tasks" class="view" hidden><h2>Closure checks</h2><div id="obligations"></div></section>
 <section id="proof" class="view" hidden><h2>Signed evidence</h2><div id="receipts"></div>
 <button id="download" class="primary">Download chain</button></section>
+<section id="recovery" class="view" hidden><h2>Replay a fault</h2>
+<p>These runs use the selected scenario’s original policy and a fresh ledger. Edits in Policy Studio do not apply.</p>
+<div class="actions"><button data-fault="race">Race two requests</button>
+<button data-fault="lost-reply">Lose the provider reply</button></div>
+<article id="experiment" aria-live="polite">Choose a fault to see the recorded outcomes.</article>
+</section>
 <footer>Local simulation · No external payments or live actions · Ephemeral signing keys</footer>
 </main></body></html>

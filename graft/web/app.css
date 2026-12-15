@@ -31,3 +31,7 @@ pre{margin-bottom:20px}textarea{width:100%;height:420px;resize:vertical;margin-b
 @media(max-width:780px){#metrics{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.metric{padding:12px 14px}
 .metric strong{font-size:21px}.view{padding:15px}main{margin-top:22px}.scope{font-size:11px}.brand{font-size:20px}header{padding:0 4vw}
 #pack{max-width:65vw}.metric:nth-child(3){border:0}nav{gap:12px}}
+
+.scope a{color:inherit;text-underline-offset:3px}.actions{flex-wrap:wrap}
+.badge.pending{color:#743e0a;background:#ffedc5}button:disabled{opacity:.6;cursor:default}
+@media(max-width:440px){header .brand span,.scope:before{display:none}.scope{font-size:12px}.metric strong{font-size:18px}}

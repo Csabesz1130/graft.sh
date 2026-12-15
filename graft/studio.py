@@ -1,72 +1,102 @@
-"""Loopback, single-user, synthetic-only policy workbench."""
+"""Loopback-only, single-user Studio. Every simulation uses a fresh synthetic ledger."""
 
 from __future__ import annotations
 
-import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from graft.guard import canonical
 from graft.policy import compile_policy, difference, strict_json
 from graft.showcase import PACKS, isolated
 
 STATIC = Path(__file__).with_name("web")
 ASSETS = {
-    "/": ("index.html", "text/html"),
+    "/": ("observatory.html", "text/html"),
+    "/observatory.css": ("observatory.css", "text/css"),
+    "/observatory.js": ("observatory.js", "text/javascript"),
+    "/studio": ("index.html", "text/html"),
     "/pilot": ("pilot.html", "text/html"),
     "/pilot.js": ("pilot.js", "text/javascript"),
     "/pilot.css": ("pilot.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
     "/app.css": ("app.css", "text/css"),
 }
+ROUTES = {"/observatory": {"mode"}, "/simulate": {"scenario", "source"}, "/recovery": {"scenario", "fault"}}
+
+
+def run(path, data):
+    if type(data) is not dict or set(data) != ROUTES[path] or any(type(v) is not str for v in data.values()):
+        raise ValueError("unexpected fields")
+    if path == "/observatory":
+        from graft.observatory import simulate
+        return simulate(data["mode"])
+    name = data["scenario"]
+    if path == "/recovery":
+        if data["fault"] not in ("race", "lost-reply"):
+            raise ValueError("unknown fault")
+        return isolated(name, scenario=data["fault"])
+    spec = strict_json(data["source"])
+    original = compile_policy(PACKS[name].spec(name))
+    delta = difference(original, compile_policy(spec))
+    return dict(isolated(name, spec), diff=delta)
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 5
+
     def ok(self):
         host = f"127.0.0.1:{self.server.server_port}"
-        return self.headers.get("Host") == host and self.headers.get("Origin", "http://" + host) == "http://" + host
+        return (
+            self.headers.get_all("Host") == [host]
+            and self.headers.get_all("Origin", ["http://" + host]) == ["http://" + host]
+            and self.headers.get("Sec-Fetch-Site") in (None, "none", "same-origin")
+        )
 
     def send(self, value, mime="application/json", status=200):
-        data = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode()
+        # Canonical field order is preserved when the workbench exports a signed chain.
+        data = value if isinstance(value, bytes) else canonical(value)
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; frame-ancestors 'none'; object-src 'none'; "
+                         "base-uri 'none'; form-action 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
         if not self.ok():
-            return self.send_error(403)
+            return self.send({"error": "Local requests only."}, status=403)
         if self.path == "/packs":
             return self.send({k: {"title": v.title, "policy": v.spec(k)} for k, v in PACKS.items()})
         if self.path not in ASSETS:
-            return self.send_error(404)
+            return self.send({"error": "Unknown asset."}, status=404)
         name, mime = ASSETS[self.path]
         self.send((STATIC / name).read_bytes(), mime)
 
     def do_POST(self):
-        if not self.ok() or self.path != "/simulate" or self.headers.get_content_type() != "application/json":
-            return self.send_error(403)
+        if not self.ok() or self.path not in ROUTES or self.headers.get_content_type() != "application/json":
+            return self.send({"error": "Use local JSON requests only."}, status=403)
         try:
-            n = int(self.headers.get("Content-Length", "0"))
+            sizes = self.headers.get_all("Content-Length", [])
+            if "Transfer-Encoding" in self.headers or len(sizes) != 1 or not sizes[0].isdecimal():
+                raise ValueError("expected a single content length")
+            n = int(sizes[0])
             if not 0 < n <= 32768:
-                return self.send_error(413)
-            data = strict_json(self.rfile.read(n))
-            name, spec = data["scenario"], strict_json(data["source"])
-            original = compile_policy(PACKS[name].spec(name))
-            delta = difference(original, compile_policy(spec))
-            result = isolated(name, spec)
-            self.send(dict(result, diff=delta))
-        except (ValueError, KeyError, TypeError, RecursionError, AttributeError):
-            self.send(
-                {"error": "Check the policy format, scenario ID, tool, unit, facts and integer bounds."}, status=400
-            )
+                return self.send({"error": "Send between 1 and 32768 bytes."}, status=413)
+            raw = self.rfile.read(n)
+            if len(raw) != n:
+                raise ValueError("truncated request")
+            result = run(self.path, strict_json(raw.decode("utf-8")))
+        except (ValueError, KeyError, TypeError, RecursionError, AttributeError, PermissionError):
+            return self.send({"error": "Check the selected scenario and the policy fields."}, status=400)
         except Exception:
-            self.send(
-                {"error": "Simulation unavailable. Check the local signing dependency and workspace."}, status=503
-            )
+            return self.send({"error": "Simulation unavailable. Check the local dependencies."}, status=503)
+        self.send(result)
 
 
 def serve():

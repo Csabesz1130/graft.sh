@@ -4,7 +4,7 @@ const pretty = x => JSON.stringify(x, null, 2);
 const node = (tag, text, cls="") => {
   const n = document.createElement(tag); n.textContent = text; n.className = cls; return n;
 };
-let packs, report, step = 0, generation = 0;
+let packs, report, step = 0, generation = 0, experiment = 0;
 const drafts = [];
 function amount(n) {
   const unit = report.policy.unit;
@@ -32,7 +32,8 @@ function table() {
     const tr = node("tr",""), open = node("button",tx.resource);
     open.onclick = () => detail(tx);
     const label = node("td",""), status = node("td","");
-    label.append(open); status.append(node("span", tx.status, tx.status === "CONFIRMED" ? "badge" : "badge deny"));
+    label.append(open); status.append(node("span", tx.status, tx.status === "CONFIRMED" ? "badge" :
+      tx.status === "DENIED" ? "badge deny" : "badge pending"));
     tr.append(label,node("td",tx.agent),node("td",amount(tx.amount)),status,node("td",amount(tx.used)),
       node("td", tx.reason.replaceAll("_"," ") || "—"));
     el("rows").append(tr);
@@ -70,7 +71,7 @@ function paint() {
     const card=node("article",""), review=node("select","");
     review.setAttribute("aria-label","Review " + t.resource);
     for(const s of ["Unreviewed","Valid flag","False positive"]) review.add(new Option(s,s));
-    card.append(node("h3",t.resource+" · "+amount(t.amount)),node("p",t.reason.replaceAll("_"," ")),review);
+    card.append(node("h3",t.resource+" · "+amount(t.amount)),node("p",t.shadow_reason.replaceAll("_"," ")),review);
     el("flags").append(card);
   }
   el("obligations").replaceChildren();
@@ -81,10 +82,11 @@ function paint() {
     el("obligations").append(card);
   }
   const panel=el("receipts");
-  panel.replaceChildren(node("p",evidence.valid ? "Complete chain verified against the simulation key." :
-    "No complete signed chain available."),node("pre","Merkle root  "+(evidence.root || "—")+"\n"+evidence.public_key));
+  panel.replaceChildren(node("p",evidence.valid ? "Complete chain verified against the two ephemeral simulation keys." :
+    "No complete signed chain available."),node("pre","Merkle root  "+(evidence.root || "—")+
+      "\nAuthorization  "+evidence.public_key+"\nExecution  "+evidence.execution_public_key));
   if(evidence.valid) panel.append(node("pre",'graft verify-chain chain.json --tenant acme --public-key "' +
-    evidence.public_key + '" --root ' + evidence.root));
+    evidence.public_key + '" --execution-public-key "' + evidence.execution_public_key + '" --root ' + evidence.root));
   evidence.receipts.forEach(r => {
     const card=node("article",""); card.append(node("h3",r.body.kind + " · " + r.body.status),node("pre",pretty(r)));
     panel.append(card);
@@ -92,8 +94,30 @@ function paint() {
   el("download").disabled = !evidence.valid;
   if(report.compute) panel.append(node("h3","Compute cost ledger"),node("pre",pretty(report.compute)));
 }
-async function run(reset=false) {
+async function recover(fault) {
+  const panel = el("experiment"), scenario = el("pack").value, request = ++experiment;
+  panel.textContent = "Applying fault…";
+  try {
+    const res = await fetch("/recovery", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({scenario, fault})});
+    const result = await res.json();
+    if (request !== experiment) return;
+    if (!res.ok) throw new Error(result.error);
+    const events = result.experiment;
+    const flow = fault === "race" ? events.outcomes.map(row => row.status).join(" + ") :
+      [events.first.status, "Replay · "+events.retry.status, "Lookup · "+events.lookup.status,
+       "Case · "+events.closure.status].join(" → ");
+    panel.replaceChildren(node("h3", packs[scenario].title), node("p", flow, "steps"),
+      node("p", "Provider records · "+result.provider_records+" · "+(result.evidence.valid ?
+        "Signed chain verified" : "No complete signed chain")), node("pre", pretty(events)));
+  } catch (error) {
+    if (request === experiment) panel.textContent = error.message;
+  }
+}
+async function run(reset=false, remember=true) {
   const gen = ++generation, scenario=el("pack").value;
+  ++experiment;
+  el("experiment").textContent="Choose a fault to see the recorded outcomes.";
   if(reset) el("source").value=pretty(packs[scenario].policy);
   el("error").textContent=""; el("run").disabled=true;
   const source=el("source").value;
@@ -104,9 +128,11 @@ async function run(reset=false) {
     if(gen !== generation) return;
     if(!res.ok) throw new Error(data.error);
     report=data;
-    drafts.push({scenario,source});
-    el("history").add(new Option(scenario+" · "+report.digest.slice(0,8),String(drafts.length-1)));
-    el("history").value=String(drafts.length-1);
+    if (remember) {
+      drafts.push({scenario,source});
+      el("history").add(new Option(scenario+" · "+report.digest.slice(0,8),String(drafts.length-1)));
+      el("history").value=String(drafts.length-1);
+    }
     paint();
   } catch(e) {
     if(gen === generation) el("error").textContent = e.message + " Previous results remain unchanged.";
@@ -116,6 +142,8 @@ async function start() {
   packs=await (await fetch("/packs")).json();
   for(const [key,p] of Object.entries(packs)) el("pack").add(new Option(p.title,key));
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>selectView(b.dataset.view));
+  document.querySelectorAll("[data-fault]").forEach(b=>b.onclick=()=>recover(b.dataset.fault));
+  el("pack").value="billing";
   el("pack").onchange=()=>run(true);
   el("run").onclick=()=>run();
   el("reset").onclick=()=>run(true);
@@ -123,6 +151,7 @@ async function start() {
   el("history").onchange=()=>{
     const draft=drafts[Number(el("history").value)];
     el("pack").value=draft.scenario; el("source").value=draft.source;
+    run(false, false);
   };
   el("step").onclick=()=>{step=(step+1)%(report.counterexample.amounts.length+1);witness();};
   el("download").onclick=()=>{
