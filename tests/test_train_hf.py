@@ -150,6 +150,19 @@ class Trainer(unittest.TestCase):
         loss.backward()
         self.assertTrue(all(p.grad is None for p in snapshot.values()))
 
+    def test_harden_to_sequential_adapter_with_real_trajectories(self):
+        from scripts.sequential_smoke import run
+
+        report = run()
+        self.assertEqual(report["examples"], 10)
+        self.assertEqual([s["ce_steps"] for s in report["stages"]], [30, 20])
+        self.assertEqual([s["kl_steps"] for s in report["stages"]], [0, 30])
+        self.assertEqual(report["steps"], 80)
+        self.assertTrue(report["adapter_reloaded"])
+        self.assertGreater(report["stages"][1]["mean_kl"], 0)
+        self.assertLess(report["ce_after"], report["ce_before"])
+        print("GRAFT_SEQUENTIAL_SUMMARY " + json.dumps(report, sort_keys=True, allow_nan=False))
+
     def test_sequential_refuses_to_drop_long_examples(self):
         from graft.rebase import RebaseError
         from graft.sequential import train_sequential

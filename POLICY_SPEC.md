@@ -25,6 +25,13 @@ compiler enforces cross-field conditions beyond the shape checks in the JSON sch
 | review, approval_above, cumulative_approval_above | Mandatory human review, per-call threshold and shared exposure threshold |
 | max_age, prohibited | Inclusive maximum resource age in seconds and forbidden source states |
 | requires, fulfills | Verified dependency names and one exact quantity obligation to claim |
+| rolling_60, lifetime | Optional additional account caps on the named tool. Both count exposure across tools in the same budget, including unresolved holds regardless of age. |
+| taint_step_up | Require a verified IFC snapshot and action-bound post-read approval for untrusted context, even on a low-risk tool. |
+
+[SymGrad](docs/symgrad.md) learns tightening overlays from labelled traces. Its proof
+applies to the overlay on a fixed prefix, including positive splits of the proposed amount.
+Review the fully merged policy separately before deployment. Review grants and
+[read-side authority](docs/ifc.md) whenever the policy changes.
 
 Use the same account identifier across agents. A $10,000 procurement review threshold uses
 `cumulative_approval_above=1000000` in USD cents. A separate hard cap always applies even with approval.

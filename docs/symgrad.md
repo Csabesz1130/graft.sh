@@ -100,7 +100,9 @@ Prepare two or more reviewed domain files. With the training extra and a local H
 base directory containing safe tensor weights, run the following command on a suitable host.
 
 ```sh
-graft rebase --sequential-domains reviews/refunds/counterfactual.jsonl reviews/orders/counterfactual.jsonl \
+graft harden --failures examples/symgrad/procurement-failures.jsonl \
+  --historical-valid examples/symgrad/procurement-valid.jsonl --out procurement
+graft rebase --sequential-domains review/counterfactual.jsonl procurement/counterfactual.jsonl \
   --target /models/local-base --adapter-out adapters/reviewed --epochs 3 --rank 16 --kl-weight 1
 ```
 
@@ -112,3 +114,9 @@ The manifest records input hashes, ordering, optimizer steps and in-sample losse
 uses float32. Allocate enough memory for the base and intermediate activations. Evaluate a
 separate holdout before deployment. No training result alone proves a first-turn behavior
 change on a different model.
+
+To check the handoff on CPU with no downloaded weights, run
+`python -m scripts.sequential_smoke` with the SMT and training extras. It runs both
+public inputs through the CLI, builds a tiny random GPT-2 and a vocabulary that covers
+every training token, runs sequential rebase, reloads the one saved adapter and checks
+the input commitments. Its loss values describe only these training rows.

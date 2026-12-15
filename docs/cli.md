@@ -7,6 +7,31 @@ graft <command> [options]
 graft <command> --help
 ```
 
+## Transaction firewall and local training
+
+These commands work independently of a project configuration. Use the `studio` extra
+for the [local Observatory](observatory.md), `smt` for [policy hardening](symgrad.md)
+and `train` for supervised adaptation.
+
+```sh
+graft studio
+graft harden --failures failures.jsonl --historical-valid valid.jsonl \
+  --policy current.json --max-splits 4 --out review
+graft rebase --sequential-domains first/counterfactual.jsonl second/counterfactual.jsonl \
+  --target /path/to/local/model --adapter-out reviewed-adapter
+```
+
+Studio binds only to an ephemeral loopback port. Hardening writes a patch, bounded
+proof and training examples, with a merged candidate when you provide `--policy`.
+Exit 1 identifies historical regressions. Exit 2 indicates no completed proposal.
+Sequential training requires at least two domains, a local base with safe tensor weights,
+and a new output directory. It supports `--epochs`, `--rank`, `--lr`, `--max-length`
+and `--kl-weight`. The output is a CPU-trained LoRA and a training manifest. The
+project's certification gates remain a separate check.
+
+The [IFC](ifc.md) and [PayGuard](payguard.md) APIs accept trusted server bindings.
+They do not accept user-supplied route authorities or wallet credentials from a CLI flag.
+
 ## Conventions
 
 - graft works in the folder that holds `graft.toml`, or any folder below it.
