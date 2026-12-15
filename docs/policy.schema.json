@@ -18,6 +18,8 @@
     "rule":{"type":"object","additionalProperties":false,"required":["role","maximum"],
       "properties":{
         "role":{"$ref":"#/$defs/id"}, "maximum":{"$ref":"#/$defs/positive"},
+        "rolling_60":{"$ref":"#/$defs/positive"}, "lifetime":{"$ref":"#/$defs/positive"},
+        "taint_step_up":{"type":"boolean"},
         "minimum":{"$ref":"#/$defs/positive"}, "max_age":{"$ref":"#/$defs/natural"},
         "cumulative_approval_above":{"$ref":"#/$defs/natural"},
         "approval_above":{"$ref":"#/$defs/natural"}, "review":{"type":"boolean"},

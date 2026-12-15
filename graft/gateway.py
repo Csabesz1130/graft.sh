@@ -7,7 +7,7 @@ import re
 import sqlite3
 import tempfile
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from graft import obligations as lifecycle
@@ -274,6 +274,7 @@ class Gateway:
                 why = flow.check(
                     self.ledger, sql, now, tenant=tenant, human=principal.human, key=key, tool=tool,
                     arguments=args, policy_sha256=self.policy.sha256, consume=self.mode not in ("shadow", "replay"),
+                    require_step_up=rule.taint_step_up,
                 )
                 if why:
                     return why
@@ -305,10 +306,20 @@ class Gateway:
                 approver,
             )
             fulfilled = [name for name, t in tasks.items() if t["state"] == "verified"]
-            why = rule.evaluate(amount=amount, identity=who, record=record, now=now, fulfilled=fulfilled, used=used)
+            # All three views include live holds regardless of age. Read them under the reservation lock.
+            extra = {}
+            for field, seconds, cap in (("minute_used", 60, rule.rolling_60), ("lifetime_used", 0, rule.lifetime)):
+                if cap is not None:
+                    extra[field] = used if budget.seconds == seconds else self.ledger._used(
+                        sql, tenant, replace(budget, seconds=seconds), now
+                    )
+            why = rule.evaluate(amount=amount, identity=who, record=record, now=now, fulfilled=fulfilled, used=used,
+                                ifc_checked=flow is not None, **extra)
             if why:
                 return why
             state = record if flow is None else {"resource": record, "ifc": proposal["ifc_context_sha256"]}
+            if extra:
+                state = {"snapshot": state, "exposure": extra}
             snapshot.update(record_sha256=digest(state), approver=approver, decision_time=now)
             return ""
 

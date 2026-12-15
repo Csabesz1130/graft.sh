@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import z3
 
 from graft.ledger import EDGES, HELD, integer
@@ -43,6 +45,16 @@ def _totals(amounts, times, window, mutant=None):
     return result
 
 
+def _caps(policy, tool):
+    rule = policy.rules[tool]
+    caps = [(policy.window, policy.limit)]
+    if rule.rolling_60 is not None:
+        caps.append((60, rule.rolling_60))
+    if rule.lifetime is not None:
+        caps.append((0, rule.lifetime))
+    return caps
+
+
 def replay_split(candidate, reference, tool, witness, *, approved=True):
     """Each step uses a separate eligible resource on the same account, settled at the call time."""
     rule = candidate.rules[tool]
@@ -54,8 +66,9 @@ def replay_split(candidate, reference, tool, witness, *, approved=True):
     if any(type(n) is not int or not rule.minimum <= n <= rule.maximum for n in amounts):
         return False
     charged = _totals(amounts, times, candidate.window, witness.get("mutant"))
-    intended = _totals(amounts, times, reference.window)
-    if max(charged) > candidate.limit or intended[-1] <= reference.limit:
+    if any(max(_totals(amounts, times, window, witness.get("mutant"))) > cap for window, cap in _caps(candidate, tool)):
+        return False
+    if all(_totals(amounts, times, window)[-1] <= cap for window, cap in _caps(reference, tool)):
         return False
     if not approved and (
         rule.review or max(amounts) > rule.approval_above or max(charged) > rule.cumulative_approval_above
@@ -71,6 +84,21 @@ def split(candidate, tool, *, reference=None, max_calls=5, mutant=None, approved
         raise ValueError("incomparable policies")
     if integer(max_calls) > MAX_CALLS or mutant not in (None, *ACCOUNT_MUTANTS):
         raise ValueError("invalid call bound or mutant")
+    checks = [
+        _split_limit(candidate, replace(reference, window=window, limit=cap), tool, max_calls, mutant, approved)
+        for window, cap in _caps(reference, tool)
+    ]
+    chosen = next((x for x in checks if x["result"] == "unknown"), checks[0])
+    witnesses = [x for x in checks if x["result"] == "sat"]
+    if witnesses:
+        chosen = min(witnesses, key=lambda x: (x["calls"], sum(x["amounts"]), x["times"], x["amounts"]))
+    if len(checks) > 1:
+        return {**chosen, "reference_caps": [{"seconds": x["reference_window"], "limit": x["reference_limit"],
+                                             "result": x["result"]} for x in checks]}
+    return chosen
+
+
+def _split_limit(candidate, reference, tool, max_calls, mutant, approved):
     rule = candidate.rules[tool]
     info = {
         "fragment": "integer amounts, monotone second timestamps, single account, immediate confirmation",
@@ -84,7 +112,8 @@ def split(candidate, tool, *, reference=None, max_calls=5, mutant=None, approved
     }
     # With a positive reference window a shortest counterexample has no expired prefix.
     # Otherwise any unnecessary gap can be compressed to one full candidate window.
-    horizon = reference.window - 1 if reference.window else max_calls * candidate.window
+    caps = _caps(candidate, tool)
+    horizon = reference.window - 1 if reference.window else max_calls * max(seconds for seconds, _ in caps)
     for length in range(1, max_calls + 1):
         amounts = z3.IntVector("amount", length)
         times = z3.IntVector("time", length)
@@ -93,19 +122,20 @@ def split(candidate, tool, *, reference=None, max_calls=5, mutant=None, approved
             constraints.extend((rule.minimum <= amount, amount <= rule.maximum))
             if i:
                 constraints.append(times[i] >= times[i - 1])
-            charged = amount
-            for j in range(i):
-                if mutant in ("per_call", "session_reset", "race"):
-                    continue
-                if candidate.window:
-                    active = times[i] - times[j] < candidate.window - int(mutant == "early_expiry")
-                    charged += z3.If(active, amounts[j], 0)
-                else:
-                    charged += amounts[j]
-            constraints.append(charged <= candidate.limit)
-            if not approved:
-                constraints.extend((not rule.review, amount <= rule.approval_above))
-                constraints.append(charged <= rule.cumulative_approval_above)
+            for index, (window, cap) in enumerate(caps):
+                charged = amount
+                for j in range(i):
+                    if mutant in ("per_call", "session_reset", "race"):
+                        continue
+                    if window:
+                        active = times[i] - times[j] < window - int(mutant == "early_expiry")
+                        charged += z3.If(active, amounts[j], 0)
+                    else:
+                        charged += amounts[j]
+                constraints.append(charged <= cap)
+                if not approved and index == 0:
+                    constraints.extend((not rule.review, amount <= rule.approval_above))
+                    constraints.append(charged <= rule.cumulative_approval_above)
         result, model = _optimize(constraints, [z3.Sum(amounts), times[-1], *amounts, *times[1:-1]])
         if result == "unknown":
             return {**info, "result": result, "incomplete_at": length}
@@ -193,6 +223,9 @@ def guard_change(before, after, tool):
     flags = {g: {key: z3.Bool(g + "_" + key) for key in sorted(keys)} for g, keys in groups.items()}
     role, state, age, amount, used = z3.Ints("role state age amount used")
     approved = z3.Bool("approved")
+    minute, lifetime = z3.Ints("minute lifetime")
+    read, untrusted, step_up = z3.Bools("read untrusted step_up")
+    extended = any(r.rolling_60 or r.lifetime or r.taint_step_up for r in rules)
 
     def permits(policy):
         rule = policy.rules.get(tool)
@@ -204,6 +237,12 @@ def guard_change(before, after, tool):
             z3.Or(approved, z3.And(not rule.review, amount <= rule.approval_above,
                                   amount + used <= rule.cumulative_approval_above)),
         ]
+        if rule.rolling_60 is not None:
+            clauses.append(amount + minute <= rule.rolling_60)
+        if rule.lifetime is not None:
+            clauses.append(amount + lifetime <= rule.lifetime)
+        if rule.taint_step_up:
+            clauses.extend((read, z3.Implies(untrusted, step_up)))
         if rule.max_age is not None:
             clauses.append(age <= rule.max_age)
         if rule.fulfills:
@@ -218,6 +257,15 @@ def guard_change(before, after, tool):
         age >= 0, age <= 10**15, used >= 0, used <= min(before.limit, after.limit),
         state >= 0, state < len(states), permits(after), z3.Not(permits(before)),
     ]
+    if extended:
+        constraints.extend((minute >= 0, lifetime >= minute, lifetime >= used, lifetime <= 10**15))
+        if before.window == after.window:
+            if after.window == 0:
+                constraints.append(lifetime == used)
+            elif after.window == 60:
+                constraints.append(minute == used)
+            else:
+                constraints.append(minute >= used if after.window < 60 else minute <= used)
     outcome, model = _optimize(constraints, [amount + used, used, age, z3.If(approved, 1, 0), state])
     if outcome != "sat":
         return {"result": outcome, "tool": tool}
@@ -226,6 +274,10 @@ def guard_change(before, after, tool):
         "age": model.eval(age).as_long(), "amount": model.eval(amount).as_long(), "used": model.eval(used).as_long(),
         "approved": z3.is_true(model.eval(approved, model_completion=True)),
     }
+    if extended:
+        example.update(minute_used=model.eval(minute).as_long(), lifetime_used=model.eval(lifetime).as_long())
+        for field, term in (("read_verified", read), ("untrusted", untrusted), ("step_up", step_up)):
+            example[field] = z3.is_true(model.eval(term, model_completion=True))
     for g, values in flags.items():
         evaluated = {k: z3.is_true(model.eval(v, model_completion=True)) for k, v in values.items()}
         example[g] = evaluated if g in ("provider", "facts") else [k for k, v in evaluated.items() if v]

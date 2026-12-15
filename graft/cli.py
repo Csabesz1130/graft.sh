@@ -30,6 +30,7 @@ from graft import (
     verifiers,
 )
 from graft.evaluate import CaseResult
+from graft.symgrad import command as hardening
 
 PROG = "graft"
 ERRORS = (config.ConfigError, genome.GenomeError, runners.RunnerError, verifiers.VerifierError,
@@ -62,6 +63,7 @@ def _parser() -> argparse.ArgumentParser:
 
     proxy.configure(sub)
     enterprise.configure(sub)
+    hardening.configure(sub)
     check_policy = sub.add_parser("audit-policy", help="compare a trusted domain sandbox with its audit.py oracle")
     check_policy.add_argument("--policy", type=Path)
     check_policy.add_argument("--reference", type=Path)
@@ -201,7 +203,15 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--json", action="store_true")
 
     rb = sub.add_parser("rebase", help="carry the genome onto a new base model")
-    rb.add_argument("--target", help="the new base: a model from graft.toml")
+    rb.add_argument("--target", help="a graft.toml model, or a local HF model directory for sequential training")
+    rb.add_argument("--sequential-domains", nargs="+", type=Path, metavar="JSONL",
+                    help="train a local LoRA in the supplied domain order with KL replay")
+    rb.add_argument("--adapter-out", type=Path, help="new directory for the sequential adapter and manifest")
+    rb.add_argument("--epochs", type=int, help="sequential epochs per domain (default 3)")
+    rb.add_argument("--rank", type=int, help="sequential LoRA rank (default 16)")
+    rb.add_argument("--lr", type=float, help="sequential AdamW learning rate (default 1e-4)")
+    rb.add_argument("--max-length", type=int, help="fail if a sequential row exceeds this token count (default 8192)")
+    rb.add_argument("--kl-weight", type=float, help="positive KL replay weight (default 1)")
     rb.add_argument("--source", help="the model that has the behavior today. default: [rebase] source, "
                                      "else the recorded references")
     rb.add_argument("--ladder", help="rungs to try, in order: zero-shot,prompt,lora")
@@ -834,6 +844,24 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
 
 
 def _rebase(args: argparse.Namespace) -> int:
+    sequential_options = {
+        k: v for k, v in vars(args).items()
+        if k in {"epochs", "lr", "rank", "max_length", "kl_weight"} and v is not None
+    }
+    if args.sequential_domains:
+        from graft.sequential import train_sequential
+
+        if not args.target or not args.adapter_out:
+            raise rebase.RebaseError("--sequential-domains requires --target PATH and --adapter-out DIR")
+        allowed = {"command", "target", "sequential_domains", "adapter_out", "runner", *sequential_options}
+        if (args.runner != "local" or args.fetch is not None
+                or any(k not in allowed and v is not None and v is not False for k, v in vars(args).items())):
+            raise rebase.RebaseError("sequential training cannot be combined with a project rebase or remote runner")
+        manifest = train_sequential(args.sequential_domains, args.target, args.adapter_out, **sequential_options)
+        print(json.dumps(manifest, indent=2))
+        return 0
+    if sequential_options or args.adapter_out:
+        raise rebase.RebaseError("adapter training options require --sequential-domains")
     project = config.load()
     if args.cascade:
         if args.target and args.target != args.cascade[0]:
@@ -1147,7 +1175,7 @@ def _check_certificate(args: argparse.Namespace) -> int:
 
 COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),
             **dict.fromkeys(("wrap", "replay", "proxy", "mcp-guard", "verify-receipt", "verify-chain"), proxy.command),
-            "audit-policy": audit.command,
+            "audit-policy": audit.command, "harden": hardening.command,
             "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,
