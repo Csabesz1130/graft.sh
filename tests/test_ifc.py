@@ -26,10 +26,13 @@ TICKET = {"tenant": "a", "integrity": "TRUSTED", "sensitivity": "INTERNAL", "sou
 
 @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the IFC extra")
 class NonInterference(unittest.TestCase):
-    def setUp(self):
+    def database(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
-        self.path = Path(work.name) / "firewall.sqlite"
+        return Path(work.name) / "firewall.sqlite"
+
+    def setUp(self):
+        self.path = self.database()
         self.signer = evidence.Signer.ephemeral()
         self.fx = Fixture(self.path, signer=self.signer)
         self.fx.provision(cash=18000)
@@ -240,10 +243,15 @@ class NonInterference(unittest.TestCase):
     def test_shadow_and_offline_modes_cannot_disable_or_persist_taint(self):
         bound = self.bind()
         self.assertEqual(self.call(self.gateway(bound, "shadow"))["status"], "WOULD_DENY")
-        with disconnected(self.fx.auth, self.fx.policy, "replay", ifc=bound) as replay:
-            self.assertEqual(self.call(replay)["status"], "WOULD_DENY")
+        isolated = disconnected(self.fx.auth, self.fx.policy, "replay", ifc=bound)
+        if self.fx.ledger.db.postgres:
+            with self.assertRaisesRegex(ValueError, "local SQLite snapshot"), isolated:
+                self.fail("offline mode must not open a remote ledger")
+        else:
+            with isolated as replay:
+                self.assertEqual(self.call(replay)["status"], "WOULD_DENY")
         with self.fx.ledger.atomic("a") as (sql, _):
-            self.assertIsNone(sql.one("SELECT payload FROM graft_fact WHERE namespace LIKE 'ifc-%'"))
+            self.assertIsNone(sql.one("SELECT payload FROM graft_fact WHERE namespace LIKE ?", "ifc-%"))
         self.assertFalse(self.fx.log)
 
     def test_two_workers_one_mandate_one_dispatch(self):

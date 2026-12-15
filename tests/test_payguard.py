@@ -18,11 +18,14 @@ from graft.payguard import Limits, Mandate, PayGuard, Quote, Subject
 
 
 class Fixture:
-    def setUp(self):
-        self.now = 1_800_000_000
+    def database(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.db = Path(temp.name) / "payment.sqlite"
+        return Path(temp.name) / "payment.sqlite"
+
+    def setUp(self):
+        self.now = 1_800_000_000
+        self.db = self.database()
         self.signer = evidence.Signer.ephemeral()
         self.ledger = Ledger(self.db, signer=self.signer, clock=lambda: self.now)
         self.key = signing._crypto()[0].Ed25519PrivateKey.generate()

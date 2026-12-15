@@ -150,7 +150,7 @@ jobs:
           mkdir -m 700 "$TMPDIR"
           trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
           nice -n 10 uvx ruff@0.17.0 check graft tests examples scripts
-          nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh
+          nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh scripts/postgres-v2.sh
           nice -n 10 uvx --with types-PyYAML --python 3.12 mypy@1.19.1 --ignore-missing-imports --cache-dir "$TMPDIR/mypy" graft
           nice -n 10 uv build --wheel --out-dir "$TMPDIR/dist"
           sha256sum "$TMPDIR"/dist/*.whl
@@ -161,10 +161,15 @@ jobs:
           cd "$TMPDIR"
           nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/check_billing_history.py"
           nice -n 10 venv/bin/graft --version
-          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit'
+          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit, ifc, payguard'
           nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/examples/end-to-end-zero-trust-receipt/chain.py" --tamper
           billing="$GITHUB_WORKSPACE/examples/saas-billing-ops"
           nice -n 10 venv/bin/graft wrap --sandbox "$billing/sandbox.py:BillingDesk" "$billing/shadow.jsonl"
           for pack in saas-billing-ops ecommerce-chargeback-ops clinical-intake-phi-ops devops-prod-change-ops; do
             nice -n 10 venv/bin/graft audit-policy "$GITHUB_WORKSPACE/examples/$pack" --count 10000
           done
+
+          cd "$GITHUB_WORKSPACE"
+          wheels=("$TMPDIR"/dist/*.whl)
+          nice -n 10 uv pip install --python "$TMPDIR/venv/bin/python" "graft-sh[verification] @ file://${wheels[0]}"
+          nice -n 10 scripts/postgres-v2.sh "$TMPDIR/venv/bin/python"
