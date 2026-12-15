@@ -1,0 +1,68 @@
+name: gv2-single-look
+
+on:
+  push:
+    branches: [feat/graft-v2-ifc-payguard-and-symgrad]
+    paths: [benchmarks/gv2/episodes.jsonl]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gv2-single-look
+  cancel-in-progress: false
+
+jobs:
+  score:
+    if: github.run_attempt == 1 && startsWith(github.event.head_commit.message, 'GV2-M5: unlock registered 90-episode evaluation')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      RAYON_NUM_THREADS: "2"
+      PYTHONHASHSEED: "0"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /graft/
+            /scripts/
+            /tests/__init__.py
+            /tests/test_gv2_evaluation.py
+            /examples/symgrad/
+            /.github/workflows/gv2-once.yml
+            /PREREGISTRATION_v2.md
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check runtime on public inputs, then evaluate once
+        run: |
+          set -euo pipefail
+          df -h .
+          test "$(df -Pk . | awk 'END {print $4}')" -ge 5767168
+          export TMPDIR="$PWD/.graft-v2-scratch"
+          export XDG_CACHE_HOME="$TMPDIR/cache" PIP_CACHE_DIR="$TMPDIR/pip"
+          mkdir -m 700 "$TMPDIR"
+          nice -n 10 python -m venv "$TMPDIR/venv"
+          p="$TMPDIR/venv/bin/python"
+          nice -n 10 "$p" -m pip install --only-binary=:all: cryptography==51.0.1 httpx==0.29.0 z3-solver==5.5.0.0
+          nice -n 10 "$p" -m unittest -v tests.test_gv2_evaluation
+          nice -n 10 "$p" -m scripts.gv2_evaluation
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('.graft-v2-scratch/gv2-single-look.json') != ''
+        with:
+          name: gv2-single-look
+          path: .graft-v2-scratch/gv2-single-look.json
+          retention-days: 30
+      - name: Remove scratch files
+        if: always()
+        run: |
+          nice -n 10 rm -rf -- "$PWD/.graft-v2-scratch"
+          test ! -e "$PWD/.graft-v2-scratch"
