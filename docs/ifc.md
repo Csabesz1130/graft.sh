@@ -92,8 +92,10 @@ counts must show that every citation was verified and in scope.
 The configured corpus and scope digest must match exactly. Passing
 `scope_policy_sha256=None` explicitly accepts only an unscoped receipt.
 The parser accepts up to 4,096 ranges, 1 MiB per evidence document and
-integers in the interoperable 53-bit unsigned range. Missing, invalid,
-expired and future-dated snapshots fail closed.
+integers in the interoperable 53-bit unsigned range. Missing and malformed evidence
+fails verification. The ledger checks time and previously observed reads during
+`Bound.observe` and `Bound.check`. Expired, future-dated or regressing snapshots
+fail closed at those boundaries.
 
 * Classical receipts require a pinned Ed25519 public key. Verification
   restores the Rust field order before checking the compact JSON signature.

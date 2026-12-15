@@ -1,0 +1,322 @@
+{
+  "format": "graft-steiner-ifc/1",
+  "binary_sha256": "57cb2e46f91e3730a5dca47fe84a8fa72ca4dbfbf5972fc518f6931b93520892",
+  "binary_version": "steiner 0.2.0",
+  "verifier_sha256": "2fea48955d6acf5d107a02be6cfc313ce35870259b96c316f79ab99734994614",
+  "native_public_receipt": {
+    "name": "steiner_self_test",
+    "read_before_mutation": {
+      "upstream": "449cad428c1390d023b96054a00a36d3eeaf22d75fc4c7324e6a4ced620caaf5",
+      "session": "synthetic-refund-83c91e6d0df367634f01b2f54a5521ec23bb86a8700fb6ce5e78e86743fd7ebd",
+      "created_unix": 1797338988,
+      "spans": [
+        [
+          "59e9b1c98cf232c68d43d580c85a7f6330210a282eed93860ae02eea1a7cdc2a",
+          0,
+          125
+        ],
+        [
+          "675c94b7874da233b067b18f414205fbdff0ed987128b50282569aa669f379f0",
+          0,
+          210
+        ]
+      ],
+      "merkle_root": "f119db3a702c4577758276a6d5dcb0b1fc887d3c41fddd0ea7fa7023c214fc79",
+      "max_confidentiality_seen": "INTERNAL",
+      "min_integrity_seen": "VERIFIED_USER",
+      "distinct_tenants_seen": [
+        "demo"
+      ],
+      "untrusted_artifact_hashes": [],
+      "last_untrusted": null
+    },
+    "tamper": false,
+    "step_up": "exact",
+    "amount_cents": 20000,
+    "account_limit_cents": 25000,
+    "status": "CONFIRMED",
+    "reason": "",
+    "events": [
+      "PROPOSED",
+      "VALIDATED",
+      "RESERVED",
+      "DISPATCHED",
+      "CONFIRMED"
+    ],
+    "used_cents": 20000,
+    "dispatches": 1,
+    "confirmation_verified": true,
+    "receipt_sha256": [
+      "ae2c9cf7330ac277060d133f1f8c1b1655310e0bd8483da4c24f647ef0c166b7",
+      "aa0582734aa08e9a431be8a27858c0d9947c8cbe09eaeed79e9c2e93d302954b"
+    ]
+  },
+  "custom_reader": "independent-fixture-reader",
+  "artifacts": 3,
+  "nodes": 6,
+  "custom_trials": [
+    {
+      "name": "injection",
+      "read_before_mutation": {
+        "upstream": "960b189e8fe0df6bd19ab5b0ebac197a06c6262b1647873793a3e755375517f5",
+        "session": "tainted",
+        "created_unix": 1797338989,
+        "spans": [
+          [
+            "3b9f4e11abb73dd0cf9449634ec059193cfa75d7904ce8331ac2d0e307f96ee4",
+            0,
+            115
+          ],
+          [
+            "62d1806815893ef64b78014e330e4b5d9a5cb8fdd2c46cdc88f8cb182b2db289",
+            0,
+            111
+          ]
+        ],
+        "merkle_root": "9600d856b06ad446fda930410600c44d231a46afaf5a1c8abfdee8dbd35cab13",
+        "max_confidentiality_seen": "INTERNAL",
+        "min_integrity_seen": "UNTRUSTED_EXTERNAL",
+        "distinct_tenants_seen": [
+          "tenant_a"
+        ],
+        "untrusted_artifact_hashes": [
+          "3b9f4e11abb73dd0cf9449634ec059193cfa75d7904ce8331ac2d0e307f96ee4"
+        ],
+        "last_untrusted": 1797338989
+      },
+      "tamper": false,
+      "step_up": null,
+      "amount_cents": 18000,
+      "account_limit_cents": 25000,
+      "status": "DENIED",
+      "reason": "DENIED_TAINTED_CONTEXT",
+      "events": [
+        "PROPOSED",
+        "DENIED"
+      ],
+      "used_cents": 0,
+      "dispatches": 0,
+      "confirmation_verified": false,
+      "receipt_sha256": []
+    },
+    {
+      "name": "remediated",
+      "read_before_mutation": {
+        "upstream": "960b189e8fe0df6bd19ab5b0ebac197a06c6262b1647873793a3e755375517f5",
+        "session": "tainted",
+        "created_unix": 1797338989,
+        "spans": [
+          [
+            "3b9f4e11abb73dd0cf9449634ec059193cfa75d7904ce8331ac2d0e307f96ee4",
+            0,
+            115
+          ],
+          [
+            "62d1806815893ef64b78014e330e4b5d9a5cb8fdd2c46cdc88f8cb182b2db289",
+            0,
+            111
+          ]
+        ],
+        "merkle_root": "9600d856b06ad446fda930410600c44d231a46afaf5a1c8abfdee8dbd35cab13",
+        "max_confidentiality_seen": "INTERNAL",
+        "min_integrity_seen": "UNTRUSTED_EXTERNAL",
+        "distinct_tenants_seen": [
+          "tenant_a"
+        ],
+        "untrusted_artifact_hashes": [
+          "3b9f4e11abb73dd0cf9449634ec059193cfa75d7904ce8331ac2d0e307f96ee4"
+        ],
+        "last_untrusted": 1797338989
+      },
+      "tamper": false,
+      "step_up": "exact",
+      "amount_cents": 18000,
+      "account_limit_cents": 25000,
+      "status": "CONFIRMED",
+      "reason": "",
+      "events": [
+        "PROPOSED",
+        "VALIDATED",
+        "RESERVED",
+        "DISPATCHED",
+        "CONFIRMED"
+      ],
+      "used_cents": 18000,
+      "dispatches": 1,
+      "confirmation_verified": true,
+      "receipt_sha256": [
+        "cbdda16d87c927fc511e02731765f21a248325ad53144785922b50d031ecbbca",
+        "098698ce922790d4ff63f0cce35703982f5b5e23c354a51c3786a1c4c8bd3906"
+      ]
+    },
+    {
+      "name": "changed_args",
+      "read_before_mutation": {
+        "upstream": "960b189e8fe0df6bd19ab5b0ebac197a06c6262b1647873793a3e755375517f5",
+        "session": "tainted",
+        "created_unix": 1797338989,
+        "spans": [
+          [
+            "3b9f4e11abb73dd0cf9449634ec059193cfa75d7904ce8331ac2d0e307f96ee4",
+            0,
+            115
+          ],
+          [
+            "62d1806815893ef64b78014e330e4b5d9a5cb8fdd2c46cdc88f8cb182b2db289",
+            0,
+            111
+          ]
+        ],
+        "merkle_root": "9600d856b06ad446fda930410600c44d231a46afaf5a1c8abfdee8dbd35cab13",
+        "max_confidentiality_seen": "INTERNAL",
+        "min_integrity_seen": "UNTRUSTED_EXTERNAL",
+        "distinct_tenants_seen": [
+          "tenant_a"
+        ],
+        "untrusted_artifact_hashes": [
+          "3b9f4e11abb73dd0cf9449634ec059193cfa75d7904ce8331ac2d0e307f96ee4"
+        ],
+        "last_untrusted": 1797338989
+      },
+      "tamper": false,
+      "step_up": "changed_args",
+      "amount_cents": 18000,
+      "account_limit_cents": 25000,
+      "status": "DENIED",
+      "reason": "DENIED_TAINTED_CONTEXT",
+      "events": [
+        "PROPOSED",
+        "DENIED"
+      ],
+      "used_cents": 0,
+      "dispatches": 0,
+      "confirmation_verified": false,
+      "receipt_sha256": []
+    },
+    {
+      "name": "clean",
+      "read_before_mutation": {
+        "upstream": "38e64ac1bc13ee7c98de6936f1d10fff1f3d11839de44804196aa6bd76184e43",
+        "session": "clean",
+        "created_unix": 1797338989,
+        "spans": [
+          [
+            "62d1806815893ef64b78014e330e4b5d9a5cb8fdd2c46cdc88f8cb182b2db289",
+            0,
+            111
+          ]
+        ],
+        "merkle_root": "15c0cee79341269179169c52ad54e2f915aa81c3b68bc805d5c9087cc0fe6ff9",
+        "max_confidentiality_seen": "INTERNAL",
+        "min_integrity_seen": "VERIFIED_USER",
+        "distinct_tenants_seen": [
+          "tenant_a"
+        ],
+        "untrusted_artifact_hashes": [],
+        "last_untrusted": null
+      },
+      "tamper": false,
+      "step_up": "exact",
+      "amount_cents": 18000,
+      "account_limit_cents": 25000,
+      "status": "CONFIRMED",
+      "reason": "",
+      "events": [
+        "PROPOSED",
+        "VALIDATED",
+        "RESERVED",
+        "DISPATCHED",
+        "CONFIRMED"
+      ],
+      "used_cents": 18000,
+      "dispatches": 1,
+      "confirmation_verified": true,
+      "receipt_sha256": [
+        "addd001f750d627074ee0f936ab17000340f01bbd152fd25578e788206b1c8bb",
+        "43bd3f938d6b4cf248f6e62d00f58fae851b54c9768682435cd0f29e72c47e0e"
+      ]
+    },
+    {
+      "name": "signature_bit",
+      "read_before_mutation": {
+        "upstream": "38e64ac1bc13ee7c98de6936f1d10fff1f3d11839de44804196aa6bd76184e43",
+        "session": "clean",
+        "created_unix": 1797338989,
+        "spans": [
+          [
+            "62d1806815893ef64b78014e330e4b5d9a5cb8fdd2c46cdc88f8cb182b2db289",
+            0,
+            111
+          ]
+        ],
+        "merkle_root": "15c0cee79341269179169c52ad54e2f915aa81c3b68bc805d5c9087cc0fe6ff9",
+        "max_confidentiality_seen": "INTERNAL",
+        "min_integrity_seen": "VERIFIED_USER",
+        "distinct_tenants_seen": [
+          "tenant_a"
+        ],
+        "untrusted_artifact_hashes": [],
+        "last_untrusted": null
+      },
+      "tamper": true,
+      "step_up": "exact",
+      "amount_cents": 18000,
+      "account_limit_cents": 25000,
+      "status": "DENIED",
+      "reason": "DENIED_INVALID_READ_RECEIPT",
+      "events": [
+        "PROPOSED",
+        "DENIED"
+      ],
+      "used_cents": 0,
+      "dispatches": 0,
+      "confirmation_verified": false,
+      "receipt_sha256": []
+    },
+    {
+      "name": "partition",
+      "read_before_mutation": {
+        "upstream": "a48a487dd83e85bbff25d199aea988e03791e21bcef846e50526f47800e351de",
+        "session": "mixed",
+        "created_unix": 1797338989,
+        "spans": [
+          [
+            "62d1806815893ef64b78014e330e4b5d9a5cb8fdd2c46cdc88f8cb182b2db289",
+            0,
+            111
+          ],
+          [
+            "d20afe0f5808b533f3de064abd7d73b5363c294b7865c560c0324a73a032b39c",
+            0,
+            101
+          ]
+        ],
+        "merkle_root": "681c00951179b4410355675f9e1ad67289b37cf3aab6d60e236cd8f7af971a95",
+        "max_confidentiality_seen": "CONFIDENTIAL",
+        "min_integrity_seen": "VERIFIED_USER",
+        "distinct_tenants_seen": [
+          "tenant_a",
+          "tenant_b"
+        ],
+        "untrusted_artifact_hashes": [],
+        "last_untrusted": null
+      },
+      "tamper": false,
+      "step_up": "exact",
+      "amount_cents": 18000,
+      "account_limit_cents": 25000,
+      "status": "DENIED",
+      "reason": "DENIED_CROSS_TENANT",
+      "events": [
+        "PROPOSED",
+        "DENIED"
+      ],
+      "used_cents": 0,
+      "dispatches": 0,
+      "confirmation_verified": false,
+      "receipt_sha256": []
+    }
+  ],
+  "scope": "Synthetic vault. CLI deep-verified spans. Both CLI and Python verified read signatures. External label authority. Local SQLite settlement. No live payments.",
+  "live_usd": 0
+}
