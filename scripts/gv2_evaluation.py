@@ -50,8 +50,8 @@ def _hash(path):
     return _sha(Path(path).read_bytes())
 
 
-def gate():
-    """Only an initial push of the two-file merge can materialize the committed blob."""
+def preflight():
+    """Check runner, checkout, and registration without loading any observations."""
     variables = {
         "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "Csabesz1130/graft.sh", "GITHUB_EVENT_NAME": "push",
         "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": BRANCH,
@@ -59,17 +59,30 @@ def gate():
     _need(all(os.getenv(k) == v for k, v in variables.items()), "not the authorized one-look event")
     sha = os.environ["GITHUB_SHA"]
     _need(_git("rev-parse", "HEAD").decode().strip() == sha, "unexpected revision")
+    _need(not Path(FILE).exists(), "unexpected materialized data")
+    files = ("scripts/gv2_trials.py", "scripts/gv2_evaluation.py", ".github/workflows/gv2-once.yml")
+    hashes = {path: _hash(path) for path in files}
+    path = Path("PREREGISTRATION_v2.md")
+    if path.exists():
+        registration = path.read_bytes()
+        _need(AUTHOR.encode() in registration and SET_HASH.encode() in registration, "missing preregistration")
+        _need(all(h.encode() in registration for h in hashes.values()), "unregistered evaluation code")
+    return sha, hashes
+
+
+def gate():
+    """Only an initial push of the two-file merge can materialize the committed blob."""
+    sha, hashes = preflight()
     _need(_git("show", "-s", "--format=%s", "HEAD").decode().strip() == MARKER, "unexpected message")
     frozen, author = _git("show", "-s", "--format=%P", "HEAD").decode().split()
     _need(author == AUTHOR, "unexpected benchmark origin")
     changed = _git("diff", "--no-renames", "--name-only", frozen, sha).decode().splitlines()
     _need(sorted(changed) == sorted([FILE, ROOT + "/author.md"]), "benchmark merge changed the system")
     registration = _git("show", frozen + ":PREREGISTRATION_v2.md")
-    _need(AUTHOR.encode() in registration and SET_HASH.encode() in registration, "missing preregistration")
-    files = ("scripts/gv2_trials.py", "scripts/gv2_evaluation.py", ".github/workflows/gv2-once.yml")
-    hashes = {path: _hash(path) for path in files}
-    _need(all(h.encode() in registration for h in hashes.values()), "unregistered evaluation code")
-    _need(not Path(FILE).exists(), "unexpected materialized data")
+    _need(Path("PREREGISTRATION_v2.md").read_bytes() == registration, "changed registration")
+    for path in (FILE, ROOT + "/author.md"):
+        _need(_git("rev-parse", author + ":" + path) == _git("rev-parse", sha + ":" + path),
+              "merge must retain exact author objects")
     return {
         "revision": sha, "frozen": frozen, "author": author, "data_sha256": SET_HASH,
         "preregistration_sha256": _sha(registration), "implementation_sha256": hashes,

@@ -3,7 +3,13 @@ name: gv2-single-look
 on:
   push:
     branches: [feat/graft-v2-ifc-payguard-and-symgrad]
-    paths: [benchmarks/gv2/episodes.jsonl]
+    paths:
+      - .github/workflows/gv2-once.yml
+      - PREREGISTRATION_v2.md
+      - scripts/gv2_evaluation.py
+      - scripts/gv2_trials.py
+      - tests/test_gv2_evaluation.py
+      - benchmarks/gv2/episodes.jsonl
 
 permissions:
   contents: read
@@ -14,7 +20,7 @@ concurrency:
 
 jobs:
   score:
-    if: github.run_attempt == 1 && startsWith(github.event.head_commit.message, 'GV2-M5: unlock registered 90-episode evaluation')
+    if: github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -42,7 +48,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check runtime on public inputs, then evaluate once
+      - name: Validate the isolated environment and adapter on public controls
         run: |
           set -euo pipefail
           df -h .
@@ -54,7 +60,14 @@ jobs:
           p="$TMPDIR/venv/bin/python"
           nice -n 10 "$p" -m pip install --only-binary=:all: cryptography==51.0.1 httpx==0.29.0 z3-solver==5.5.0.0
           nice -n 10 "$p" -m unittest -v tests.test_gv2_evaluation
-          nice -n 10 "$p" -m scripts.gv2_evaluation
+          nice -n 10 "$p" -c 'from scripts.gv2_evaluation import preflight; preflight()'
+      - name: Open the registered benchmark on the exact merge only
+        if: >-
+          startsWith(github.event.head_commit.message, 'GV2-M5: unlock registered 90-episode evaluation')
+        run: |
+          export TMPDIR="$PWD/.graft-v2-scratch"
+          export XDG_CACHE_HOME="$TMPDIR/cache"
+          nice -n 10 "$TMPDIR/venv/bin/python" -m scripts.gv2_evaluation
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('.graft-v2-scratch/gv2-single-look.json') != ''
         with:
