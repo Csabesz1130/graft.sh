@@ -33,6 +33,10 @@ def run_tests(train: bool) -> bool:
                 passed.add(test.id())
 
     result = unittest.TextTestRunner(resultclass=Result).run(suite)
+    print("GRAFT_TEST_SUMMARY " + json.dumps({
+        "ran": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
+        "skipped": len(result.skipped), "trainer_passed": len(passed), "trainer_discovered": len(trainer_ids),
+    }, sort_keys=True))
     if train and (not trainer_ids or passed != trainer_ids):
         print("Trainer tests missing or not successful:", sorted(trainer_ids - passed), file=sys.stderr)
         return False

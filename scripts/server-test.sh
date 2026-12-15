@@ -6,7 +6,9 @@
 # Set GRAFT_TEST_PYTHON to select an interpreter. Without an NVIDIA GPU, --train installs torch from the CPU wheel index;
 # GRAFT_TORCH_INDEX_URL picks another index (empty: the default CUDA build).
 set -uo pipefail
-TRAIN=0
+# CI also exercises the optional trainer in the baseline invocation. Never silently omit a skipped test.
+TRAIN="${GRAFT_TEST_ALL:-0}"
+if [[ "$TRAIN" != 0 && "$TRAIN" != 1 ]]; then echo "GRAFT_TEST_ALL must be 0 or 1" >&2; exit 2; fi
 if [[ "$#" == 1 && "$1" == "--train" ]]; then TRAIN=1
 elif [[ "$#" != 0 ]]; then echo "usage: scripts/server-test.sh [--train]" >&2; exit 2; fi
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,6 +55,7 @@ tar -C "${REPO}" --exclude-vcs --exclude=saas-billing-ops-blind60 --exclude=.gra
   LICENSE NOTICE TRADEMARKS.md README.md pyproject.toml graft examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
 run "pip install ." "${VPY}" -m pip install -q "${WORK}/src"
 run "graft --version" "${GRAFT}" --version
+run "pip install .[verification]" "${VPY}" -m pip install -q "${WORK}/src[verification]"
 
 if [ "${TRAIN}" = 1 ]; then
   step "training dependencies"
