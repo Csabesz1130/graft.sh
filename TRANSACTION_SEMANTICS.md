@@ -40,6 +40,27 @@ A retry never transfers the right to execute again. New keys cannot discharge an
 entitlement. Explicit expected revisions reject stale writes. Budget revisions count mutations.
 A reader must still recompute exposure because time alone can change the total.
 
+## Read and payment checks under the lock
+
+An IFC-enabled operation commits to the complete bound read and authority context in
+addition to the upstream hash. A handoff can retrieve an earlier disposition using
+the same committed intent. It cannot replace the read context on the same business
+key. The [read broker](docs/ifc.md) records the latest session snapshot before
+exposing its content. A fresh reservation checks signature validity, freshness,
+monotone coverage, tenant partition, egress and human proof under the tenant lock.
+A verified tainted snapshot remains recorded even on IFC denial. No reservation,
+obligation claim or signed dispatch is created for that denial.
+
+For a rule with extra rolling or lifetime caps, all exposure queries are in the same
+transaction. They include unresolved holds regardless of age. [PayGuard](docs/payguard.md)
+has its own tenant-wide minute budget plus a cross-vendor lifetime task cap. It checks
+the mandate and amount, pending purchases, historical price, available shared budgets
+and the directed counterparty graph before inserting the payment metadata and dispatch.
+A second call using a previously dispatched business key cannot submit a second credential.
+A failed or ambiguous reply uses `PayGuard.reconcile` and an independent lookup. The
+provider remains responsible for ensuring that a single submitted credential cannot
+itself settle more than once.
+
 ## Recovery
 
 | Failure | Durable behavior | Operator action |

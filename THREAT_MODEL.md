@@ -60,6 +60,35 @@ answer after an authorized handoff. It cannot dispatch again. A denial is termin
 Obtain approval for the exact proposed key before submission. A new proposal after a denial needs
 a fresh key and a new authorization. Never use a fresh key to recover a missing response.
 
+### Read evidence and payment authority
+
+Three decisions are independent. The service authenticates an operation. The requester
+can give fresh, action-bound consent after a risky read. A business policy can still
+require an independent approver. A requester’s step-up cannot satisfy that separate
+approval requirement, waive the tenant boundary, change the destination allowlist or
+increase any budget.
+
+[IFC](docs/ifc.md) pins a trusted read service and, where used, a separate label
+authority. The service must record every read before the worker gets the bytes.
+It assigns the session, policy, human and tenant outside model control. Treat a gap in
+coverage as a deployment failure. A cryptographic proof of observed ranges cannot
+establish that a service included every possible data source. Use exact destinations.
+A resource ID representing a shipping address must resolve to an immutable version of
+the reviewed address. Mutable data behind an unchanged identifier defeats that binding.
+
+[PayGuard](docs/payguard.md) also trusts a catalog, an authenticating caller adapter,
+a constrained wallet and an independent settlement adapter. The caller cannot supply
+its own counterparty or task identity. The same economic purchase needs the same ID
+on every retry. A party that controls a second wallet or a hidden counterparty alias
+can escape the observed graph. Escalate unresolved charges to lookup and require an
+authoritative negative before releasing them. No network effect can be inferred from
+an authorization alone.
+
+[Hardening](docs/symgrad.md) depends on the accuracy of operator-reviewed history.
+A solver can perfectly separate mislabeled examples. Treat a generated patch and
+training file as offline proposals. Review the merged policy, test representative
+histories and obtain a fresh pinned grant before enabling it.
+
 ### Interception
 
 Shadow records attempted exposure without dispatching. Offline replay and simulation run on

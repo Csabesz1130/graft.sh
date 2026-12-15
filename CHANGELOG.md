@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0 engineering preview · feature branch
+
+* Verify signed read snapshots and enforce [tenant, egress and taint controls](docs/ifc.md)
+  before a durable reservation. Bind post-read approval to the exact action.
+* Authorize [payment requests](docs/payguard.md) with signed standing intent, a price
+  limit, shared budgets, a temporal counterparty graph and explicit reconciliation.
+* Use [`graft harden`](docs/symgrad.md) for bounded policy synthesis and
+  `graft rebase --sequential-domains` to train one local adapter with KL replay.
+* Run [`graft studio`](docs/observatory.md) to inspect synthetic read and write
+  proofs. See the [measured limits](RESULTS.md) before considering deployment.
+
 ## 0.9.1
 
 - examples/saas-billing-ops-blind60: 60 new held-out episodes written blind by a separate agent, for single-look

@@ -3,6 +3,20 @@
 **Release decision — hold production.** This branch is for deterministic development and review.
 Each result applies to the source revision named by its evidence.
 
+## Graft 2.0 engineering preview
+
+The [v2 results](RESULTS.md) and [claims audit](CLAIMS.md) cover this feature branch.
+The [preregistration](PREREGISTRATION_v2.md) identifies the one-look evaluation and
+[recorded checkpoints](results/gv2-gates.json) identify the exact acceptance revisions.
+Use `python -m scripts.report_v2 --check` to verify the published metrics without
+executing the episodes. See the [Observatory walkthrough](docs/observatory.md) for
+public signed examples and the two distinct Steiner compatibility checks.
+
+Current release boundaries include complete read capture, independent user verification,
+authenticated provider settlement, tested failover and external recovery procedures.
+A custom vault signed by the installed Steiner binary still needs an entitled test host.
+The records below describe earlier development on separate revisions.
+
 ## H1 · Reproduced 14 December 2026
 
 [New machine record](docs/h1-reproduction.json) · [Earlier CI record](docs/h1-baseline.json)
@@ -151,7 +165,7 @@ archive retirement or change to other projects. Disposable data and prebuilt too
 ### What ran previously
 
 - SQLite billing demonstration, isolated PostgreSQL race with TCP disabled, SQLite procurement race
-  and lost-response reconciliation. See [specific results and limitations](CLAIMS.md).
+  and lost-response reconciliation. See the [archived results and limitations](https://github.com/Csabesz1130/graft.sh/blob/48a57b8664620b052a422e4cfd7881eae0d95e84/CLAIMS.md).
 - Integer and Z3 split-payment demonstrations, original development certificate reconciliation,
   synthetic compute accounting, linked Steiner demonstration and cross-runtime evidence verification.
 - Studio loopback API and DOM review. A single static browser capture showed three decisions.

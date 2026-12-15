@@ -15,6 +15,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 GRAFT = Path(sys.executable).parent / "graft"
+WIDTHS = (320, 390, 740, 768, 1024, 1280, 1440)
 CASES = {
     "clean": ("CONFIRMED", "", 1), "tamper": ("DENIED", "DENIED_INVALID_READ_RECEIPT", 0),
     "injection": ("DENIED", "DENIED_TAINTED_CONTEXT", 0), "step_up": ("CONFIRMED", "", 1),
@@ -52,6 +53,17 @@ def export(page, folder):
     page.locator("#proof summary").click()
 
 
+def check_layout(page, images, mode):
+    """Inspect every decision with its initial evidence panel open, including long denial reasons."""
+    for width in WIDTHS:
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{mode}: overflow at {width}px")
+        if width in (390, 768) and mode in ("timeout", "injection"):
+            page.screenshot(path=images / f"mobile-{mode}-{width}.png", full_page=True)
+    page.set_viewport_size({"width": 1440, "height": 940})
+
+
 def inspect(page, url, images, folder):
     errors = []
 
@@ -70,10 +82,16 @@ def inspect(page, url, images, folder):
     for mode, (status, reason, calls) in CASES.items():
         if mode != "clean":
             with page.expect_response(url + "observatory") as response:
-                page.locator(f'button[data-mode="{mode}"]').click()
+                if mode == "step_up":
+                    # Follow the same recovery path as a user in the published walkthrough.
+                    page.locator('button[data-node="ifc"]').click()
+                    page.get_by_role("button", name="Try signed step-up").click()
+                else:
+                    page.locator(f'button[data-mode="{mode}"]').click()
             data = response.value.json()
             check(data.get("mode") == mode, f"{mode} endpoint failed {data.get('error', '')}")
         expect(page.locator("#trace")).to_be_visible()
+        expect(page.locator(f'button[data-mode="{mode}"]')).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#status")).to_have_text(status.lower().replace("_", " ").capitalize())
         expect(page.locator("#dispatches")).to_have_text(f"{calls} provider dispatch" + ("es" if calls != 1 else ""))
         if reason is not None:
@@ -81,6 +99,7 @@ def inspect(page, url, images, folder):
         check(page.locator("#edges path").count() >= 7, "missing graph edges")
         if mode in ("clean", "injection", "timeout"):
             page.screenshot(path=images / f"{mode}.png", full_page=True)
+        check_layout(page, images, mode)
         for node in ("span-0", "receipt", "mandate", "ifc", "quota", "authorization", "execution"):
             button = page.locator(f'button[data-node="{node}"]')
             button.click()
@@ -97,12 +116,6 @@ def inspect(page, url, images, folder):
         if mode in ("clean", "x402"):
             export(page, folder)
         page.evaluate("window.scrollTo(0,0)")
-    for width in (320, 390, 740, 768, 1024, 1280, 1440):
-        page.set_viewport_size({"width": width, "height": 900})
-        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-        if width in (390, 768):
-            page.screenshot(path=images / f"mobile-{width}.png", full_page=True)
-        check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {width}px")
     page.goto(url + "studio")
     expect(page.locator("#rows tr").first).to_be_visible()
     page.locator('[data-view="policy"]').click()
@@ -135,7 +148,8 @@ def main():
                     page.screenshot(path=images / "failure.png", full_page=True)
                     raise
                 print("GRAFT_BROWSER_SUMMARY " + json.dumps({
-                    "chrome": browser.version, "modes": list(CASES), "exports_verified": 2, "widths": 7,
+                    "chrome": browser.version, "modes": list(CASES), "exports_verified": 2, "widths": len(WIDTHS),
+                    "layouts": len(WIDTHS) * len(CASES), "signed_step_up_from_injection": True,
                     "external_requests": 0, "page_errors": 0,
                 }, sort_keys=True))
                 browser.close()
