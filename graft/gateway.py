@@ -13,6 +13,7 @@ from pathlib import Path
 from graft import obligations as lifecycle
 from graft.guard import canonical, digest
 from graft.identity import Authority, Authorization
+from graft.ifc import Bound, required
 from graft.ledger import Conflict, Ledger, identifier, integer
 from graft.policy import strict_json
 
@@ -33,7 +34,7 @@ class _IsolatedLedger(Ledger):
 
 
 @contextmanager
-def disconnected(authority, policy, mode, *, upstream=None):
+def disconnected(authority, policy, mode, *, upstream=None, ifc=None):
     """Clone a local SQLite snapshot. No provider, signing key, network database or original writes."""
     db = authority.ledger.db
     if mode not in OFFLINE or db.postgres:
@@ -51,7 +52,7 @@ def disconnected(authority, policy, mode, *, upstream=None):
             source.close()
         local = _IsolatedLedger(path, clock=authority.ledger.clock)
         copy = Authority(local, authority.audience, authority._keys, grants=authority._grants.values())
-        yield Gateway(copy, policy, mode=mode, upstream=upstream)
+        yield Gateway(copy, policy, mode=mode, upstream=upstream, ifc=ifc)
 
 
 def tool_call(message):
@@ -85,14 +86,27 @@ def tool_call(message):
     return identifier(tool), args.copy()
 
 
-def intent(policy, key, message, *, mode="enforce", upstream=None):
-    if mode not in MODES or (upstream is not None and not re.fullmatch("[a-f0-9]{64}", upstream)):
-        raise ValueError("invalid mode or upstream commitment")
+def _upstream(upstream, ifc):
+    if ifc is not None:
+        if type(ifc) is not Bound or (upstream is not None and upstream != ifc.upstream):
+            raise ValueError("unbound IFC context")
+        return ifc.upstream
+    if upstream is not None and not re.fullmatch("[a-f0-9]{64}", upstream):
+        raise ValueError("invalid upstream commitment")
+    return upstream
+
+
+def intent(policy, key, message, *, mode="enforce", upstream=None, ifc=None):
+    if mode not in MODES:
+        raise ValueError("invalid mode")
     tool, args = tool_call(message)
-    return {
+    proposal = {
         "policy": policy.sha256, "key": identifier(key), "tool": tool, "arguments": args, "mode": mode,
-        "upstream_read_receipt_sha256": upstream,
+        "upstream_read_receipt_sha256": _upstream(upstream, ifc),
     }
+    if ifc is not None:
+        proposal["ifc_context_sha256"] = ifc.commitment
+    return proposal
 
 
 def validate_ack(ack, tx, amount, postconditions=()):
@@ -111,7 +125,7 @@ def validate_ack(ack, tx, amount, postconditions=()):
 
 
 class Gateway:
-    def __init__(self, authority, policy, provider=None, *, mode="enforce", upstream=None):
+    def __init__(self, authority, policy, provider=None, *, mode="enforce", upstream=None, ifc=None):
         if mode not in MODES:
             raise ValueError("invalid mode")
         if mode == "enforce+receipt" and not authority.ledger.signer:
@@ -120,17 +134,22 @@ class Gateway:
             raise ValueError("use disconnected() for replay or simulation")
         if mode == "shadow" and provider is not None:
             raise ValueError("preview cannot have an upstream")
-        if upstream is not None and not re.fullmatch("[a-f0-9]{64}", upstream):
-            raise ValueError("invalid upstream commitment")
         self.auth, self.ledger, self.policy = authority, authority.ledger, policy
-        self._mode, self.provider, self.upstream = mode, provider, upstream
+        self._mode, self.provider, self.upstream = mode, provider, _upstream(upstream, ifc)
+        self._ifc = ifc
+        if ifc is not None and mode not in (*OFFLINE, "shadow"):
+            ifc.install(self.ledger, policy.sha256)
+
+    @property
+    def ifc(self):
+        return self._ifc
 
     @property
     def mode(self):
         return self._mode
 
     def intent(self, key, message):
-        return intent(self.policy, key, message, mode=self.mode, upstream=self.upstream)
+        return intent(self.policy, key, message, mode=self.mode, upstream=self.upstream, ifc=self.ifc)
 
     def _authenticate(self, request, scope, payload):
         return self.auth.authenticate(request, scope, payload, policy=self.policy)
@@ -219,7 +238,8 @@ class Gateway:
             )
 
     def call(self, request, key, message):
-        proposal = self.intent(key, message)
+        flow = self.ifc
+        proposal = intent(self.policy, key, message, mode=self.mode, upstream=self.upstream, ifc=flow)
         tool, args = proposal["tool"], proposal["arguments"]
         principal, consume = self._authenticate(request, "execute/" + tool, proposal)
         tenant, resource, amount = principal.tenant, args["resource"], args["amount"]
@@ -242,12 +262,23 @@ class Gateway:
             "resource": resource,
             "tool": tool,
             "effect": rule.fulfills,
-            "upstream_read_receipt_sha256": self.upstream,
+            "upstream_read_receipt_sha256": proposal["upstream_read_receipt_sha256"],
             "signed": self.mode == "enforce+receipt",
         }
+        if flow is not None:
+            context["ifc_context_sha256"] = proposal["ifc_context_sha256"]
         snapshot = {}
 
         def check(sql, now, used):
+            if flow is not None:
+                why = flow.check(
+                    self.ledger, sql, now, tenant=tenant, human=principal.human, key=key, tool=tool,
+                    arguments=args, policy_sha256=self.policy.sha256, consume=self.mode not in ("shadow", "replay"),
+                )
+                if why:
+                    return why
+            elif required(self.ledger, sql, tenant, self.policy.sha256):
+                return "DENIED_MISSING_READ_RECEIPT"
             record = self._read(sql, tenant, resource)
             if record["account"] != account or record["state"] == "closed":
                 return "resource_unavailable"
@@ -277,7 +308,8 @@ class Gateway:
             why = rule.evaluate(amount=amount, identity=who, record=record, now=now, fulfilled=fulfilled, used=used)
             if why:
                 return why
-            snapshot.update(record_sha256=digest(record), approver=approver, decision_time=now)
+            state = record if flow is None else {"resource": record, "ifc": proposal["ifc_context_sha256"]}
+            snapshot.update(record_sha256=digest(state), approver=approver, decision_time=now)
             return ""
 
         def claim(sql, tx):
