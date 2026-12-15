@@ -225,21 +225,22 @@ PACKS = {
 
 
 class FictionalService:
-    def __init__(self, path, spec, *, account="owner", upstream=None, clock=None):
+    def __init__(self, path, spec, *, account="owner", role=None, upstream=None, clock=None):
         self.policy = compile_policy(spec)
         self.signer = evidence.Signer.ephemeral()
         self.now = 1800000000
         self.ledger = Ledger(path, clock=clock or (lambda: self.now), signer=self.signer)
         self.keys = {}
         self.provider_log = {}
-        first = next(iter(self.policy.rules.values()))
+        # A draft may change which role is required. The fixture's requester must stay the same.
+        requester = role if role is not None else next(iter(self.policy.rules.values())).role
         for kid, role, scopes in [
             ("admin", "admin", {"admin"}),
             ("approver", "approver", {"approve"}),
             ("reviewer", "reviewer", {"review", "audit", "reconcile"}),
             ("auditor", "auditor", {"audit"}),
-            ("agent", first.role, {"execute/" + tool for tool in self.policy.rules}),
-            ("other", first.role, {"execute/" + tool for tool in self.policy.rules}),
+            ("agent", requester, {"execute/" + tool for tool in self.policy.rules}),
+            ("other", requester, {"execute/" + tool for tool in self.policy.rules}),
         ]:
             principal = Principal(
                 "acme", "person-" + kid, kid, "service", role, frozenset(scopes), "store", self.now + 3600,
@@ -319,7 +320,7 @@ def compute_demo(ledger):
 def run_case(path, name="billing", spec=None):
     pack = PACKS[name]
     spec = pack.spec(name) if spec is None else spec
-    demo = FictionalService(path, spec, account=pack.scope)
+    demo = FictionalService(path, spec, account=pack.scope, role=pack.role)
     if pack.tool not in demo.policy.rules or pack.unit != demo.policy.unit:
         raise ValueError("the simulation requires the scenario's tool and unit")
     shadow = Gateway(demo.auth, demo.policy, mode="shadow")
@@ -379,7 +380,7 @@ def recovery_case(path, name, scenario):
     from threading import Barrier
 
     pack = PACKS[name]
-    demo = FictionalService(path, pack.spec(name), account=pack.scope)
+    demo = FictionalService(path, pack.spec(name), account=pack.scope, role=pack.role)
 
     def submit(resource, kid, *, retry=False):
         message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review and not retry)

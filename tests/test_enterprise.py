@@ -308,6 +308,11 @@ class Studio(unittest.TestCase):
         self.assertEqual(data["transactions"][-1]["shadow"], "WOULD_ALLOW")
         self.assertTrue(data["evidence"]["valid"])
         self.assertEqual(len(evidence.decode(canonical(data["evidence"]["receipts"]))), 4)
+        spec["rules"]["refund"]["role"] = "supervisor"
+        changed = self.request("/simulate", {"scenario": "billing", "source": json.dumps(spec)})
+        self.assertEqual(changed["transactions"][1]["reason"], "role_required")
+        self.assertEqual(changed["transactions"][1]["shadow"], "WOULD_DENY")
+        self.assertFalse(changed["evidence"]["receipts"])
         lost = self.request("/recovery", {"scenario": "billing", "fault": "lost-reply"})
         self.assertEqual(lost["exposure"]["used"], 20000)
         self.assertTrue(lost["experiment"]["retry"]["replay"])
