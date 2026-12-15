@@ -88,7 +88,8 @@ def _train(torch: Any, model: Any, domains: list[list[Example]], settings: dict[
     if not params or any("lora_" not in name for name in params):
         raise RebaseError("expected only LoRA weights to be trainable")
     randomizer = random.Random(settings["seed"])
-    stages, replay = [], []
+    stages = []
+    replay: list[Example] = []
     for i, domain in enumerate(domains, 1):
         # A detached tensor alone still aliases optimizer storage. Keep an independent frozen copy.
         snapshot = {name: p.detach().clone() for name, p in params.items()} if replay else {}

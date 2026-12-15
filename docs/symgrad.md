@@ -88,7 +88,8 @@ Python replay. Repeat either check with `graft.symgrad.prove(patch, failures, va
 The proof concerns the new predicates in isolation. An existing grant, unavailable
 entitlement or provider check can still reject an otherwise valid proposal. The runtime
 checks `rolling_60` and `lifetime` under the same lock as reservation, including all
-unresolved holds regardless of age. `taint_step_up` requires an IFC binding, including on
+unresolved holds regardless of age. These caps guard the specified tools and count all
+tools that share their account budget. `taint_step_up` requires an IFC binding, including on
 normally low-risk tools. The signed decision commits to the additional exposure snapshot.
 The [original SMT checker](../POLICY_SPEC.md) also considers both new account caps and
 checks the step-up requirement when comparing preconditions.

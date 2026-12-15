@@ -1,3 +1,3 @@
-{"tool":"refund","steps":[{"amount":7000,"at":51},{"amount":8001,"at":100,"obligations":{"return_inspected":true}}]}
-{"tool":"refund","steps":[{"amount":4500,"at":100,"untrusted":true,"approved":false,"obligations":{"return_inspected":true}}]}
-{"tool":"refund","steps":[{"amount":7500,"at":100,"obligations":{"return_inspected":false}}]}
+{"tool":"refund","steps":[{"amount":7000,"at":51},{"amount":8001,"at":100,"obligations":{"return_inspected":true},"facts":{"paid":true,"disputed":false}}]}
+{"tool":"refund","steps":[{"amount":4500,"at":100,"untrusted":true,"approved":false,"obligations":{"return_inspected":true},"facts":{"paid":true,"disputed":false}}]}
+{"tool":"refund","steps":[{"amount":7500,"at":100,"obligations":{"return_inspected":false},"facts":{"paid":true,"disputed":false}}]}
