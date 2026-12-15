@@ -49,7 +49,8 @@ def _budget(used, task_used, amount, limits):
     if not hasattr(_LOCAL, "context"):
         _LOCAL.context = z3.Context()
     context = _LOCAL.context
-    solver = z3.SolverFor("QF_LIA", ctx=context)
+    # SolverFor builds the logic symbol in the global context in some Z3Py releases.
+    solver = z3.Solver(ctx=context)
     solver.set(timeout=1000)
     charge, minute, task = z3.Ints("charge minute task", ctx=context)
     solver.add(charge == amount, charge > 0, minute == used + charge, task == task_used + charge)

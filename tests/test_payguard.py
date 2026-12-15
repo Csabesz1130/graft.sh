@@ -393,7 +393,7 @@ class SolverTests(Fixture, unittest.TestCase):
         import z3
 
         guard = self.open(Limits(3000, 5000))
-        with patch("z3.SolverFor") as factory:
+        with patch("z3.Solver") as factory:
             factory.return_value.check.return_value = z3.unknown
             self.assertEqual(self.execute(guard, "a").reason, "budget_proof_failed")
         self.assertFalse(self.sent)
