@@ -1,0 +1,134 @@
+"use strict";
+const el = id => document.getElementById(id);
+const pretty = x => JSON.stringify(x, null, 2);
+const node = (tag, text, cls="") => {
+  const n = document.createElement(tag); n.textContent = text; n.className = cls; return n;
+};
+let packs, report, step = 0, generation = 0;
+const drafts = [];
+function amount(n) {
+  const unit = report.policy.unit;
+  if (unit === "USD.cent" || unit === "USD.micro" || unit === "EUR.cent")
+    return (unit === "EUR.cent" ? "€" : "$") + (n/(unit === "USD.micro" ? 1e6 : 100)).toFixed(2);
+  return n.toLocaleString("en-US") + (unit === "token" ? " tokens" : " units");
+}
+function selectView(name) {
+  document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== name);
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
+}
+function detail(tx) {
+  const events = report.events.filter(e => e.tx === tx.tx);
+  el("detail").replaceChildren(node("h3", "Transaction · " + tx.resource),
+    node("p", events.map(e => e.status).join(" → "), "steps"),
+    node("p", tx.next || "Confirmed by the synthetic provider."),
+    node("pre", "Tenant  " + report.tenant + "\nPolicy  " + report.policy.id + " v" + report.policy.version +
+         "\nID      " + tx.tx + "\nDigest  " + report.digest));
+}
+function table() {
+  if(!report)return;
+  const rows = report.transactions.filter(t => !el("filter").value || t.status === el("filter").value);
+  el("rows").replaceChildren(); el("detail").replaceChildren();
+  rows.forEach(tx => {
+    const tr = node("tr",""), open = node("button",tx.resource);
+    open.onclick = () => detail(tx);
+    const label = node("td",""), status = node("td","");
+    label.append(open); status.append(node("span", tx.status, tx.status === "CONFIRMED" ? "badge" : "badge deny"));
+    tr.append(label,node("td",tx.agent),node("td",amount(tx.amount)),status,node("td",amount(tx.used)),
+      node("td", tx.reason.replaceAll("_"," ") || "—"));
+    el("rows").append(tr);
+  });
+  if (rows.length) detail(rows.at(-1)); else el("detail").textContent = "No matching decisions.";
+}
+function witness() {
+  const w = report.counterexample, used = w.amounts.slice(0,step).reduce((a,b)=>a+b,0);
+  el("steps").replaceChildren(node("p",w.scope + ". This is a deliberately weakened policy."),
+    node("h3","Initial usage · " + amount(0) + " / " + amount(w.reference_limit)));
+  w.amounts.slice(0,step).forEach((cost,i) => el("steps").append(node("p","Call " + (i+1) + " · " + amount(cost))));
+  el("steps").append(node("p","Cumulative usage · " + amount(used),"steps"));
+  if (used > w.reference_limit) el("steps").append(node("p",
+    "Breach of " + amount(w.excess) + ". Reserve the full amount under a shared account lock before dispatch."));
+  if (!w.amounts.length) el("steps").append(node("p","No witness within two calls."));
+  el("step").hidden = !w.amounts.length;
+  el("step").textContent = step === w.amounts.length ? "Start over" : "Next call";
+}
+function paint() {
+  const tx = report.transactions, denied = tx.filter(t => t.status === "DENIED");
+  const flags = tx.filter(t => t.shadow === "WOULD_DENY"), evidence = report.evidence;
+  el("heading").textContent = packs[report.scenario].title;
+  el("metrics").replaceChildren();
+  for (const [label,value] of [["Proposals",tx.length],["Confirmed",tx.filter(t => t.status === "CONFIRMED").length],
+                              ["Denied",denied.length],["Used of " + amount(report.policy.limit),amount(tx.at(-1).used)]]) {
+    const card = node("div","","metric"); card.append(node("small",label),node("strong",value)); el("metrics").append(card);
+  }
+  table(); step=0; witness();
+  el("rules").replaceChildren(...report.explanation.map(s => node("p",s)));
+  el("diff").textContent = pretty(report.diff);
+  el("flags").replaceChildren(node("p",flags.length + " flags across " + tx.length +
+    " proposed actions. Attempted exposure totals " + amount(flags.reduce((sum,t)=>sum+t.amount,0)) +
+    ". Attempts can overlap. No realized savings were measured."));
+  for (const t of flags) {
+    const card=node("article",""), review=node("select","");
+    review.setAttribute("aria-label","Review " + t.resource);
+    for(const s of ["Unreviewed","Valid flag","False positive"]) review.add(new Option(s,s));
+    card.append(node("h3",t.resource+" · "+amount(t.amount)),node("p",t.reason.replaceAll("_"," ")),review);
+    el("flags").append(card);
+  }
+  el("obligations").replaceChildren();
+  for(const entry of report.obligations) {
+    const card=node("article","");
+    card.append(node("h3",entry.resource),node("p","Before action · "+entry.before.status+" → After review · "+
+      entry.after.status,"steps"),node("pre",pretty(entry.tasks)));
+    el("obligations").append(card);
+  }
+  const panel=el("receipts");
+  panel.replaceChildren(node("p",evidence.valid ? "Complete chain verified against the simulation key." :
+    "No complete signed chain available."),node("pre","Merkle root  "+(evidence.root || "—")+"\n"+evidence.public_key));
+  if(evidence.valid) panel.append(node("pre",'graft verify-chain chain.json --tenant acme --public-key "' +
+    evidence.public_key + '" --root ' + evidence.root));
+  evidence.receipts.forEach(r => {
+    const card=node("article",""); card.append(node("h3",r.body.kind + " · " + r.body.status),node("pre",pretty(r)));
+    panel.append(card);
+  });
+  el("download").disabled = !evidence.valid;
+  if(report.compute) panel.append(node("h3","Compute cost ledger"),node("pre",pretty(report.compute)));
+}
+async function run(reset=false) {
+  const gen = ++generation, scenario=el("pack").value;
+  if(reset) el("source").value=pretty(packs[scenario].policy);
+  el("error").textContent=""; el("run").disabled=true;
+  const source=el("source").value;
+  try {
+    const res=await fetch("/simulate",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({scenario,source})});
+    const data=await res.json();
+    if(gen !== generation) return;
+    if(!res.ok) throw new Error(data.error);
+    report=data;
+    drafts.push({scenario,source});
+    el("history").add(new Option(scenario+" · "+report.digest.slice(0,8),String(drafts.length-1)));
+    el("history").value=String(drafts.length-1);
+    paint();
+  } catch(e) {
+    if(gen === generation) el("error").textContent = e.message + " Previous results remain unchanged.";
+  } finally { if(gen === generation) el("run").disabled=false; }
+}
+async function start() {
+  packs=await (await fetch("/packs")).json();
+  for(const [key,p] of Object.entries(packs)) el("pack").add(new Option(p.title,key));
+  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>selectView(b.dataset.view));
+  el("pack").onchange=()=>run(true);
+  el("run").onclick=()=>run();
+  el("reset").onclick=()=>run(true);
+  el("filter").onchange=table;
+  el("history").onchange=()=>{
+    const draft=drafts[Number(el("history").value)];
+    el("pack").value=draft.scenario; el("source").value=draft.source;
+  };
+  el("step").onclick=()=>{step=(step+1)%(report.counterexample.amounts.length+1);witness();};
+  el("download").onclick=()=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(report.evidence.receipts)],{type:"application/json"}));
+    const a=node("a",""); a.href=url; a.download="chain.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  };
+  await run(true);
+}
+start().catch(e=>el("error").textContent=e.message);

@@ -1,0 +1,12 @@
+header a{color:white}a{color:var(--teal);font-weight:600}a.primary{display:inline-block;padding:13px 20px;text-decoration:none;border-radius:6px;margin:10px 20px 10px 0}
+.hero,.brief{display:grid;grid-template-columns:1.05fr 1fr;gap:6vw;align-items:center;margin:6vw 0}
+.hero h1{font-size:clamp(38px,5.1vw,75px);letter-spacing:-.05em;line-height:1.03;margin:22px 0}
+.hero p,#pilot>p{font-size:17px;line-height:1.65}
+aside{background:white;border:1px solid var(--line);border-radius:16px;padding:30px;box-shadow:0 12px 40px #223a4c10}
+aside h2,#pilot h2{font-size:30px;letter-spacing:-1px;margin:12px 0}
+progress{accent-color:var(--teal);width:100%;display:block}
+#items{min-height:145px;margin:18px 0}#items div{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:11px 0}
+#note{font-size:14px;margin:16px 0 0}.brief{grid-template-columns:repeat(3,1fr);gap:22px;align-items:stretch}
+.brief article{background:#e8eff3;padding:28px}.brief h2{margin-top:12px}
+#pilot{max-width:760px;margin:0 auto 60px}details{border-bottom:1px solid var(--line);padding:18px 0}summary{cursor:pointer;font-weight:600}details p{margin:12px 0}
+@media(max-width:850px){.hero,.brief{grid-template-columns:1fr;gap:16px}.brief article{margin:0}header a{font-size:13px}.brand span{display:none}}
