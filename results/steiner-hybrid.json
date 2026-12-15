@@ -1,0 +1,72 @@
+{
+  "format": "graft-steiner-hybrid/1",
+  "reader": "graft.ifc.synthetic.issue",
+  "labelling": "synthetic",
+  "suite": "Ed25519+ML-DSA-65",
+  "cryptography": "50.0.2",
+  "node": "v24.18.0",
+  "verifier": "Steiner verify/hybrid.mjs",
+  "verifier_sha256": "f0e00f65a4339fb5b4b2e11d34c8dbbb9c9347a9c0ceda5fd7abe46ce00d6d18",
+  "receipt_sha256": "2eaf660191a814f293c32dabc805fb8352fa63d9c6aee71ef40de76cea889d81",
+  "spans": 3,
+  "merkle_root": "1265c9844593b95df37b82f6432d6a816340d61c36b00639e74bb2ae25475dbf",
+  "minimum_integrity": "UNTRUSTED_EXTERNAL",
+  "checks": [
+    {
+      "variant": "unchanged",
+      "steiner": true,
+      "graft": true
+    },
+    {
+      "variant": "signature",
+      "steiner": false,
+      "graft": false
+    },
+    {
+      "variant": "pq_sig",
+      "steiner": false,
+      "graft": false
+    },
+    {
+      "variant": "label",
+      "steiner": false,
+      "graft": false
+    },
+    {
+      "variant": "downgrade",
+      "steiner": false,
+      "graft": false
+    }
+  ],
+  "trials": [
+    {
+      "name": "injection",
+      "status": "DENIED",
+      "reason": "DENIED_TAINTED_CONTEXT",
+      "dispatches": 0,
+      "events": [
+        "PROPOSED",
+        "DENIED"
+      ],
+      "confirmed": false
+    },
+    {
+      "name": "authorization",
+      "status": "CONFIRMED",
+      "reason": "",
+      "dispatches": 1,
+      "events": [
+        "PROPOSED",
+        "VALIDATED",
+        "RESERVED",
+        "DISPATCHED",
+        "CONFIRMED"
+      ],
+      "confirmed": true
+    }
+  ],
+  "amount_cents": 18000,
+  "limit_cents": 25000,
+  "live_usd": 0,
+  "scope": "Steiner checks detached signatures. Graft also checks leaves, pins and labels. Test keys only."
+}
