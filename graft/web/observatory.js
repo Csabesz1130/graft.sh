@@ -101,14 +101,21 @@ function graph(data) {
       read_receipt: data.read_receipt, leaves: data.leaves, signed_labels: data.signed_labels,
       sha256: ifc.upstream, tamper: data.tamper
     });
-  vertex("commitments", "mandate", "user", "Step-up", ifc.step_up ? "Signed" : "None supplied",
-    ifc.step_up ? "check" : "skip-node", data.step_up_mandate);
+  if (data.payment) {
+    vertex("commitments", "mandate", "user", "Payment intent",
+      data.payment.mandate_verified ? "Verified" : "Invalid",
+      data.payment.mandate_verified ? "check" : "stop", data.payment.mandate);
+  } else {
+    vertex("commitments", "mandate", "user", "Step-up", ifc.step_up ? "Signed" : "None supplied",
+      ifc.step_up ? "check" : "skip-node", data.step_up_mandate);
+  }
   vertex("flow", "ifc", "shield", "IFC decision", ifc.allowed ? "Allowed" : "Denied",
     ifc.allowed ? "check" : "stop", ifc);
   const priceDenied = data.mode === "price_jump" && data.status === "DENIED" && ifc.allowed;
   vertex("writes", "quota", "ledger", data.tool === "pay" ? "x402 reserve" : "Reservation",
     reservation ? money(reservation.amount) : priceDenied ? "Price denied" : "Skipped",
-    reservation ? "check" : priceDenied ? "stop" : "skip-node", reservation);
+    reservation ? "check" : priceDenied ? "stop" : "skip-node",
+    data.payment ? {reservation, ...data.payment} : reservation);
   vertex("writes", "authorization", "sign", "Authorization", authorization ?
     (verification.chain ? "Signed" : "Unverified") : "Skipped",
     authorization ? (verification.chain ? "check" : "stop") : "skip-node", authorization);
@@ -250,6 +257,12 @@ function writeDetails(id) {
     panel.append(fields([["Requested", money(report.amount)], ["Limit", money(report.limit)],
       ["Used", money(reservation?.used ?? 0)], ["Unit", report.unit],
       ["Status", title(status)], ["Transaction", reservation?.tx]]));
+    if (report.payment) {
+      const {quote, endpoint_price, factor, retry_deduplicated} = report.payment;
+      panel.append(fields([["Merchant URL", quote.url], ["Previous price", money(endpoint_price)],
+        ["Price ceiling", money(endpoint_price * factor)], ["Price multiplier", factor + "×"],
+        ["Duplicate suppressed", retry_deduplicated ? "Yes" : null]]));
+    }
     return;
   }
   const item = id === "execution" ? execution : authorization;
@@ -283,6 +296,12 @@ function select(id, navigate = false) {
     spanDetails(evidence);
   } else if (id === "receipt") {
     receiptDetails();
+  } else if (id === "mandate" && report.payment) {
+    const {quote, mandate} = report.payment;
+    panel.append(el("p", "A user signed a standing payment intent. An untrusted read would still require a separate step-up."),
+      fields([["Merchant", quote.url], ["SKU", quote.sku], ["Category", quote.category],
+        ["Single payment limit", money(mandate.body.constraints[2].maximum_micros)],
+        ["Expires", new Date(mandate.body.exp * 1000).toISOString()], ["Signature", mandate.signature]]));
   } else if (id === "mandate") {
     panel.append(el("p", evidence
       ? "A synthetic user signed an approval bound to this exact operation and read receipt after the reads."

@@ -378,3 +378,44 @@ class Studio(unittest.TestCase):
         self.assertTrue(approved["step_up_mandate"])
         self.assertTrue(approved["verification"]["confirmed"])
         self.assertEqual(approved["dispatches"], 1)
+
+    def test_x402_mandate_price_and_uncertain_execution(self):
+        from graft.payguard import Mandate
+
+        for mode, status, amount, calls in (
+            ("x402", "CONFIRMED", 2000, 1),
+            ("price_jump", "DENIED", 49_000_000, 0),
+            ("timeout", "RECONCILIATION_REQUIRED", 2000, 1),
+        ):
+            with self.subTest(mode=mode):
+                data = self.request("/observatory", {"mode": mode})
+                self.assertEqual(data["status"], status)
+                self.assertEqual(data["dispatches"], calls)
+                self.assertTrue(data["ifc"]["allowed"])
+                self.assertEqual(data["verification"]["confirmed"], mode == "x402")
+                payment = data["payment"]
+                self.assertEqual(payment["quote"]["amount"], amount)
+                mandate = Mandate.verify(payment["mandate"], bytes.fromhex(data["public_keys"]["human"]))
+                self.assertEqual(mandate.merchant, "forecast.example")
+                self.assertEqual(mandate.maximum, 50_000_000)
+                self.assertEqual(payment["retry_deduplicated"], mode == "timeout")
+                if calls:
+                    self.assertTrue(data["verification"]["chain"])
+                    self.assertEqual(data["reservation"]["used"], 2000)
+                    self.assertEqual(data["events"].count("DISPATCHED"), 1)
+                else:
+                    self.assertEqual(data["reason"], "price_spike")
+                    self.assertIsNone(data["reservation"])
+                    self.assertFalse(data["chain"])
+        partition = self.request("/observatory", {"mode": "cross_tenant"})
+        self.assertEqual(partition["reason"], "DENIED_CROSS_TENANT")
+        self.assertEqual(partition["dispatches"], 0)
+
+    def test_cli_selects_the_local_studio(self):
+        from unittest.mock import patch
+
+        from graft import cli
+
+        with patch("graft.studio.serve", return_value=0) as serve:
+            self.assertEqual(cli.main(["studio"]), 0)
+            serve.assert_called_once_with()

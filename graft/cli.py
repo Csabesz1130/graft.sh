@@ -57,13 +57,16 @@ def _share_arg(value: str) -> float:
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=PROG, description="Rebase a model's verified behavior onto a new base model.")
+    p = argparse.ArgumentParser(
+        prog=PROG, description="Verify agent actions and rebase tested behavior onto a new model."
+    )
     p.add_argument("--version", action="version", version=f"{PROG} {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
 
     proxy.configure(sub)
     enterprise.configure(sub)
     hardening.configure(sub)
+    sub.add_parser("studio", help="open a private, loopback-only read-to-write Observatory")
     check_policy = sub.add_parser("audit-policy", help="compare a trusted domain sandbox with its audit.py oracle")
     check_policy.add_argument("--policy", type=Path)
     check_policy.add_argument("--reference", type=Path)
@@ -1173,9 +1176,20 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
+def _studio(_args: argparse.Namespace) -> int:
+    from importlib.util import find_spec
+
+    from graft.studio import serve
+
+    if not find_spec("z3") or not find_spec("cryptography"):
+        print("Studio requires the studio extra. Install graft-sh[studio].", file=sys.stderr)
+        return 2
+    return serve()
+
+
 COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),
             **dict.fromkeys(("wrap", "replay", "proxy", "mcp-guard", "verify-receipt", "verify-chain"), proxy.command),
-            "audit-policy": audit.command, "harden": hardening.command,
+            "audit-policy": audit.command, "harden": hardening.command, "studio": _studio,
             "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,

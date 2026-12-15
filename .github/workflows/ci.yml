@@ -139,6 +139,8 @@ jobs:
             !/examples/saas-billing-ops-blind60/
             !/benchmarks/gv2/
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - name: Lint, typecheck and verify the installed wheel
         run: |
           df -h /
@@ -148,7 +150,6 @@ jobs:
           export RUFF_CACHE_DIR="$TMPDIR/ruff" PIP_CACHE_DIR="$TMPDIR/pip"
           export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
           mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
           nice -n 10 uvx ruff@0.17.0 check graft tests examples scripts
           nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh scripts/postgres-v2.sh
           nice -n 10 uvx --with types-PyYAML --python 3.12 mypy@1.19.1 --ignore-missing-imports --cache-dir "$TMPDIR/mypy" graft
@@ -161,7 +162,7 @@ jobs:
           cd "$TMPDIR"
           nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/check_billing_history.py"
           nice -n 10 venv/bin/graft --version
-          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit, ifc, payguard, symgrad, sequential'
+          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit, ifc, payguard, symgrad, sequential, studio, observatory'
           nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/examples/end-to-end-zero-trust-receipt/chain.py" --tamper
           billing="$GITHUB_WORKSPACE/examples/saas-billing-ops"
           nice -n 10 venv/bin/graft wrap --sandbox "$billing/sandbox.py:BillingDesk" "$billing/shadow.jsonl"
@@ -180,3 +181,17 @@ jobs:
           nice -n 10 venv/bin/graft policy validate review/candidate.json
           nice -n 10 venv/bin/graft policy verify review/candidate.json --reference "$samples/refund-policy.json"
           test "$(wc -l < review/counterfactual.jsonl)" -eq 6
+          nice -n 10 uv pip install --python venv/bin/python playwright
+          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/studio_browser.py"
+      - name: Save synthetic browser previews
+        if: always() && hashFiles('.graft-v2-scratch/screens/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-previews
+          path: .graft-v2-scratch/screens/*.png
+          retention-days: 3
+      - name: Remove wheel, browser, ephemeral databases and caches
+        if: always()
+        run: |
+          nice -n 10 rm -rf -- "$PWD/.graft-v2-scratch"
+          test ! -e "$PWD/.graft-v2-scratch"
