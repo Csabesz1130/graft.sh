@@ -143,12 +143,12 @@ class PayGuard:
             if flow.required(self.ledger, sql, self.tenant, self.policy_sha256):
                 return "DENIED_MISSING_READ_RECEIPT"
             return ""
-        # A step-up for a priced charge cannot silently authorize an unrelated preliminary tool call.
+        # Persist the read head even for rejected probes. Omit a step-up for a priced charge
+        # so a preliminary tool call can neither use nor consume it.
         bound = replace(self.ifc, step_up=None) if probe else self.ifc
         return bound.check(
             self.ledger, sql, now, tenant=self.tenant, human=subject.human, key=subject.purchase, tool="pay",
             arguments=arguments, policy_sha256=self.policy_sha256, destination_domain=product.merchant,
-            consume=not probe,
         )
 
     def _active(self, sql, human, public):

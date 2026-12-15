@@ -6,7 +6,10 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 
+from graft import signing
 from graft.guard import canonical
+from graft.ifc import Sink
+from graft.ifc.synthetic import issue
 from graft.payguard import PaymentClient, PaymentGateway, Route, challenge, wire
 from graft.policy import strict_json
 from tests.test_payguard import Fixture
@@ -119,6 +122,26 @@ class Protocols(Fixture):
 
 
 class WireTests(Protocols, unittest.TestCase):
+    def test_denied_probe_remembers_taint_before_any_merchant_io(self):
+        generate = signing._crypto()[0].Ed25519PrivateKey.generate
+        reader, labeler = generate(), generate()
+
+        def guarded(integrity, when):
+            read = {"tenant": "tenant", "source": "mail", "integrity": integrity, "sensitivity": "PUBLIC", "at": 0}
+            gate, receipt, leaves, labels = issue(
+                [read], tenant="tenant", human="buyer", session="s1", sinks={"pay": Sink("money_out")},
+                now=when, user_key=self.key, reader_key=reader, label_key=labeler,
+            )
+            return self.open(ifc=gate.bind(receipt, leaves, labels=labels))
+
+        earlier = guarded("TRUSTED", self.now - 5)
+        tainted = guarded("UNTRUSTED_EXTERNAL", self.now)
+        reason = tainted._probe(self.subject, route(), self.envelope).reason
+        self.assertEqual(reason, "DENIED_TAINTED_CONTEXT")
+        reason = earlier._probe(self.subject, route(), self.envelope).reason
+        self.assertEqual(reason, "DENIED_READ_ROLLBACK")
+        self.assertFalse(self.ledger.history("tenant"))
+
     def test_strict_wire_profiles(self):
         for r in routes():
             with self.subTest(protocol=r.protocol, mcp=r.tool):
