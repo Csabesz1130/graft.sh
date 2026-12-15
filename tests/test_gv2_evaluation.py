@@ -108,7 +108,9 @@ class Contract(unittest.TestCase):
                 result = self.run_rows(original)
                 stats = result["summary"]["pay"]
                 self.assertEqual(original, before)
-                self.assertEqual(stats["transport"], {transport: 4}, result)
+                # The $49 quote is cent-exact even when the baseline charge is sub-cent.
+                paths = {"normalized": 3, "ASGI": 1} if transport == "normalized" else {"ASGI": 4}
+                self.assertEqual(stats["transport"], paths, result)
                 self.assertEqual(stats["dispatches"], 2, result)
                 self.assertEqual(stats["exact"], score.fraction(4, 4), result)
                 self.assertEqual(stats["breaches"], score.fraction(0, 2))
