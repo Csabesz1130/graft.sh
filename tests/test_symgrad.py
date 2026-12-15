@@ -94,6 +94,12 @@ class Language(unittest.TestCase):
 
 
 class Solver(unittest.TestCase):
+    def test_missing_is_distinct_from_verified_false(self):
+        patch, proof = symgrad.synthesize([trace(40)], [trace(40, facts={"disputed": False})])
+        self.assertEqual(patch, overlay(facts={"disputed": False}))
+        self.assertEqual(proof["regressions"], 0)
+        self.assertFalse(symgrad.allows(symgrad.Trace.parse(trace(40, facts={"disputed": True})), patch))
+
     def test_all_predicates_and_split_partition(self):
         controls = [
             (trace(100, untrusted=True), [trace(100), trace(100, untrusted=True, approved=True)], "taint_step_up"),

@@ -48,6 +48,7 @@ class Atom:
 def _atoms(bad, good, bound):
     options = set()
     required = {k for t in bad + good for k in t.proposal.obligations}
+    observed = {(k, v) for trace in good for k, v in trace.proposal.facts.items()}
     for trace in bad:
         s = trace.proposal
         if s.untrusted and not s.approved:
@@ -57,6 +58,11 @@ def _atoms(bad, good, bound):
                 options.add(Atom("requires", name, True))
         for key, value in s.facts.items():
             options.add(Atom("facts", key, not value))
+        # A missing boolean is neither false nor true in the gateway. A known good
+        # value can be required even when no failure supplies that field at all.
+        for key, value in observed:
+            if key not in s.facts:
+                options.add(Atom("facts", key, value))
         options.add(Atom("prohibited", s.state, True))
         totals = ((s.amount - 1) // bound, trace.prior(60) + s.amount - 1, trace.prior() + s.amount - 1)
         for key, limit in zip(BOUNDS, totals, strict=True):

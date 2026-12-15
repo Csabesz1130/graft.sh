@@ -161,7 +161,7 @@ jobs:
           cd "$TMPDIR"
           nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/check_billing_history.py"
           nice -n 10 venv/bin/graft --version
-          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit, ifc, payguard'
+          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit, ifc, payguard, symgrad, sequential'
           nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/examples/end-to-end-zero-trust-receipt/chain.py" --tamper
           billing="$GITHUB_WORKSPACE/examples/saas-billing-ops"
           nice -n 10 venv/bin/graft wrap --sandbox "$billing/sandbox.py:BillingDesk" "$billing/shadow.jsonl"
@@ -173,3 +173,10 @@ jobs:
           wheels=("$TMPDIR"/dist/*.whl)
           nice -n 10 uv pip install --python "$TMPDIR/venv/bin/python" "graft-sh[verification] @ file://${wheels[0]}"
           nice -n 10 scripts/postgres-v2.sh "$TMPDIR/venv/bin/python"
+          cd "$TMPDIR"
+          samples="$GITHUB_WORKSPACE/examples"
+          nice -n 10 venv/bin/graft harden --failures "$samples/symgrad/failures.jsonl" \
+            --historical-valid "$samples/symgrad/valid.jsonl" --policy "$samples/refund-policy.json" --out review
+          nice -n 10 venv/bin/graft policy validate review/candidate.json
+          nice -n 10 venv/bin/graft policy verify review/candidate.json --reference "$samples/refund-policy.json"
+          test "$(wc -l < review/counterfactual.jsonl)" -eq 6
