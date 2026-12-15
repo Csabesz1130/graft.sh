@@ -225,7 +225,7 @@ class Bound:
 
     def check(
         self, ledger, sql, now, *, tenant, human, key, tool, arguments, policy_sha256,
-        require_step_up=False, consume=True,
+        require_step_up=False, consume=True, destination_domain=None,
     ):
         """Run in the ledger's tenant transaction before RESERVED. Return a durable reason, or the empty string."""
         gate = self.gate
@@ -242,14 +242,25 @@ class Bound:
         sink = gate.sinks.get(tool)
         if sink is None:
             return "DENIED_UNREGISTERED_SINK"
+        if destination_domain is not None:
+            try:
+                domain_name(destination_domain)
+            except ValueError:
+                return "DENIED_UNREGISTERED_SINK"
+            if sink.domain is not None and destination_domain != sink.domain:
+                return "DENIED_UNREGISTERED_SINK"
         seen = read.distinct_tenants_seen
         if seen and seen != (tenant,) and not (gate.aggregator and len(seen) > 1 and tenant in seen):
             return "DENIED_CROSS_TENANT"
-        if read.max_confidentiality_seen in ("CONFIDENTIAL", "SECRET_REDACTED") and sink.blocks_secret(
-            gate.approved_domains
+        if read.max_confidentiality_seen in ("CONFIDENTIAL", "SECRET_REDACTED") and (
+            sink.blocks_secret(gate.approved_domains)
+            or (destination_domain is not None and destination_domain not in gate.approved_domains)
         ):
             return "DENIED_SECRET_EGRESS"
-        high = require_step_up or sink.effect != "low_risk" or sink.channel != "internal"
+        high = (
+            require_step_up or sink.effect != "low_risk" or sink.channel != "internal"
+            or destination_domain is not None
+        )
         tainted = high and read.last_untrusted is not None
         if self.step_up is not None:
             action = {

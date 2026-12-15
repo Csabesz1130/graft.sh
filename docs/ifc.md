@@ -150,8 +150,12 @@ add a trust dependency and confer no post-quantum protection.
 A domain allowance is an exact lower-case host match. Neither suffixes nor
 wildcards grant access. Register the real final destination and disallow
 provider redirects or caller-selected secondary recipients. The adapter
-is responsible for that routing guarantee. The gateway rechecks the
-read, time, session history and signature in the same tenant transaction
+is responsible for that routing guarantee. When a registered adapter
+handles multiple vendors, pass the exact merchant from the signed arguments
+as `destination_domain=` to `bound.check`. The merchant must match any
+fixed route and must be approved for a confidential session, including
+money transfers. The gateway rechecks the read, time, session history
+and signature in the same tenant transaction
 that validates the quota and claims the entitlement. The authenticated
 proposal commits to the complete IFC binding. Signed write evidence links
 the receipt bytes directly and commits to the IFC binding through the

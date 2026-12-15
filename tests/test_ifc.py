@@ -154,6 +154,21 @@ class NonInterference(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Sink("external_egress", "domain", host)
 
+    def test_dynamic_merchant_must_match_fixed_route_and_clear_the_secret_allowlist(self):
+        approved = frozenset({"merchant.example", "other.example"})
+        reads = [dict(TICKET, sensitivity="SECRET")]
+        bound = self.bind(reads, approved_domains=approved)
+        self.assertEqual(self.preview(bound, destination_domain="merchant.example"), "")
+        self.assertEqual(self.preview(bound, destination_domain="outside.example"), "DENIED_SECRET_EGRESS")
+        self.assertEqual(self.preview(bound, destination_domain="invalid/path"), "DENIED_UNREGISTERED_SINK")
+        fixed = self.bind(
+            reads, approved_domains=approved, sinks={"refund": Sink("money_out", "domain", "merchant.example")},
+        )
+        self.assertEqual(self.preview(fixed, destination_domain="other.example"), "DENIED_UNREGISTERED_SINK")
+        self.assertEqual(self.preview(fixed, destination_domain="merchant.example"), "")
+        low = self.bind(sinks={"refund": Sink("low_risk")})
+        self.assertEqual(self.preview(low, destination_domain="merchant.example"), "DENIED_TAINTED_CONTEXT")
+
     def test_durable_policy_pin_survives_restart_and_forbids_omission_or_downgrade(self):
         bound = self.bind()
         self.gateway(bound)
