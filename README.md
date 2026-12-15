@@ -10,6 +10,29 @@
   <a href="https://github.com/csabesz1130/graft.sh/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/csabesz1130/graft.sh/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
+## Transaction firewall 2.0 preview
+
+Follow a signed vault read through an agent's refund or payment request. The
+[local Observatory](docs/observatory.md) shows what the ledger reserved, whether
+a provider was called and which statements an auditor can verify. Try injecting an
+email, flipping a signature bit and losing a payment reply. The demo uses test keys
+and synthetic providers. Live deployment remains on hold.
+
+```sh
+# Run from this feature checkout in a fresh Python 3.11+ environment.
+python -m pip install '.[studio,payguard]'
+graft studio
+```
+
+[![A tainted refund stopped before reservation](docs/assets/graft-v2-observatory.png)](docs/observatory.md)
+
+[Read-side trust and human approval](docs/ifc.md) &middot;
+[Payment adapters and limits](docs/payguard.md) &middot;
+[Z3 hardening and sequential training](docs/symgrad.md) &middot;
+[Evidence and limits](CLAIMS.md)
+
+## Model rebase
+
 <p align="center"><b>Git rebase for model behavior. Move to a new base model and keep what your old one got right.</b></p>
 
 <p align="center">
