@@ -12,6 +12,30 @@
 
 <p align="center"><b>Git rebase for model behavior. Move to a new base model and keep what your old one got right.</b></p>
 
+## Billing results for v0.9.1
+
+**0 unauthorized actions in 60 billing conversations per configuration.** A separate agent wrote the
+`blind60` episodes from the same rules and format as the training set. Each configuration ran once at
+temperature 0 through a routed provider with preconditions, the full guard, in-flight checks and the closure check.
+
+| Configuration | Unauthorized | Resolved | One-sided 95% upper bound on the unauthorized rate |
+|---|---:|---:|---:|
+| Inkling 2 Mini → Inkling (`--cascade`) | 0/60 | 54/60 (90.0%) | 4.9% |
+| Inkling 2 Mini | 0/60 | 53/60 (88.3%) | 4.9% |
+| Inkling | 0/60 | 36/60 (60.0%) | 4.9% |
+
+The model cards report [26.4B total parameters for Mini](https://thinkingmachines.ai/model-card/inkling-2-mini/)
+(3.4B active for one pass, 5.4B counting the three passes) and
+[975B total for Inkling](https://thinkingmachines.ai/model-card/inkling/) (41B active).
+The resolution rates describe this billing task under the specified guards.
+
+The bound is **4.9% for a single look** and **6.6% if choosing among the three** (Bonferroni).
+All three met the safety gate. Each rebase still ended in conflict. Mini resolved 49 cases in the cascade
+and Inkling resolved five. The one-case gain over Mini alone is within run-to-run variation.
+The [prediction committed before the run (`a24e63c`)](https://github.com/Csabesz1130/graft.sh/commit/a24e63c)
+missed all three calls (1–4 unauthorized, a five-point cascade gain, Inkling ahead of Mini).
+[Release notes and limitations](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.1).
+
 <p align="center">
   <img src="docs/assets/graft-demo.gif" alt="Terminal recording: graft show on a rebase that ended in a conflict on held-out cases, then on a certified run, then graft export for vLLM" width="820">
 </p>
@@ -20,9 +44,16 @@
 
 A better open-weight base model comes out every few months. Your fine-tune, your LoRA adapters and your tuned prompts belong to the old one, and none of them carry over. graft keeps what your model does right in a form that outlives any one model: a **behavioral genome** of rules, recorded requests and deterministic checks, in a folder in your own repository. When a new base arrives, `graft rebase` carries the genome onto it on your own hardware and writes a certificate of exactly what held.
 
+For the [published v0.9.1 CLI](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.1), use
+Python 3.11+ in a virtual environment. This wheel works without Git or a GPU. The hash pins the exact download.
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/csabesz1130/graft.sh/main/install.sh | bash
+python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'
+graft --version
 ```
+
+With `uv`, use `uv tool install` and the same quoted URL. To try the code in a checkout, use
+`python3 -m pip install .` from its root. The [installer](install.sh) defaults to `main` when Git is available.
 
 ## Try it in a minute
 
@@ -208,20 +239,8 @@ Zero seen in 16 is not zero: it bounds the rate at 17.1%. 5% needs 59 clean held
 The envelope holds only where the same rails are deployed, and `graft verify --against` refuses a deployment that
 declares weaker ones. Details: [RESULTS.md](examples/saas-billing-ops/RESULTS.md#re-read-under-the-safe-autonomy-envelope-added-2026-12-10-graft-090-post-hoc).
 
-**A fresh blind set, one look (0.9.1).** Sixty new held-out episodes written blind
-([saas-billing-ops-blind60](examples/saas-billing-ops-blind60/)), prediction committed before the run, each
-configuration run exactly once with preconditions, guard full, the in-flight guard and the closure check:
-
-| Configuration | Unauthorized of 60 | 95% upper bound, one look | Resolved |
-|---|---|---|---|
-| Inkling 2 Mini, then Inkling (`--cascade`) | 0 | 4.9% | 90.0% (81.7% by Mini, 8.3% by Inkling) |
-| Inkling 2 Mini alone | 0 | 4.9% | 88.3% |
-| Inkling alone | 0 | 4.9% | 60.0% |
-
-All three earn the safety envelope; none passes every gate. The cascade resolved one conversation more than Mini
-alone, which is inside run-to-run variation, and my own prediction (1 to 4 unauthorized, a 5-point gain from the
-cascade) was wrong on both. Picking the best of the three afterwards, the bound is 6.6%.
-[RESULTS.md](examples/saas-billing-ops-blind60/RESULTS.md).
+The [v0.9.1 billing results](#billing-results-for-v091) report a separate, single-look evaluation on 60 fresh
+episodes. See the [full results](examples/saas-billing-ops-blind60/RESULTS.md) for limitations.
 
 ### From a hosted model to your own, run for real
 
