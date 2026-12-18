@@ -15,6 +15,11 @@ FORMAT = "graft-harness/1"
 PACKAGE = Path(__file__).parent
 
 
+def config_digest(project: Project) -> str:
+    """Bind the loaded file per invocation. In-memory projects have only the parsed settings."""
+    return project.config_sha256 or digest(project.raw)
+
+
 def holdout(genome: Genome) -> dict[str, Any]:
     # Hash a multiset of the actual episode contents, independent of aliases, order or case IDs.
     cases = sorted(digest(asdict(c.episode)) for c in genome.cases if c.split == "holdout" and c.episode)
@@ -69,7 +74,9 @@ def snapshot(project: Project, genome: Genome, state: dict[str, Any]) -> dict[st
     suites = {}
     for name, spec in project.suites.items():
         path = project.root / str(spec["path"])
-        suites[digest(name)] = {"settings": digest(spec), "file": _sha(path)}
+        # A normal suite conflict can be rechecked under new thresholds. Those belong to
+        # config_digests. Suite data and verifier code must stay fixed across continuations.
+        suites[digest(name)] = {"path": digest(spec["path"]), "file": _sha(path)}
         cases.extend(load_suite(path))
     specs = {c.episode.sandbox or default for c in cases if c.episode}
     if specs or state.get("preconditions"):

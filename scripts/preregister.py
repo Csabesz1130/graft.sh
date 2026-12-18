@@ -6,7 +6,6 @@ import json
 import sys
 
 from graft import cli, config, harness
-from graft.genome import digest
 
 
 def invocation(argv):
@@ -50,7 +49,7 @@ def prediction(project, forecast, argv):
     if not held["episodes"]:
         raise ValueError("no held-out episodes")
     return {**held, "genome_sha256": genome.id, "harness_sha256": harness.snapshot(project, genome, state)["sha256"],
-            "config_sha256": project.config_sha256 or digest(project.raw), "argv": argv, "prediction": forecast}
+            "config_sha256": harness.config_digest(project), "argv": argv, "prediction": forecast}
 
 
 if __name__ == "__main__":

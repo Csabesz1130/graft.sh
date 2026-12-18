@@ -950,7 +950,7 @@ def _rebase(args: argparse.Namespace) -> int:
                                   tick=_tick)
     run.state.setdefault("command_digests", []).append(args.command_digest)
     # An ordinary continuation can raise rails in graft.toml. Record each invocation separately.
-    run.state.setdefault("config_digests", []).append(project.config_sha256)
+    run.state.setdefault("config_digests", []).append(harness.config_digest(project))
     run.save()
     return run.run()
 

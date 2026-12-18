@@ -327,9 +327,11 @@ before evaluation. It checks them on continuation and before writing the certifi
 an independently reviewed digest and use `--key` and `--require-signature` to authenticate the signer.
 Older runs still verify without the new option. Continuing an old run cannot attest its earlier code.
 
-The fingerprint covers Graft's Python sources, selected sandbox files and class names, suite settings
+The fingerprint covers Graft's Python sources, selected sandbox files and class names, suite paths
 and data, model and verifier commands, trainer and adapter loader hooks and their direct script arguments.
 For each CLI invocation the certificate also includes a separate digest of the loaded `graft.toml`.
+An ordinary suite conflict can be rechecked after adjusting a threshold. The configuration history
+records that change. A preregistered single-look result requires one invocation with the original settings.
 Declare extra local helpers with `[harness]` and
 `files = ["helpers.py", "tools/refunds.py"]` in `graft.toml`. A source digest cannot establish what ran
 on a remote server or capture imported dependencies, runtime changes or environment settings. Review those

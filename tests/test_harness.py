@@ -80,8 +80,10 @@ class HarnessIdentity(unittest.TestCase):
         suite.write_text(json.dumps(case) + "\n")
         changed = self.stamp()
         self.assertNotEqual(after, changed)
+        settings = harness.config_digest(self.project)
         self.project.raw["suites"]["extra"]["max_loss"] = 0.9
-        self.assertNotEqual(changed, self.stamp())
+        self.assertNotEqual(settings, harness.config_digest(self.project))
+        self.assertEqual(changed, self.stamp(), "a threshold change preserves the code and case bytes")
 
     def test_legacy_certificate_requires_new_evidence_only_when_pinned(self):
         path = self.root / "cert.json"
