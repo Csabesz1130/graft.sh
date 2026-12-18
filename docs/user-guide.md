@@ -28,7 +28,7 @@ download against the sha256 in the URL and refuses a file that does not match.
 ```bash
 python3 -m venv ~/.venvs/graft
 . ~/.venvs/graft/bin/activate
-python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'
+python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
 graft --version
 ```
 
@@ -47,18 +47,13 @@ curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.s
 `uv tool install` accepts the same quoted URL. Whether uv refuses a download whose hash does not match has not been
 tested for this project, so use pip where that check matters.
 
-This guide describes `main`, which is 0.9.2 and not yet released. The v0.9.1 wheel above does not have the 0.9.2
-changes listed in the changelog, among them `graft check-certificate --require-signature`, the export bundle
-payload checks and `graft verify --against --key`. Until a v0.9.2 release is published, use them from a checkout
-(`python3 -m pip install .`) or with `GRAFT_REF=main`.
-
 **Extras.** The built-in trainer and models loaded in process need PyTorch, Transformers and PEFT (`train`); making
 keys and signing certificates needs `cryptography` (`sign`); `--runner modal` needs the Modal client (`modal`). They
 come with the same wheel. Install them the same way you installed graft:
 
 ```bash
 # in the virtual environment above
-python3 -m pip install 'graft-sh[train] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'
+python3 -m pip install 'graft-sh[train] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
 # after the installer: run it again with the extras
 curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=train,sign bash
 ```

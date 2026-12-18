@@ -12,8 +12,8 @@
 set -euo pipefail
 
 # The release this installer installs by default. Change both together, from the release's SHA256SUMS.
-RELEASE=v0.9.1
-SHA256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42
+RELEASE=v0.9.2
+SHA256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985
 
 die() { echo "error: $*" >&2; exit 1; }
 
