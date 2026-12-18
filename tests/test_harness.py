@@ -80,6 +80,7 @@ class AttestedRun(ExampleCase):
         path = next(self.root.glob(".graft/grafts/prod/*/certificate.json"))
         cert = json.loads(path.read_text())
         self.assertTrue(certificate.intact(cert))
+        self.assertEqual(cert["command_digests"], [genome.digest(["graft", "rebase", "--target", "prod"])])
         stamp = cert["harness"]
         required = {"evaluate.py", "episodes.py", "runners.py", "rebase.py", "verifiers.py"}
         self.assertTrue(required <= stamp["core"].keys())

@@ -948,6 +948,8 @@ def _rebase(args: argparse.Namespace) -> int:
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
                                   tick=_tick)
+    run.state.setdefault("command_digests", []).append(args.command_digest)
+    run.save()
     return run.run()
 
 
@@ -1213,6 +1215,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.command:
         parser.print_help()
         return 0
+    if args.command == "rebase":
+        args.command_digest = genome.digest(["graft", *argv])
     try:
         return COMMANDS[args.command](args)
     except ERRORS as err:

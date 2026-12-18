@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graft import __version__, episodes, evaluate, stats
+from graft import __version__, episodes, evaluate, harness, stats
 from graft.evaluate import CaseResult
 from graft.genome import Genome, canonical, digest
 
@@ -212,6 +212,9 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
     }
     if "harness" in state:
         cert["harness"] = state["harness"]
+        cert["episode_split"] = harness.holdout(genome)
+    if state.get("command_digests"):
+        cert["command_digests"] = state["command_digests"]
     if state.get("selection"):
         cert["selection"] = state["selection"]
     if state.get("in_sample_warning"):

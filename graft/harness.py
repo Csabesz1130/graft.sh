@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,12 @@ from graft.genome import Genome, digest
 
 FORMAT = "graft-harness/1"
 PACKAGE = Path(__file__).parent
+
+
+def holdout(genome: Genome) -> dict[str, Any]:
+    # Hash a multiset of the actual episode contents, independent of aliases, order or case IDs.
+    cases = sorted(digest(asdict(c.episode)) for c in genome.cases if c.split == "holdout" and c.episode)
+    return {"episodes": len(cases), "split_sha256": digest(cases)}
 
 
 def _sha(path: Path) -> str:
