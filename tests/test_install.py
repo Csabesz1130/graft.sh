@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -223,6 +224,20 @@ esac""")
         self.assertEqual(text.count(sha), 1)
         self.assertEqual(text.count(version), 1)
         self.assertRegex(sha, r"^[0-9a-f]{64}$")
+
+
+class Packaging(unittest.TestCase):
+    def test_feature_groups_cover_all_public_extras(self):
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+        groups = project["optional-dependencies"]
+        # A product installation must include every non-training runtime dependency.
+        def requirements(group):
+            return {requirement.partition(">=")[0] for requirement in groups[group]}
+
+        for feature in ("ifc", "sign", "studio", "payguard", "policy", "postgres", "smt", "nullspace"):
+            self.assertLessEqual(requirements(feature), requirements("product"), feature)
+        for feature in set(groups) - {"verification", "all"}:
+            self.assertLessEqual(requirements(feature), requirements("all"), feature)
 
 
 class Hints(unittest.TestCase):

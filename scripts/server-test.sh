@@ -66,7 +66,8 @@ if [ "${TRAIN}" = 1 ]; then
   if [ -n "${GRAFT_TORCH_INDEX_URL:-}" ]; then
     "${VPY}" -m pip install -q --index-url "${GRAFT_TORCH_INDEX_URL}" 'torch>=2.2' || exit 1
   fi
-  run "pip install .[train,sign]" "${VPY}" -m pip install -q "${WORK}/src[train,sign]"
+  run "pip install .[all]" "${VPY}" -m pip install -q "${WORK}/src[all]"
+  run "check all dependencies" "${VPY}" -m pip check
   "${VPY}" -c 'import torch; print("torch", torch.__version__, "cuda", torch.cuda.is_available())'
 fi
 

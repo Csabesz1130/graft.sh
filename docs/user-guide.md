@@ -1,6 +1,8 @@
 # graft user guide
 
-Move to a new base model and keep what your old one got right.
+This guide covers model verification, training and rebasing. To run the local workbench, check a proposed
+payment, or compare policies, start with the [standalone product guide](standalone.md). It distinguishes
+the development build from the published 0.9.2 wheel.
 
 graft keeps your model's behavior as a genome: rules, the cases that pin each rule down, and deterministic checks. `graft rebase` carries the genome onto a new base model on your own hardware and writes a certificate of what held.
 

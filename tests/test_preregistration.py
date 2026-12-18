@@ -91,7 +91,9 @@ class Preregistration(unittest.TestCase):
         register(["--target=example", "--ladder=zero-shot"])
         register(["--cascade", "first", "second", "--ladder", "prompt", "--skip-raw", "--rounds=1"])
         for flag in ("--source=example", "--gpu=A100", "--runner=modal", "--fetch=run", "--help",
-                     "--ladder=prompt", "--ladder=zero-shot,prompt"):
+                     "--ladder=prompt", "--ladder=zero-shot,prompt", "--sequential-domains=examples.jsonl",
+                     "--adapter-out=output", "--lr=0.01", "--rank=1", "--kl-weight=1", "--max-length=128",
+                     "--epochs=3"):
             with self.subTest(flag=flag), self.assertRaises(ValueError):
                 register(["--target=example", "--ladder=zero-shot", flag])
         with self.assertRaises(ValueError):
