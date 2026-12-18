@@ -215,6 +215,8 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         cert["episode_split"] = harness.holdout(genome)
     if state.get("command_digests"):
         cert["command_digests"] = state["command_digests"]
+    if state.get("config_digests"):
+        cert["config_digests"] = state["config_digests"]
     if state.get("selection"):
         cert["selection"] = state["selection"]
     if state.get("in_sample_warning"):

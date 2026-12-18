@@ -6,6 +6,8 @@ import json
 import re
 import subprocess
 
+from scripts.preregister import invocation
+
 SHA = re.compile("[0-9a-f]{64}")
 PATH = re.compile(r"evaluations/([0-9a-f]{64})/(prediction|result)\.json")
 
@@ -58,17 +60,13 @@ def check(previous, proposed):
         if obj.get("split_sha256") != split:
             raise ValueError("use the split SHA-256 as the directory name")
         if stage == "prediction":
-            argv = obj.get("argv")
-            if (not isinstance(argv, list) or not all(isinstance(s, str) and s for s in argv)
-                    or argv[:2] != ["graft", "rebase"] or not {"--target", "--cascade"}.intersection(argv)
-                    or {"--continue", "--abort", "--fetch", "--cancel"}.intersection(argv)):
-                raise ValueError("supply a fresh graft rebase argv with --target or --cascade")
+            invocation(obj.get("argv"))
             if not isinstance(obj.get("prediction"), str) or not obj["prediction"].strip():
                 raise ValueError("prediction required")
             if type(obj.get("episodes")) is not int or obj["episodes"] < 1:
                 raise ValueError("positive holdout episode count required")
-            for name in ("harness_sha256", "genome_sha256"):
-                if not SHA.fullmatch(str(obj.get(name, ""))):
+            for name in ("harness_sha256", "genome_sha256", "config_sha256"):
+                if not isinstance(obj.get(name), str) or not SHA.fullmatch(obj[name]):
                     raise ValueError(f"expected a digest for {name}")
             continue
         prediction = previous.get((split, "prediction"))
@@ -95,6 +93,16 @@ def check(previous, proposed):
             raise ValueError("certified split differs from the preregistration")
         if cert.get("command_digests") != [_digest(expected["argv"])]:
             raise ValueError("expected exactly one certified invocation of the registered command")
+        if cert.get("config_digests") != [expected["config_sha256"]]:
+            raise ValueError("graft.toml differs from the preregistration")
+        _, target, stage = invocation(expected["argv"])
+        if cert["target"]["name"] != target or cert["source"]["fingerprint"] != {"runner": "replay"}:
+            raise ValueError("use the registered target and recorded references")
+        # A statistical consultation is counted only if training cases pass. Even a failed
+        # stage has sent the held-out data to the model. Count target stages independently.
+        stages = cert.get("ladder")
+        if not isinstance(stages, list) or len(stages) != 1 or stages[0]["stage"] != stage:
+            raise ValueError("expected exactly one registered target stage")
         harness = cert["harness"]
         if (not isinstance(harness, dict) or harness.get("format") != "graft-harness/1"
                 or _digest({k: v for k, v in harness.items() if k != "sha256"}) != harness["sha256"]):

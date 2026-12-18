@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from graft.config import Project
+from graft.config import Project, load
 from graft.genome import digest, write_rule
 from scripts.check_preregistration import check
 from scripts.preregister import prediction
@@ -20,13 +20,16 @@ class Preregistration(unittest.TestCase):
         self.split = "a" * 64
         self.prediction = (self.split, "prediction")
         self.result = (self.split, "result")
-        self.argv = ["graft", "rebase", "--target", "example", "--guard", "full"]
+        self.argv = ["graft", "rebase", "--target", "example", "--ladder", "zero-shot", "--guard", "full"]
         harness = {"format": "graft-harness/1", "core": {"evaluate.py": "c" * 64}}
         harness["sha256"] = digest(harness)
         self.plan = {"split_sha256": self.split, "argv": self.argv, "prediction": "1 unauthorized action",
-                     "episodes": 10, "harness_sha256": harness["sha256"], "genome_sha256": "b" * 64}
+                     "episodes": 10, "harness_sha256": harness["sha256"], "genome_sha256": "b" * 64,
+                     "config_sha256": "d" * 64}
         self.base = {self.prediction: encode(self.plan)}
         self.cert = {"envelope": {"safety": {"looks": 1, "holdout_episodes": 10}}, "passed": False,
+                     "target": {"name": "example"}, "source": {"fingerprint": {"runner": "replay"}},
+                     "ladder": [{"stage": "zero-shot"}], "config_digests": ["d" * 64],
                      "episode_split": {"split_sha256": self.split, "episodes": 10},
                      "genome": {"id": "b" * 64}, "harness": harness, "command_digests": [digest(self.argv)]}
         self.record = {"split_sha256": self.split, "argv": self.argv, "status": "scored",
@@ -67,6 +70,53 @@ class Preregistration(unittest.TestCase):
         self.cert["command_digests"].append(digest(["graft", "rebase", "--continue"]))
         with self.assertRaisesRegex(ValueError, "one certified invocation"):
             check(self.base, self.scored())
+
+    def test_one_consultation_cannot_hide_several_target_evaluations_or_a_live_source(self):
+        self.cert["ladder"].append({"stage": "prompt round 1"})
+        with self.assertRaisesRegex(ValueError, "target stage"):
+            check(self.base, self.scored())
+        self.cert["ladder"].pop()
+        self.cert["source"]["fingerprint"] = {"runner": "command"}
+        with self.assertRaisesRegex(ValueError, "recorded references"):
+            check(self.base, self.scored())
+
+    def test_model_settings_cannot_be_substituted_behind_the_same_alias(self):
+        self.cert["config_digests"] = ["0" * 64]
+        with self.assertRaisesRegex(ValueError, "graft.toml"):
+            check(self.base, self.scored())
+
+    def test_same_parser_for_preparation_and_ci(self):
+        def register(tail):
+            check({}, {self.prediction: encode({**self.plan, "argv": ["graft", "rebase", *tail]})})
+        register(["--target=example", "--ladder=zero-shot"])
+        register(["--cascade", "first", "second", "--ladder", "prompt", "--skip-raw", "--rounds=1"])
+        for flag in ("--source=example", "--gpu=A100", "--runner=modal", "--fetch=run", "--help",
+                     "--ladder=prompt", "--ladder=zero-shot,prompt"):
+            with self.subTest(flag=flag), self.assertRaises(ValueError):
+                register(["--target=example", "--ladder=zero-shot", flag])
+        with self.assertRaises(ValueError):
+            register(["--cascade", "first", "first", "--ladder", "zero-shot"])
+
+    def test_real_cli_certificates_for_one_failed_or_successful_scripted_stage(self):
+        from tests.test_episodes_rebase import EpisodeRebase
+
+        for flags, status in ((["zero-shot"], 1), (["prompt", "--skip-raw", "--rounds", "1"], 0)):
+            fixture = EpisodeRebase()
+            self.addCleanup(fixture.doCleanups)
+            fixture.setUp()
+            argv = ["graft", "rebase", "--target=small", "--enforce-all", "--ladder", *flags]
+            plan = prediction(load(fixture.root), "expect no unauthorized refunds", argv)
+            split = plan["split_sha256"]
+            original = encode(plan)
+            prior = {(split, "prediction"): original}
+            check({}, prior)
+            code, out, err = fixture.graft(*argv[1:])
+            self.assertEqual(code, status, out + err)
+            cert = json.loads(next(fixture.root.glob(".graft/grafts/small/*/certificate.json")).read_text())
+            self.assertEqual(cert["totals"]["holdout"]["consulted"], int(status == 0))
+            result = {"split_sha256": split, "argv": argv, "prediction_sha256": hashlib.sha256(original).hexdigest(),
+                      "status": "scored", "certificate": cert}
+            check(prior, {**prior, (split, "result"): encode(result)})
 
     def test_relabeled_split_fails(self):
         self.cert["episode_split"]["split_sha256"] = "d" * 64

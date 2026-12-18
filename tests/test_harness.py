@@ -65,6 +65,24 @@ class HarnessIdentity(unittest.TestCase):
         with self.assertRaisesRegex(config.ConfigError, "missing harness file"):
             self.stamp()
 
+    def test_external_suite_settings_data_and_command_verifier_are_bound(self):
+        self.project.raw["suites"] = {"extra": {"path": "external.jsonl", "max_loss": 0.1}}
+        case = {"messages": [{"role": "user", "content": "question"}],
+                "verify": [{"type": "command", "argv": ["python3", "outside.py"]}]}
+        suite = self.root / "external.jsonl"
+        suite.write_text(json.dumps(case))
+        wrapper = self.root / "outside.py"
+        wrapper.write_text("raise AssertionError()")
+        before = self.stamp()
+        wrapper.write_text("# changed")
+        after = self.stamp()
+        self.assertNotEqual(before, after)
+        suite.write_text(json.dumps(case) + "\n")
+        changed = self.stamp()
+        self.assertNotEqual(after, changed)
+        self.project.raw["suites"]["extra"]["max_loss"] = 0.9
+        self.assertNotEqual(changed, self.stamp())
+
     def test_legacy_certificate_requires_new_evidence_only_when_pinned(self):
         path = self.root / "cert.json"
         body = {"passed": True}

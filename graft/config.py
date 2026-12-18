@@ -1,6 +1,7 @@
 """graft.toml: where the genome lives, which models exist, and how a rebase runs."""
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,7 @@ class ConfigError(Exception):
 class Project:
     root: Path
     raw: dict[str, Any] = field(default_factory=dict)
+    config_sha256: str | None = None
 
     @property
     def genome_dir(self) -> Path:
@@ -91,11 +93,12 @@ def find_root(start: Path | None = None) -> Path:
 
 def load(start: Path | None = None) -> Project:
     root = find_root(start)
+    content = (root / FILE).read_bytes()
     try:
-        raw = tomllib.loads((root / FILE).read_text(encoding="utf-8"))
+        raw = tomllib.loads(content.decode("utf-8"))
     except tomllib.TOMLDecodeError as err:
         raise ConfigError(f"{root / FILE}: {err}") from err
-    return Project(root=root, raw=raw)
+    return Project(root=root, raw=raw, config_sha256=hashlib.sha256(content).hexdigest())
 
 
 TEMPLATE = """\

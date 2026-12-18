@@ -949,6 +949,8 @@ def _rebase(args: argparse.Namespace) -> int:
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
                                   tick=_tick)
     run.state.setdefault("command_digests", []).append(args.command_digest)
+    # An ordinary continuation can raise rails in graft.toml. Record each invocation separately.
+    run.state.setdefault("config_digests", []).append(project.config_sha256)
     run.save()
     return run.run()
 

@@ -1,0 +1,23 @@
+name: Adversarial review
+on:
+  push:
+    branches: [feat/v0.10-clean-ifc-payguard]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regression:
+    name: Skeptic regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Replay the same assertion against the parent and the candidate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: python3 -IB scripts/check_adversarial_review.py "$BASE"

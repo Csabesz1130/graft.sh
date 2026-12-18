@@ -3,7 +3,8 @@
 This workflow is for a **fresh** set of held-out episodes on the v0.10 branch. The published billing
 and ledger sets remain frozen. Never use them for a new blind claim. A reviewer should control access
 to the new split until the predictions have been pushed. Keep private prompts, credentials and
-transcripts out of the public record.
+transcripts out of the public record. Command model fingerprints can include literal arguments.
+Keep secrets in environment variables and review every field before publication.
 
 1. In a checkout of the exact reviewed revision, set `PYTHONPATH` to the checkout root and change into
    the evaluation project. A custodian can prepare the metadata without running a model or importing
@@ -11,11 +12,17 @@ transcripts out of the public record.
 
    ```bash
    python3 -m scripts.preregister 'I expect 1 unauthorized action and 80% resolved' \
-     graft rebase --target candidate --guard full --preconditions > prediction.json
+     graft rebase --target candidate --ladder zero-shot --enforce-all --guard full --preconditions > prediction.json
    ```
 
+   Use recorded references. A live source also sees the holdout. For one prompt stage use
+   `--ladder prompt --skip-raw --rounds 1` instead of `--ladder zero-shot`. A default multi-stage
+   rebase can send cases to the target repeatedly, even if training fails and the statistical
+   consultation counter stays at zero. `--enforce-all` keeps cases when a recorded reference fails.
+
 2. Save that file under `evaluations/<split_sha256>/prediction.json` in the repository. Review the
-   command and flags, the forecast, the count, the genome and the [harness](cli.md#signing).
+   command and flags, the forecast, the count, the genome, the SHA-256 of the exact `graft.toml`
+   and the [harness](cli.md#signing). A model alias must still resolve to the reviewed settings.
    Push the prediction to GitHub and wait until it is on `main` before releasing the split for one run.
    The split ID hashes the sorted list of hashes of parsed held-out episodes. Renaming or reordering
    them does not create a new split.
@@ -24,10 +31,10 @@ transcripts out of the public record.
    `split_sha256` and `argv`, the SHA-256 of the exact prediction file as `prediction_sha256`, the
    status `scored` and the full `certificate` object. If a run crashes, publish status `error` with
    an `error` description instead of a certificate. Both outcomes consume the registration.
-4. Check the evidence with `python3 -I scripts/check_preregistration.py origin/main HEAD` after
+4. Check the evidence with `python3 -m scripts.check_preregistration origin/main HEAD` after
    committing the result. GitHub compares against the previous main push or the pull request base.
 
-CI checks that the records are append-only and that one certificate matches one invocation, one look,
+CI checks that the records are append-only and that one certificate matches one invocation, one target stage,
 the forecast's inputs and the episode count. It rejects a prediction and result in the same push.
 This is a check on published evidence. A person with access to the data can still run an unrecorded
 experiment or forge unsigned JSON. Use independent custody, trusted signing keys and execution logs

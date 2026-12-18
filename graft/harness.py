@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from graft.config import ConfigError, Project
-from graft.genome import Genome, digest
+from graft.genome import Genome, digest, load_suite
 
 FORMAT = "graft-harness/1"
 PACKAGE = Path(__file__).parent
@@ -65,7 +65,13 @@ def snapshot(project: Project, genome: Genome, state: dict[str, Any]) -> dict[st
     """Include source bytes, effective sandbox class names and explicitly declared helper files."""
     core = {p.relative_to(PACKAGE).as_posix(): _sha(p) for p in sorted(PACKAGE.rglob("*.py"))}
     default = project.raw.get("episodes", {}).get("sandbox") or "ledger"
-    specs = {c.episode.sandbox or default for c in genome.cases if c.episode}
+    cases = list(genome.cases)
+    suites = {}
+    for name, spec in project.suites.items():
+        path = project.root / str(spec["path"])
+        suites[digest(name)] = {"settings": digest(spec), "file": _sha(path)}
+        cases.extend(load_suite(path))
+    specs = {c.episode.sandbox or default for c in cases if c.episode}
     if specs or state.get("preconditions"):
         specs.add(default)
     sandboxes = {}
@@ -79,7 +85,12 @@ def snapshot(project: Project, genome: Genome, state: dict[str, Any]) -> dict[st
         name = state.get(role)
         if name and (argv := project.model(name).get("argv")):
             commands[role] = _command(project.root, argv)
-    checks = {digest(argv): argv for c in genome.cases for u in c.units for argv in _verifiers(u.verify)}
+    # Bind the templates before interpolation. The generated adapter is hashed separately.
+    hook = state.get("options", {}).get("after_train", project.rebase.get("after_train"))
+    for role, argv in (("trainer", project.trainer.get("command")), ("after_train", hook)):
+        if argv:
+            commands[role] = _command(project.root, argv)
+    checks = {digest(argv): argv for c in cases for u in c.units for argv in _verifiers(u.verify)}
     for key, argv in checks.items():
         commands["verifier-" + key] = _command(project.root, argv)
 
@@ -90,7 +101,8 @@ def snapshot(project: Project, genome: Genome, state: dict[str, Any]) -> dict[st
     if not isinstance(helpers, list) or not all(isinstance(p, str) and p for p in helpers):
         raise ConfigError("[harness] files must be a list of paths")
     declared = {digest(p): _sha(project.root / p) for p in helpers}
-    stamp = {"format": FORMAT, "core": core, "sandboxes": sandboxes, "commands": commands, "helpers": declared}
+    stamp = {"format": FORMAT, "core": core, "sandboxes": sandboxes, "commands": commands, "helpers": declared,
+             "suites": suites}
     return {**stamp, "sha256": digest(stamp)}
 
 
