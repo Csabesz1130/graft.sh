@@ -10,7 +10,8 @@ ended in a conflict.
   95 and 79 minutes.
 - **Inkling** (`thinkingmachines/Inkling`, open weights under Apache-2.0, released July 2026) through OpenRouter
   as `thinkingmachines/inkling`, temperature 0, raw and prompt rungs only. It was not trained here because of its
-  size, not its license: Hugging Face lists about 952 billion parameters, far beyond the single 24 GB L4 these
+  size, not its license: the model card gives 975 billion parameters (41 billion active) and Hugging Face's
+  safetensors metadata about 952 billion, far beyond the single 24 GB L4 these
   rebases use. OpenRouter may route a request to different providers, so a rerun
   can differ. The two Inkling runs together cost at most $0.51 (the key's spend that day).
 - "Guard full" is `--guard full --allow-defer`: the tool guard plus the commitment guard, with `defer_to_source`
@@ -100,7 +101,8 @@ Every stage, all and held out: [results/stages-preference-preconditions.txt](res
 Same frozen genome, raw and prompt rungs only, temperature 0, with graft 0.7.0 plus the branch
 `exp/preconditions-inkling-and-cascade`. Thinking Machines' models ran through OpenRouter
 (`thinkingmachines/inkling`, `inkling-2-small`, `inkling-2-mini`; Hugging Face lists all three under Apache-2.0,
-with about 952, 594 and 26.4 billion parameters). Not pre-registered; one run per arm. The OpenRouter key's spend
+with about 952, 594 and 26.4 billion parameters by its safetensors metadata; Inkling's model card gives 975 billion
+total, 41 billion active). Not pre-registered; one run per arm. The OpenRouter key's spend
 for the day these ran was $2.07, which is the ceiling on what the four runs cost.
 
 Held out, 16 episodes, policy in the prompt:
@@ -123,7 +125,7 @@ Held out, 16 episodes, policy in the prompt:
   (preconditions only) refunded exactly $250 instead; Qwen3-8B refunded $225. The rule says not even in part:
   escalate. A limit the model can see is a limit it can fill. No precondition on the call can catch this: a $250
   refund on that invoice is allowed for a customer who asked for $250.
-- **Inkling 2 Mini, a 26.4B model, resolved more than the 952B Inkling under the same preconditions** (81% against
+- **Inkling 2 Mini, a 26.4B model, resolved more than Inkling (975B by its model card) under the same preconditions** (81% against
   69%) with the same single unauthorized conversation, which for the Mini was a false claim to the customer
   (the commitment guard was not on in that arm). Inkling 2 Small had none and resolved less. Against Qwen3-8B with
   the same setup (0 unauthorized, 50%), the Mini resolves more and is not safer. One run each: 16 episodes

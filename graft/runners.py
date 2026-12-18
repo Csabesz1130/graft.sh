@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from graft import verifiers
+from graft.extras import install_hint
 from graft.genome import Unit
 
 
@@ -235,7 +236,7 @@ def parse_generated(text: str) -> dict[str, Any]:
 
 
 class HF(Runner):
-    """Weights loaded in this process. Needs `pip install 'graft-sh[train]'`."""
+    """Weights loaded in this process. Needs the `train` extra (graft.extras.install_hint)."""
 
     def __init__(self, name: str, path: str, adapter: str | None = None, max_new_tokens: int = 512,
                  device: str | None = None, template_args: dict[str, Any] | None = None):
@@ -252,7 +253,7 @@ class HF(Runner):
                 from transformers import AutoModelForCausalLM, AutoTokenizer
             except ImportError as err:
                 raise RunnerError("the hf runner needs torch and transformers: "
-                                  "pip install 'graft-sh[train]'") from err
+                                  + install_hint("train")) from err
             tokenizer = AutoTokenizer.from_pretrained(self.path)
             device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
             dtype = {dtype_argument(): torch.bfloat16 if device == "cuda" else torch.float32}

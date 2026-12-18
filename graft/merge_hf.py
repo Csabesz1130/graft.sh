@@ -4,7 +4,7 @@
     python -m graft.merge_hf --base <weights or hub id> --adapter <folder> --output <folder>
 
 Without --adapter it writes the base as it is, which is how a hub id becomes a folder to convert. An adapter folder
-that holds a whole model (the trainer's --method full) is copied. Needs `pip install 'graft-sh[train]'`.
+that holds a whole model (the trainer's --method full) is copied. Needs the `train` extra (graft.extras.install_hint).
 """
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ import json
 import shutil
 import sys
 from pathlib import Path
+
+from graft.extras import install_hint
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
     except ImportError:
-        print("merging needs torch and transformers: pip install 'graft-sh[train]'", file=sys.stderr)
+        print("merging needs torch and transformers: " + install_hint("train"), file=sys.stderr)
         return 1
     dtype = getattr(torch, args.dtype)
     tokenizer = AutoTokenizer.from_pretrained(args.base)
@@ -42,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             from peft import PeftModel
         except ImportError:
-            print("merging an adapter needs peft: pip install 'graft-sh[train]'", file=sys.stderr)
+            print("merging an adapter needs peft: " + install_hint("train"), file=sys.stderr)
             return 1
         model = PeftModel.from_pretrained(model, str(args.adapter)).merge_and_unload()
     model.save_pretrained(args.output, safe_serialization=True)

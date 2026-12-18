@@ -3,7 +3,7 @@
     python -m graft.train_hf --dataset dataset.jsonl --base <weights> --output <folder>
 
 Each dataset line is {"messages": [..., assistant], "tools": [...], "weight": n}. Only the final assistant
-message is learned; everything before it is context. Needs `pip install 'graft-sh[train]'`.
+message is learned; everything before it is context. Needs the `train` extra (graft.extras.install_hint).
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from graft.extras import install_hint
 from graft.genome import jsonl_lines
 from graft.runners import dtype_argument, hf_messages
 
@@ -134,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
     except ImportError:
-        print("the built-in trainer needs torch, transformers and peft: pip install 'graft-sh[train]'", file=sys.stderr)
+        print("the built-in trainer needs torch, transformers and peft: " + install_hint("train"), file=sys.stderr)
         return 1
 
     random.seed(args.seed)
