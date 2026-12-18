@@ -29,15 +29,38 @@ def check(condition, message):
         raise AssertionError(message)
 
 
+def check_wheel(folder):
+    """Require the installed distribution to contain every asset the server uses."""
+    code = """
+from importlib.metadata import distribution
+from pathlib import Path
+from graft import studio
+dist = distribution("graft-sh")
+if Path(studio.__file__).resolve() != Path(dist.locate_file("graft/studio.py")).resolve():
+    raise RuntimeError("Studio came from outside the installed wheel")
+installed = {str(f) for f in dist.files}
+assets = {name for name, _ in studio.ASSETS.values()}
+for name in assets:
+    if "graft/web/" + name not in installed or not studio.STATIC.joinpath(name).read_bytes():
+        raise RuntimeError("missing packaged asset: " + name)
+print(len(assets))
+"""
+    count = int(subprocess.check_output([sys.executable, "-I", "-c", code], cwd=folder, timeout=15))
+    check(count == 9, "incomplete Studio distribution")
+    return count
+
+
 def download(page, folder, trigger, name):
     with page.expect_download() as save:
         page.locator(trigger).click()
     check(save.value.suggested_filename == name, "wrong filename")
     save.value.save_as(folder / name)
-    return json.loads((folder / name).read_bytes())
+    raw = (folder / name).read_bytes()
+    return json.loads(raw) if name.endswith(".json") else raw.decode("ascii").strip()
 
 
 def export(page, folder):
+    folder.mkdir()
     trace = download(page, folder, "#export", "trace.json")
     page.locator("#proof summary").click()
     chain = download(page, folder, "#save-chain", "chain.json")
@@ -51,6 +74,36 @@ def export(page, folder):
     result = subprocess.check_output([GRAFT, *command[1:]], cwd=folder, timeout=15)
     check(json.loads(result)["valid"], "export did not verify")
     page.locator("#proof summary").click()
+
+
+def inspect_refunds(page, folder):
+    expect(page.locator("#rows .badge")).to_have_text(["DENIED", "CONFIRMED", "DENIED"])
+    page.locator('[data-view="policy"]').click()
+    source = page.locator("#source")
+    draft = json.loads(source.input_value())
+    draft["limit"] = 45000
+    source.fill(json.dumps(draft))
+    page.locator("#run").click()
+    expect(page.locator("#metrics")).to_contain_text("$400.00")
+    expect(page.locator("#diff")).to_contain_text('"migration_required": true')
+    page.locator('[data-view="recovery"]').click()
+    page.locator('[data-fault="race"]').click()
+    decisions = page.locator("#experiment .decisions .badge")
+    expect(decisions).to_have_count(2)
+    check(sorted(decisions.all_text_contents()) == ["CONFIRMED", "DENIED"], "wrong race outcome")
+    page.locator('[data-fault="lost-reply"]').click()
+    expect(decisions).to_have_text(["RECONCILIATION_REQUIRED", "BLOCKED", "REPLAY", "CONFIRMED"])
+    expect(page.locator("#experiment .proof-bar.valid")).to_be_visible()
+    folder.mkdir()
+    download(page, folder, '#experiment button:text-is("Save chain")', "chain.json")
+    download(page, folder, '#experiment button:text-is("Save test trust")', "trust.json")
+    root = download(page, folder, '#experiment button:text-is("Save root")', "root.txt")
+    result = subprocess.check_output([
+        GRAFT, "verify-chain", "chain.json", "--trust", "trust.json", "--tenant", "acme",
+        "--root", root, "--confirmed",
+    ], cwd=folder, timeout=15)
+    report = json.loads(result)
+    check(report["valid"] and report["records"] == 4, "recovery chain did not verify")
 
 
 def check_layout(page, images, mode):
@@ -114,15 +167,15 @@ def inspect(page, url, images, folder):
         expect(page.locator("#details pre")).to_contain_text("sha256")
         page.locator("#raw").click()
         if mode in ("clean", "x402"):
-            export(page, folder)
+            export(page, folder / mode)
         page.evaluate("window.scrollTo(0,0)")
     page.goto(url + "studio")
-    expect(page.locator("#rows tr").first).to_be_visible()
-    page.locator('[data-view="policy"]').click()
-    expect(page.locator("#source")).to_have_value(re.compile("rules"))
+    inspect_refunds(page, folder / "recovery")
     page.goto(url + "pilot")
-    page.locator("#advance").click()
-    expect(page.locator("#items")).not_to_be_empty()
+    for _ in range(3):
+        page.locator("#advance").click()
+    expect(page.locator("#items .badge")).to_have_text(["DENIED", "CONFIRMED", "DENIED"])
+    expect(page.locator("#balance")).to_have_text("$50.00 remaining")
     check(not errors, str(errors))
 
 
@@ -130,12 +183,15 @@ def main():
     scratch = Path(os.environ["TMPDIR"])
     images = scratch / "screens"
     images.mkdir(mode=0o700)
+    os.environ.pop("PYTHONPATH", None)
+    os.environ.pop("PYTHONHOME", None)
+    os.environ["PYTHONSAFEPATH"] = "1"
     env = dict(os.environ, HOME=str(scratch), XDG_CONFIG_HOME=str(scratch / "config"))
     binary = shutil.which("google-chrome") or shutil.which("chromium")
     check(binary, "a local Chrome install is required")
-    with tempfile.TemporaryDirectory() as tmp, subprocess.Popen(
-        [GRAFT, "studio"], stdout=subprocess.PIPE, text=True, env=env, cwd=tmp
-    ) as process:
+    with tempfile.TemporaryDirectory() as tmp:
+        asset_count = check_wheel(tmp)
+        process = subprocess.Popen([GRAFT, "studio"], stdout=subprocess.PIPE, text=True, env=env, cwd=tmp)
         try:
             url = process.stdout.readline().strip()
             check(re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]*/", url), "Studio is not on private loopback")
@@ -148,7 +204,8 @@ def main():
                     page.screenshot(path=images / "failure.png", full_page=True)
                     raise
                 print("GRAFT_BROWSER_SUMMARY " + json.dumps({
-                    "chrome": browser.version, "modes": list(CASES), "exports_verified": 2, "widths": len(WIDTHS),
+                    "chrome": browser.version, "modes": list(CASES), "exports_verified": 3, "widths": len(WIDTHS),
+                    "packaged_assets": asset_count, "recovery": ["race", "lost-reply"], "pilot_decisions": 3,
                     "layouts": len(WIDTHS) * len(CASES), "signed_step_up_from_injection": True,
                     "external_requests": 0, "page_errors": 0,
                 }, sort_keys=True))

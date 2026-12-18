@@ -8,9 +8,8 @@ import z3
 
 from graft.ledger import EDGES, HELD, integer
 from graft.policy import replay_decision
+from graft.policy_replay import ACCOUNT_MUTANTS, MAX_CALLS, _caps, _totals, replay_split
 
-MAX_CALLS = 8
-ACCOUNT_MUTANTS = ("per_call", "session_reset", "race", "early_expiry")
 LIFECYCLE_MUTANTS = ("cancel_dispatched", "retry_unknown", "forget_unknown", "confirm_reserved")
 TIMEOUT_MS = 5000
 
@@ -28,53 +27,6 @@ def _optimize(constraints, objectives):
     if any(str(handle.lower()) != str(handle.upper()) for handle in handles):
         return "unknown", None
     return "sat", engine.model()
-
-
-def _totals(amounts, times, window, mutant=None):
-    """Concrete replay of exposure immediately after each authorization and confirmation."""
-    result = []
-    for i, current in enumerate(times):
-        used = 0
-        for prior in range(i):
-            if mutant in ("per_call", "session_reset", "race"):
-                continue
-            age = current - times[prior]
-            if not window or age < window - (mutant == "early_expiry"):
-                used += amounts[prior]
-        result.append(amounts[i] + used)
-    return result
-
-
-def _caps(policy, tool):
-    rule = policy.rules[tool]
-    caps = [(policy.window, policy.limit)]
-    if rule.rolling_60 is not None:
-        caps.append((60, rule.rolling_60))
-    if rule.lifetime is not None:
-        caps.append((0, rule.lifetime))
-    return caps
-
-
-def replay_split(candidate, reference, tool, witness, *, approved=True):
-    """Each step uses a separate eligible resource on the same account, settled at the call time."""
-    rule = candidate.rules[tool]
-    amounts, times = witness["amounts"], witness["times"]
-    if not amounts or len(amounts) != len(times) or times[0] != 0 or sorted(times) != times:
-        return False
-    if any(type(t) is not int or t < 0 for t in times):
-        return False
-    if any(type(n) is not int or not rule.minimum <= n <= rule.maximum for n in amounts):
-        return False
-    charged = _totals(amounts, times, candidate.window, witness.get("mutant"))
-    if any(max(_totals(amounts, times, window, witness.get("mutant"))) > cap for window, cap in _caps(candidate, tool)):
-        return False
-    if all(_totals(amounts, times, window)[-1] <= cap for window, cap in _caps(reference, tool)):
-        return False
-    if not approved and (
-        rule.review or max(amounts) > rule.approval_above or max(charged) > rule.cumulative_approval_above
-    ):
-        return False
-    return True
 
 
 def split(candidate, tool, *, reference=None, max_calls=5, mutant=None, approved=True):

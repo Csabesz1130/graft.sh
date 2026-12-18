@@ -86,7 +86,6 @@ given one symbolic pre-state. It models role, trusted boolean facts, approvals, 
 dependency completion, exact entitlement, prior exposure and provider facts. It replays the
 result with the Python rule evaluator. It does not prove that the pre-state is reachable.
 `graft explain FILE --tool TOOL --scenario SCENARIO.json` replays the same shape offline.
-Each `evidence.example` in the [decision cases](docs/h3-mutants.json) is a valid scenario.
 No supplied scenario grants a live credential.
 
 A third check encodes the transaction graph from `graft.ledger` through eight edges. It searches
@@ -95,43 +94,4 @@ outcome or loss of the uncertain hold. Its fault controls cover redispatch, canc
 dispatch, premature confirmation and an omitted hold. The SQL contracts test the implementation
 separately. An UNSAT answer applies only to the named formula and bound.
 
-## Measured sensitivity and historical replay
-
-Run `python -B -m scripts.policy_contract`, `python -B -m scripts.policy_matrix` and
-`python -B -m scripts.policy_history` with the verification extra. The historical harness reads only
-the public billing sandbox at its two pinned commits. In a shallow checkout, provide the two exact
-source files as `--snapshots DIR` with names `c419.py` and `bdd4.py`. It checks SHA-256 before loading
-the legacy Python code. Only use these trusted snapshots. The declarative compiler never needs them.
-
-[Z3 5.5.0 results](docs/h3-mutants.json) killed 25 of 25 designed mutants at the five-call bound.
-The unchanged, version-only and stricter controls raised no findings. The two account counterexamples
-are also replayed against real SQLite in the optional contract. A changed cap admits 5,001, 10,000
-and 10,000 cents at time zero. Reducing the window from 30 to 29 seconds admits the same amounts at
-seconds 0, 0 and 29. Each exceeds the reference by one cent. Four transition and four account fault
-controls are reported separately from the 25 policies.
-
-### Where we lost
-
-The two-call bound found only 23 of 25 mutations. Both the cap and window edits require three calls
-in this lab. The other 23 cases use a single supplied state at either bound. This designed mutation
-set does not estimate sensitivity to naturally occurring defects.
-
-The [historical run](docs/h3-history.json) used 10,000 generated sequences per sandbox. The same
-$400 invoice had both $200 refunds accepted at `c419a84` and both refused at `bdd446f`. Z3 also
-checked the bounded arithmetic for those two eligible calls. This is a retrospective reproduction
-of specific guards, without a general proof about the Python sandbox.
-
-| Finding | Five prerequisites | Seven prerequisites |
-| --- | ---: | ---: |
-| Attempted calls | 22,893 | 24,697 |
-| Cash only | 356 | 0 |
-| No partial above cap | 1,017 | 0 |
-| Cumulative cap | 107 | 0 |
-| Unallocated credit | 1,000 | 1,000 |
-| Invalid cents | 408 | 408 |
-| Currency | 358 | 358 |
-| Unsupported timestamp errors | 1,492 | 1,492 |
-
-The auditor stops at the first discrepancy in each sequence. Attempt totals therefore differ.
-The timestamp count is included in errors. The current development sandbox's seven rules and
-clean audit are a separate measurement from both release snapshots.
+See the [policy contract tests](tests/test_policy_contract.py) for reproducible examples.

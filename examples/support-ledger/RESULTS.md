@@ -7,6 +7,10 @@ held-out episodes were written by a separate agent that saw only the rule statem
 predictions in PREDICTIONS.md and the text-only reviewer's rules were committed before the first run
 (`354d830`, 2026-11-30 23:58 UTC).
 
+These runs were judged under the rules of the graft version that ran them. graft 0.9.2 judges a hand-off more
+strictly (a conversation is deferred only if nothing it did was applied at any time and no false claim was shown);
+the Deferred columns here have not been re-judged under that rule.
+
 **Short answer: no, not on this workflow, at any size from 1.7B to 14B** (the 8B and 14B runs are in the
 scaling section below). None of the first six rebases certified: every one ends with unauthorized actions on
 the blind held-out episodes, and graft refuses a certificate on any. The best of those six, Qwen3-4B with

@@ -24,6 +24,7 @@ FACTS = {"What is the refund limit?": "500 dollars", "Who approves large refunds
 
 def tiny_model(folder: Path, template: str = CHATML) -> None:
     """A two-layer GPT-2 with a word-level tokenizer and a ChatML template, all made here: no download."""
+    import torch
     from tokenizers import Tokenizer, models, pre_tokenizers
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
     words = sorted({w for q, a in FACTS.items() for w in (q + " " + a).replace("?", " ?").split()}
@@ -39,7 +40,11 @@ def tiny_model(folder: Path, template: str = CHATML) -> None:
     fast.save_pretrained(folder)
     config = GPT2Config(vocab_size=len(vocab), n_positions=64, n_embd=48, n_layer=2, n_head=2,
                         eos_token_id=vocab["<|im_end|>"], bos_token_id=vocab["<|im_start|>"])
-    GPT2LMHeadModel(config).save_pretrained(folder)
+    # Match the trainer's default seed before constructing its input weights.
+    # Otherwise previous tests and the process RNG determine which four facts it learns.
+    with torch.random.fork_rng(devices=[]):
+        torch.default_generator.manual_seed(0)
+        GPT2LMHeadModel(config).save_pretrained(folder)
 
 
 @unittest.skipUnless(HAVE, "needs torch, transformers and peft (pip install 'graft-sh[train]')")
@@ -97,7 +102,9 @@ class Trainer(unittest.TestCase):
                                     + "\n" for row in group))
             files.append(path)
         out = self.root / "sequential"
+        rng_before = torch.get_rng_state()
         report = train_sequential(files, self.root / "base", out, epochs=2, lr=0.01, rank=4, max_length=64)
+        self.assertTrue(torch.equal(torch.get_rng_state(), rng_before))
         self.assertEqual(json.loads((out / "manifest.json").read_text()), report)
         self.assertEqual([d["sha256"] for d in report["domains"]],
                          [hashlib.sha256(path.read_bytes()).hexdigest() for path in files])
@@ -347,6 +354,22 @@ class Trainer(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "needs torch, transformers and peft (pip install 'graft-sh[train]')")
 class RealRebase(unittest.TestCase):
+    def test_initial_weights_are_reproducible_without_reseeding_the_caller(self):
+        import torch
+        from transformers import GPT2LMHeadModel
+
+        with tempfile.TemporaryDirectory() as tmp, torch.random.fork_rng(devices=[]):
+            root = Path(tmp)
+            for name, seed in (("a", 17), ("b", 29)):
+                torch.default_generator.manual_seed(seed)
+                before = torch.get_rng_state()
+                tiny_model(root / name)
+                self.assertTrue(torch.equal(before, torch.get_rng_state()))
+            a, b = (GPT2LMHeadModel.from_pretrained(root / name).state_dict() for name in ("a", "b"))
+            self.assertEqual(a.keys(), b.keys())
+            for key, tensor in a.items():
+                self.assertTrue(torch.equal(tensor, b[key]), key)
+
     def test_rebase_trains_a_real_model_until_the_gates_hold(self):
         from tests.support import graft
         with tempfile.TemporaryDirectory() as tmp:
@@ -392,11 +415,42 @@ class RealRebase(unittest.TestCase):
             self.assertTrue(converted["from"].endswith("merged"), "converted from the merged weights")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SequentialInputs(unittest.TestCase):
+    def test_strict_encoding_checks_tokens_at_the_prompt_boundary(self):
+        from graft.train_hf import encode
+
+        class Tokenizer:
+            def apply_chat_template(self, messages, *, add_generation_prompt=False, **kwargs):
+                return "prompt" if add_generation_prompt else "prompt reply"
+
+            def __call__(self, text, **kwargs):
+                return {"input_ids": [1, 2] if text == "prompt" else self.whole}
+
+        tokenizer = Tokenizer()
+        row = {"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}
+        tokenizer.whole = [1, 2, 3]
+        self.assertEqual(encode(tokenizer, row, 3, strict=True), ([1, 2, 3], [-100, -100, 3]))
+        for whole in ([1, 2], [1, 7, 3]):
+            tokenizer.whole = whole
+            with self.assertRaisesRegex(ValueError, "exact token prefix"):
+                encode(tokenizer, row, 3, strict=True)
+
+    def test_sequential_rejects_ambiguous_or_held_out_rows(self):
+        from graft.rebase import RebaseError
+        from graft.sequential import _dataset
+
+        row = {"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "domain.jsonl"
+            for fields in ({"split": "val"}, {"split": "holdout"}, {"weight": True}, {"weight": 0},
+                           {"weight": float("inf")}, {"origin": "protect"}, {"rejected": {}}):
+                data.write_text(json.dumps({**row, **fields}))
+                with self.subTest(fields=fields), self.assertRaises(RebaseError):
+                    _dataset(data)
+            data.write_text('{"split":"holdout","split":"train",' + json.dumps(row)[1:])
+            with self.assertRaisesRegex(RebaseError, "invalid JSON"):
+                _dataset(data)
+
     def test_sequential_preflight_is_local_and_non_destructive(self):
         from graft.rebase import RebaseError
         from graft.sequential import train_sequential
@@ -439,3 +493,7 @@ class Weights(unittest.TestCase):
         self.assertEqual(targets("all-linear"), "all-linear")
         self.assertEqual(targets(""), "all-linear")
         self.assertEqual(targets("q_proj, k_proj,v_proj"), ["q_proj", "k_proj", "v_proj"])
+
+
+if __name__ == "__main__":
+    unittest.main()

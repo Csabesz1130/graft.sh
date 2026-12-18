@@ -9,7 +9,7 @@ from unittest.mock import patch
 from tests.support import graft
 
 ROOT = Path(__file__).resolve().parents[1]
-BILLING = "examples/saas-billing-ops"
+BILLING = "examples/billing-policy"
 FIXTURE = ROOT / "examples/end-to-end-zero-trust-receipt/fixture"
 
 

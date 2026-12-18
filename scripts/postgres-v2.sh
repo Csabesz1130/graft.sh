@@ -16,4 +16,5 @@ mkdir -m 700 "$work/socket"
 "$binaries/pg_ctl" -D "$work/data" -l "$work/pg.log" -w \
   -o "-h '' -k '$work/socket' -c max_connections=12 -c shared_buffers=16MB" start
 export GRAFT_DISPOSABLE_POSTGRES="host='$work/socket' dbname=postgres user=fixture"
+"$python" -B -m scripts.postgres_contract
 "$python" -B -m scripts.postgres_v2

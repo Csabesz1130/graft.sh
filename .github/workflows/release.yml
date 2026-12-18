@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write       # attach files to the release
   id-token: write       # Sigstore signing for the attestation
   attestations: write
@@ -19,15 +20,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Require CI, frozen benchmarks and clean installs on this main commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/check_release_ci.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Build
         run: |
           python -m pip install -q build
+          mkdir dist
           python -m build --outdir dist
-          cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+          version="$(python -c 'import graft; print(graft.__version__)')"
+          cd dist
+          test "$(find . -mindepth 1 | wc -l)" = 2
+          sha256sum -- "graft_sh-${version}-py3-none-any.whl" "graft_sh-${version}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
       - name: Check the version matches the tag
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -40,10 +53,10 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish once, with all three assets
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" --notes "See CHANGELOG.md."
-          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "${GITHUB_REF_NAME}" dist/* --verify-tag --title "${GITHUB_REF_NAME}" --notes "See CHANGELOG.md."

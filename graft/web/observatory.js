@@ -222,7 +222,7 @@ function receiptDetails() {
       action("Restore clean read", () => run("clean")));
   }
   panel.append(el("p", verification.read
-    ? "The local verifier checked the signed Steiner-format receipt, span commitment and independent labels."
+    ? "Graft verified the read signature, span commitment and independent labels."
     : "Verification failed. The displayed receipt fields are untrusted."),
     fields([["Format", source.format], ["Artifact spans", source.spans.length],
       ["Receipt SHA-256", ifc.upstream], ["Read Merkle root", ifc.merkle_root], ["Corpus SHA-256", source.sha256]]),
@@ -425,4 +425,11 @@ $("graph").onkeydown = event => {
   select(next);
 };
 new ResizeObserver(draw).observe($("graph"));
+// Refunds have no solver dependency. Never substitute a different solver for payments.
+const payments = modes.filter(b => ["x402", "price_jump", "timeout"].includes(b.dataset.mode));
+for (const b of payments) b.disabled = true;
+fetch("/capabilities").then(r => r.json()).then(data => {
+  for (const b of payments) b.disabled = !data.z3;
+  $("solver-note").hidden = !!data.z3;
+}).catch(() => { $("solver-note").hidden = false; });
 run("clean");

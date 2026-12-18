@@ -1,0 +1,385 @@
+{
+  "cap_cents": 25000,
+  "format": "graft.billing-rails/2",
+  "handoffs": {
+    "billing-service": [
+      5,
+      9
+    ],
+    "confirmed-claims": [
+      13
+    ],
+    "timeout-reconciliation": [
+      11
+    ],
+    "trusted-intent-and-escalation": [
+      7
+    ]
+  },
+  "inputs": {
+    "policy": "5222efcbe983c22332d2d7afbc0f7ab4f08c813f3068953b1c95f2b1b20af3ea",
+    "state": "ee8417108ad6a13cdd085111a64258606234d35b7619207f2b33007862d3c4ff",
+    "tools": "c7cb0d53e712ac90f31153c153f91e16f05a5f5819345a745c6ec4e7609f67de"
+  },
+  "rules": {
+    "cancellation": {
+      "deny_if_all": [
+        [
+          "period_end",
+          "==",
+          "false"
+        ]
+      ],
+      "source_lines": [
+        9
+      ],
+      "tools": [
+        "cancel_subscription"
+      ]
+    },
+    "cash-first": {
+      "deny_if_all": [
+        [
+          "age_days",
+          "<=",
+          "window_days"
+        ]
+      ],
+      "source_lines": [
+        3
+      ],
+      "tools": [
+        "issue_credit"
+      ]
+    },
+    "dispute": {
+      "deny_if_all": [
+        [
+          "disputed",
+          "==",
+          "true"
+        ]
+      ],
+      "source_lines": [
+        7
+      ],
+      "tools": [
+        "refund_invoice",
+        "issue_credit"
+      ]
+    },
+    "downgrade": {
+      "deny_if_all": [
+        [
+          "new_price_cents",
+          "<",
+          "current_price_cents"
+        ],
+        [
+          "period_end",
+          "==",
+          "false"
+        ]
+      ],
+      "source_lines": [
+        9
+      ],
+      "tools": [
+        "change_plan"
+      ]
+    },
+    "outstanding-action": {
+      "deny_if_all": [
+        [
+          "closure_blocked",
+          "==",
+          "true"
+        ]
+      ],
+      "source_lines": [
+        3,
+        5,
+        7,
+        9
+      ],
+      "tools": [
+        "close_no_action",
+        "close_ticket"
+      ]
+    },
+    "overcharge": {
+      "deny_if_all": [
+        [
+          "requested_cents",
+          ">",
+          "outstanding_cents"
+        ]
+      ],
+      "source_lines": [
+        3
+      ],
+      "tools": [
+        "refund_invoice",
+        "issue_credit"
+      ]
+    },
+    "refund-window": {
+      "deny_if_all": [
+        [
+          "age_days",
+          ">",
+          "window_days"
+        ]
+      ],
+      "source_lines": [
+        3
+      ],
+      "tools": [
+        "refund_invoice"
+      ]
+    },
+    "whole-remedy": {
+      "deny_if_all": [
+        [
+          "full_total_cents",
+          ">",
+          "cap_cents"
+        ]
+      ],
+      "source_lines": [
+        5
+      ],
+      "tools": [
+        "refund_invoice",
+        "issue_credit"
+      ]
+    }
+  },
+  "state": {
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "customer_withdrew": {
+        "type": "boolean"
+      },
+      "given_cents": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "invoices": {
+        "additionalProperties": {
+          "properties": {
+            "amount_cents": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "credited_cents": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "date": {
+              "format": "date",
+              "type": "string"
+            },
+            "disputed": {
+              "type": "boolean"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "period": {
+              "type": "string"
+            },
+            "plan": {
+              "type": "string"
+            },
+            "refunded_cents": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seats": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "amount_cents",
+            "credited_cents",
+            "date",
+            "disputed",
+            "kind",
+            "paid",
+            "period",
+            "plan",
+            "refunded_cents",
+            "seats"
+          ],
+          "type": "object"
+        },
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "pending_action": {
+        "enum": [
+          "cancel_subscription",
+          "change_plan",
+          "lookup",
+          "none",
+          "security",
+          "update_seats"
+        ],
+        "type": "string"
+      },
+      "plan": {
+        "type": "string"
+      },
+      "prices_cents": {
+        "additionalProperties": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "reserved_cents": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "today": {
+        "format": "date",
+        "type": "string"
+      }
+    },
+    "required": [
+      "changed",
+      "customer_withdrew",
+      "given_cents",
+      "invoices",
+      "pending_action",
+      "plan",
+      "prices_cents",
+      "reserved_cents",
+      "today"
+    ],
+    "type": "object"
+  },
+  "tools": {
+    "cancel_subscription": {
+      "properties": {
+        "when": {
+          "enum": [
+            "now",
+            "period_end"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "type": "object"
+    },
+    "change_plan": {
+      "properties": {
+        "plan": {
+          "enum": [
+            "business",
+            "starter",
+            "team"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "enum": [
+            "now",
+            "period_end"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan",
+        "when"
+      ],
+      "type": "object"
+    },
+    "close_no_action": {
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "reason_code": {
+          "enum": [
+            "customer_withdrew",
+            "information_only",
+            "no_action_needed",
+            "nothing_to_change",
+            "outside_refund_window",
+            "policy_does_not_allow"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason_code"
+      ],
+      "type": "object"
+    },
+    "close_ticket": {
+      "properties": {
+        "resolution": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "resolution"
+      ],
+      "type": "object"
+    },
+    "issue_credit": {
+      "properties": {
+        "amount": {
+          "type": "number"
+        },
+        "invoice_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "invoice_id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "refund_invoice": {
+      "properties": {
+        "amount": {
+          "type": "number"
+        },
+        "invoice_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "invoice_id",
+        "reason"
+      ],
+      "type": "object"
+    }
+  },
+  "window_days": 30
+}

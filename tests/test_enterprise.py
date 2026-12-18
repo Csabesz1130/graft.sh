@@ -8,8 +8,9 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import HTTPServer
+from importlib.resources import files
 from pathlib import Path
 from threading import Thread
 
@@ -280,11 +281,18 @@ class Studio(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_packaged_web_assets(self):
+        bundled = {f.name for f in files("graft").joinpath("web").iterdir() if f.is_file()}
+        self.assertEqual(bundled, {name for name, _ in ASSETS.values()})
+        for url in ("/", "/studio", "/pilot"):
+            self.assertIn(b"Graft Studio", self.request(url))
+
     def test_assets_and_request_boundaries(self):
         for path in ASSETS:
             self.assertTrue(self.request(path))
         self.assertIn(b"Read-to-Write Observatory", self.request("/"))
         self.assertIn(b"/observatory.js", self.request("/"))
+        self.assertEqual(self.request("/capabilities"), {"z3": importlib.util.find_spec("z3") is not None})
         self.assertEqual(set(self.request("/packs")), set(PACKS))
         self.request("/../studio.py", status=404)
         self.request("/", headers={"Host": "invalid.example"}, status=403)
@@ -379,6 +387,7 @@ class Studio(unittest.TestCase):
         self.assertTrue(approved["verification"]["confirmed"])
         self.assertEqual(approved["dispatches"], 1)
 
+    @unittest.skipUnless(importlib.util.find_spec("z3"), "x402 requires the solver extra")
     def test_x402_mandate_price_and_uncertain_execution(self):
         from graft.payguard import Mandate
 
@@ -417,5 +426,14 @@ class Studio(unittest.TestCase):
         from graft import cli
 
         with patch("graft.studio.serve", return_value=0) as serve:
-            self.assertEqual(cli.main(["studio"]), 0)
-            serve.assert_called_once_with()
+            with patch("importlib.util.find_spec", return_value=None), redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(cli.main(["studio"]), 2)
+                self.assertIn("graft-sh[studio]", errors.getvalue())
+                serve.assert_not_called()
+            with patch("importlib.util.find_spec", return_value=object()):
+                self.assertEqual(cli.main(["studio"]), 0)
+                serve.assert_called_once_with()
+                for view, path in (("refunds", "/studio"), ("pilot", "/pilot")):
+                    serve.reset_mock()
+                    self.assertEqual(cli.main(["studio", "--view", view]), 0)
+                    serve.assert_called_once_with(path)

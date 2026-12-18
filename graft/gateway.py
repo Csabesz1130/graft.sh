@@ -41,7 +41,7 @@ def disconnected(authority, policy, mode, *, upstream=None, ifc=None):
         raise ValueError("offline mode requires a local SQLite snapshot")
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "snapshot.sqlite"
-        source = sqlite3.connect(Path(db.target).as_uri() + "?mode=ro", uri=True)
+        source = db.sqlite_connection(read_only=True)
         try:
             target = sqlite3.connect(path)
             try:

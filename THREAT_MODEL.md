@@ -96,7 +96,7 @@ disposable SQLite backups. They never accept an upstream callback or a network d
 The legacy Python sandbox guard has separate semantics and can forward in shadow mode. Load
 only trusted Python sandbox code. Keep external providers disconnected for offline pilots.
 
-[Thirteen identity and isolation tests](docs/h4-principals.json) exercise signed grants, expiry,
+[Identity and isolation tests](tests/test_principals.py) exercise signed grants, expiry,
 revocation, account and tenant isolation, separate approvers, cross-mode substitution, concurrent
 nonce use, offline isolation and handoffs. They use ephemeral keys and synthetic roles.
 

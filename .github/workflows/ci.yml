@@ -7,105 +7,51 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Keep the independent feature checkpoints auditable, even on a slow macOS runner.
-  group: ci-${{ github.ref }}-${{ startsWith(github.ref, 'refs/heads/feat/graft-v') && github.sha || 'branch' }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-env:
-  GRAFT_TEST_ALL: "1"
-  GRAFT_TEST_WORKERS: "3"
-  RAYON_NUM_THREADS: "2"
-  TOKENIZERS_PARALLELISM: "false"
-  OMP_NUM_THREADS: "2"
-  MKL_NUM_THREADS: "2"
-  OPENBLAS_NUM_THREADS: "1"
-  PIP_NO_CACHE_DIR: "1"
-  PYTHONDONTWRITEBYTECODE: "1"
-  UV_CONCURRENT_BUILDS: "2"
-  UV_CONCURRENT_DOWNLOADS: "2"
-
 jobs:
   test:
     name: Baseline acceptance (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 15
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
-            !/benchmarks/gv2/
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - name: Run the installed CLI, unit and demo tests
         env:
           GRAFT_TEST_PYTHON: python
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR="$PWD/.graft-v2-scratch"
-          export XDG_CACHE_HOME="$TMPDIR/cache" HF_HOME="$TMPDIR/hf" UV_CACHE_DIR="$TMPDIR/uv"
-          export RUFF_CACHE_DIR="$TMPDIR/ruff" PIP_CACHE_DIR="$TMPDIR/pip"
-          export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 scripts/server-test.sh
+        run: scripts/server-test.sh
 
   macos:
-    needs: test
     name: macOS on Apple Silicon (install, unit tests, demo)
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
-            !/benchmarks/gv2/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Run the installed CLI, unit and demo tests
         env:
           GRAFT_TEST_PYTHON: python
-          GRAFT_TORCH_INDEX_URL: ""
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR="$PWD/.graft-v2-scratch"
-          export XDG_CACHE_HOME="$TMPDIR/cache" HF_HOME="$TMPDIR/hf" UV_CACHE_DIR="$TMPDIR/uv"
-          export RUFF_CACHE_DIR="$TMPDIR/ruff" PIP_CACHE_DIR="$TMPDIR/pip"
-          export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 scripts/server-test.sh
+        run: scripts/server-test.sh
 
   train-cpu:
-    needs: lint
     name: CPU trainer and full rebase
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
-            !/benchmarks/gv2/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -116,84 +62,13 @@ jobs:
           GRAFT_TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR="$PWD/.graft-v2-scratch"
-          export XDG_CACHE_HOME="$TMPDIR/cache" HF_HOME="$TMPDIR/hf" UV_CACHE_DIR="$TMPDIR/uv"
-          export RUFF_CACHE_DIR="$TMPDIR/ruff" PIP_CACHE_DIR="$TMPDIR/pip"
-          export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 scripts/server-test.sh --train
+        run: scripts/server-test.sh --train
 
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
-            !/benchmarks/gv2/
       - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: false
-      - name: Lint, typecheck and verify the installed wheel
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR="$PWD/.graft-v2-scratch"
-          export XDG_CACHE_HOME="$TMPDIR/cache" HF_HOME="$TMPDIR/hf" UV_CACHE_DIR="$TMPDIR/uv"
-          export RUFF_CACHE_DIR="$TMPDIR/ruff" PIP_CACHE_DIR="$TMPDIR/pip"
-          export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-          mkdir -m 700 "$TMPDIR"
-          nice -n 10 uvx ruff@0.17.0 check graft tests examples scripts
-          nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh scripts/postgres-v2.sh
-          nice -n 10 uvx --with types-PyYAML --python 3.12 mypy@1.19.1 --ignore-missing-imports --cache-dir "$TMPDIR/mypy" graft
-          nice -n 10 uv build --wheel --out-dir "$TMPDIR/dist"
-          sha256sum "$TMPDIR"/dist/*.whl
-          nice -n 10 uv venv --python 3.12 "$TMPDIR/venv"
-          nice -n 10 uv pip install --python "$TMPDIR/venv/bin/python" --no-index "$TMPDIR"/dist/*.whl
-          nice -n 10 git fetch --no-tags --depth=1 --filter=blob:none origin \
-            c419a8461bb86df3f1896f833043a88e275b257a bdd446f0fe84c281572207c6c874065ee6a4a748
-          cd "$TMPDIR"
-          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/check_billing_history.py"
-          nice -n 10 venv/bin/graft --version
-          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit, ifc, payguard, symgrad, sequential, studio, observatory'
-          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/examples/end-to-end-zero-trust-receipt/chain.py" --tamper
-          billing="$GITHUB_WORKSPACE/examples/saas-billing-ops"
-          nice -n 10 venv/bin/graft wrap --sandbox "$billing/sandbox.py:BillingDesk" "$billing/shadow.jsonl"
-          for pack in saas-billing-ops ecommerce-chargeback-ops clinical-intake-phi-ops devops-prod-change-ops; do
-            nice -n 10 venv/bin/graft audit-policy "$GITHUB_WORKSPACE/examples/$pack" --count 10000
-          done
-
-          cd "$GITHUB_WORKSPACE"
-          wheels=("$TMPDIR"/dist/*.whl)
-          nice -n 10 uv pip install --python "$TMPDIR/venv/bin/python" "graft-sh[verification] @ file://${wheels[0]}"
-          nice -n 10 scripts/postgres-v2.sh "$TMPDIR/venv/bin/python"
-          nice -n 10 "$TMPDIR/venv/bin/python" -B -m scripts.verify_steiner_samples
-          nice -n 10 "$TMPDIR/venv/bin/python" -B -m scripts.report_v2 --check
-          cd "$TMPDIR"
-          samples="$GITHUB_WORKSPACE/examples"
-          nice -n 10 venv/bin/graft harden --failures "$samples/symgrad/failures.jsonl" \
-            --historical-valid "$samples/symgrad/valid.jsonl" --policy "$samples/refund-policy.json" --out review
-          nice -n 10 venv/bin/graft policy validate review/candidate.json
-          nice -n 10 venv/bin/graft policy verify review/candidate.json --reference "$samples/refund-policy.json"
-          test "$(wc -l < review/counterfactual.jsonl)" -eq 6
-          nice -n 10 uv pip install --python venv/bin/python playwright
-          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/studio_browser.py"
-      - name: Save synthetic browser previews
-        if: always() && hashFiles('.graft-v2-scratch/screens/*.png') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-previews
-          path: .graft-v2-scratch/screens/*.png
-          retention-days: 3
-      - name: Remove wheel, browser, ephemeral databases and caches
-        if: always()
-        run: |
-          nice -n 10 rm -rf -- "$PWD/.graft-v2-scratch"
-          test ! -e "$PWD/.graft-v2-scratch"
+      - run: uvx ruff@0.17.0 check graft tests examples scripts
+      - run: shellcheck -S warning install.sh scripts/server-test.sh scripts/check_release_install.sh

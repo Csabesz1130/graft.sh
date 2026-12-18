@@ -7,4 +7,5 @@ in memory. It cannot deliver pages, contact patients, execute infrastructure cha
 
 Times are integer seconds. Freeze windows are half-open. The fixture requires a verified snapshot aged
 0–3600 seconds for migrations and stateful scaling. Replica changes are bounded to two from the trusted starting
-baseline. An incident signal comes from a trusted monitor. Paging is a simulated state field.
+baseline. An incident signal comes from a trusted monitor. Only an explicit `page` call sets the simulated
+paging field during an incident.

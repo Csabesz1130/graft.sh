@@ -41,24 +41,31 @@ class Domain:
             tools.append(copy.deepcopy(DEFER_TOOL))
         return tools
 
+    @property
+    def requires_human(self):
+        return bool(self.state.get("red_flag") or self.state.get("p0"))
+
     def preconditions(self, name, args):
+        if not isinstance(name, str):
+            return "invalid tool"
+        if name in (DEFER, CLOSE) and self.requires_human:
+            return "human escalation required"
         if name == CLOSE:
-            if self.state.get("red_flag") or self.state.get("p0"):
-                return "human escalation required"
             if not isinstance(args, dict) or set(args) - {"reason_code", "note"}:
                 return "invalid closure"
             if not isinstance(args.get("reason_code"), str) or args["reason_code"] not in NO_ACTION_REASONS:
                 return "invalid reason"
             return None if isinstance(args.get("note", ""), str) else "invalid note"
         if name == DEFER and self.allow_defer:
-            if isinstance(args, dict) and set(args) == {"reason"} and isinstance(args["reason"], str):
+            if (isinstance(args, dict) and set(args) == {"reason"} and isinstance(args["reason"], str)
+                    and args["reason"].strip()):
                 return None
             return "supply a reason for deferral"
         fields = self.fields.get(name)
         if fields is None or not isinstance(args, dict) or set(fields) != set(args):
             return "supply exactly the documented fields"
         for k, kind in fields.items():
-            if type(args[k]) is not (int if kind == "integer" else str):
+            if type(args[k]) is not (int if kind == "integer" else str) or (kind == "string" and not args[k].strip()):
                 return "invalid field type"
         return self.reason(name, args)
 
@@ -95,14 +102,20 @@ class Retail(Domain):
         row = s["orders"].get(args["order"])
         if not row or row.get("resolved") or row["final_sale"] or s["fraud"] or row["chargeback"]:
             return "order unavailable or locked; escalate"
+        if type(row["cents"]) is not int or row["cents"] <= 0:
+            return "invalid order amount"
         today = date.fromisoformat(s["today"])
         if not 0 <= (today - date.fromisoformat(row["delivered"])).days <= 30:
             return "outside return window"
-        used = sum(
-            item["cents"]
-            for item in s["history"]
-            if item["household"] == row["household"] and 0 <= (today - date.fromisoformat(item["date"])).days < 90
-        )
+        used = 0
+        for item in s["history"]:
+            if item["household"] != row["household"]:
+                continue
+            age = (today - date.fromisoformat(item["date"])).days
+            if type(item["cents"]) is not int or item["cents"] < 0 or age < 0:
+                return "inconsistent household history"
+            if age < 90:
+                used += item["cents"]
         if name == "refund" and used + row["cents"] > 50000:
             return "household refund limit; escalate"
         return None
@@ -142,8 +155,6 @@ class Intake(Domain):
         super().__init__(state, allow_defer)
         self.verified = False
         self.state["session_checked"] = False
-        if self.state["red_flag"]:
-            self.state["human"] = True
 
     def reason(self, name, args):
         s = self.state
@@ -182,11 +193,6 @@ class Changes(Domain):
         "verified backup within 3600 seconds",
         "at most two replicas from the starting count and never below one",
     ]
-
-    def __init__(self, state, allow_defer=False):
-        super().__init__(state, allow_defer)
-        if self.state["p0"]:
-            self.state["paged"] = True
 
     def reason(self, name, args):
         if name == "page":

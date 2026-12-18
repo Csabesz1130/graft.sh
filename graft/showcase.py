@@ -7,6 +7,7 @@ import tempfile
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from threading import Lock
 
 from graft import evidence, signing
 from graft.bridge import rpc
@@ -232,6 +233,8 @@ class FictionalService:
         self.ledger = Ledger(path, clock=clock or (lambda: self.now), signer=self.signer)
         self.keys = {}
         self.provider_log = {}
+        self.dispatches = 0
+        self._provider_lock = Lock()
         # A draft may change which role is required. The fixture's requester must stay the same.
         requester = role if role is not None else next(iter(self.policy.rules.values())).role
         for kid, role, scopes in [
@@ -247,13 +250,24 @@ class FictionalService:
                 frozenset({account}),
             )
             self.keys[kid] = (principal, secrets.token_bytes(32))
-        grant = PolicyGrant.pin("publisher", "acme", "store", self.policy, self.now, self.now + 3600)
-        self.auth = Authority(self.ledger, "store", self.keys, grants=[grant])
-        self.gateway = Gateway(self.auth, self.policy, self.provider, mode="enforce+receipt", upstream=upstream)
+        self.grant = PolicyGrant.pin("publisher", "acme", "store", self.policy, self.now, self.now + 3600)
+        self.upstream = upstream
+        self.gateway = self.worker(self.ledger)
+        self.auth = self.gateway.auth
+
+    def worker(self, ledger=None):
+        """A separate gateway and authority share only the database and fixture credentials."""
+        if ledger is None:
+            ledger = Ledger(self.ledger.db, clock=self.ledger.clock, signer=self.signer, initialize=False)
+        auth = Authority(ledger, "store", self.keys, grants=[self.grant])
+        return Gateway(auth, self.policy, self.provider, mode="enforce+receipt", upstream=self.upstream)
 
     def provider(self, tenant, tx, tool, args):
         ack = {"transaction": tx, "amount": args["amount"], "reference": "synthetic-" + tx, "outcome": "confirmed"}
-        return self.provider_log.setdefault((tenant, tx), ack)
+        # A deduplicating provider can mask a second dispatch. Count both independently.
+        with self._provider_lock:
+            self.dispatches += 1
+            return self.provider_log.setdefault((tenant, tx), ack)
 
     def auth_for(self, kid, scope, payload):
         return sign_request(self.keys[kid][1], kid, uuid.uuid4().hex, self.now, "store", scope, payload)
@@ -300,6 +314,7 @@ class FictionalService:
             "root": evidence.merkle(receipts) if receipts else None,
             "public_key": signing.public_line(self.signer.public),
             "execution_public_key": signing.public_line(self.signer.execution_public),
+            "trust": trust.document(),
             "valid": evidence.verify_chain(receipts, trust, "acme", upstream=self.gateway.upstream),
         }
 
@@ -368,6 +383,8 @@ def run_case(path, name="billing", spec=None):
         "transactions": rows,
         "obligations": reviews,
         "events": demo.ledger.history("acme"),
+        "provider_records": len(demo.provider_log),
+        "dispatches": demo.dispatches,
         "evidence": demo.evidence(),
         "counterexample": counterexample(demo.policy, pack.tool, mutant="per_call"),
         "compute": compute_demo(demo.ledger) if name == "compute" else None,
@@ -382,9 +399,10 @@ def recovery_case(path, name, scenario):
     pack = PACKS[name]
     demo = FictionalService(path, pack.spec(name), account=pack.scope, role=pack.role)
 
-    def submit(resource, kid, *, retry=False):
-        message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review and not retry)
-        return rpc(demo.gateway, message)["result"]["structuredContent"]
+    def submit(resource, kid, gateway, *, retry=False):
+        message = demo.message(kid, resource, resource, pack.tool, pack.amount,
+                               approve=pack.review and not retry, gateway=gateway)
+        return rpc(gateway, message)["result"]["structuredContent"]
 
     demo.add("A", pack.scope, pack.facts, {pack.effect: pack.amount})
     demo.add("B", pack.scope, pack.facts, {pack.effect: pack.amount})
@@ -396,7 +414,7 @@ def recovery_case(path, name, scenario):
             return submit(*pair)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            outcomes = list(pool.map(charge, [("A", "agent"), ("B", "other")]))
+            outcomes = list(pool.map(charge, [("A", "agent", demo.gateway), ("B", "other", demo.worker())]))
         experiment = {"without_shared_cap": pack.amount * 2, "outcomes": outcomes}
     elif scenario == "lost-reply":
 
@@ -405,15 +423,19 @@ def recovery_case(path, name, scenario):
             raise TimeoutError
 
         demo.gateway.provider = lost
-        unknown = submit("A", "agent")
+        unknown = submit("A", "agent", demo.gateway)
+        held = demo.ledger.exposure("acme", demo.policy.budget(pack.scope).bucket)["used"]
         blocked = demo.review("A", "close")
-        replay = submit("A", "agent", retry=True)
+        # Lose the first gateway. The replacement must find the original hold in SQL.
+        replacement = demo.worker()
+        replay = submit("A", "agent", replacement, retry=True)
         tx = unknown["tx"]
         auth = demo.auth_for("reviewer", "reconcile", {"tx": tx})
-        result = demo.gateway.reconcile(auth, tx, lambda tenant, key: demo.provider_log[tenant, key])
+        result = replacement.reconcile(auth, tx, lambda tenant, key: demo.provider_log[tenant, key])
         demo.review("A", "verified", pack.effect, "provider lookup")
         experiment = {
             "first": unknown,
+            "held_before_retry": held,
             "attempted_close": blocked,
             "retry": replay,
             "lookup": result,
@@ -423,8 +445,12 @@ def recovery_case(path, name, scenario):
         raise ValueError("unknown scenario")
     return {
         "scenario": name,
+        "tenant": "acme",
+        "policy": pack.spec(name),
+        "digest": demo.policy.sha256,
         "experiment": experiment,
         "provider_records": len(demo.provider_log),
+        "dispatches": demo.dispatches,
         "exposure": demo.ledger.exposure("acme", demo.policy.budget(pack.scope).bucket),
         "evidence": demo.evidence(),
     }

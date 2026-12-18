@@ -121,56 +121,9 @@ match the original dispatch key, provide a reference and establish a valid charg
 An apparent overrun stays frozen pending investigation. The adapter has to enforce the quote.
 A local hold alone cannot bound the bill from a provider that ignores its contract.
 
-[Fourteen workflow cases](docs/h6-workflows.json) passed on each SQL backend. They include
-a two-agent compensation race where the cap alone would have allowed both calls, and concurrent
-$1.20 quotes against a shared $2.20 pool. Run `python -B -m scripts.contract_summary
-tests.test_obligations scripts.workflow_postgres` on an isolated test instance.
+## Contract checks
 
-The [six-strategy replay](docs/h6-routes.json) used eight trusted signal patterns and three
-independent allowances per strategy. The 144 rows use fixed synthetic charges. All 18 uncertain
-rows routed to reconciliation. The adapter replies were deliberately unresolved. These counts
-measure accounting and routing behavior only. There was no paid model request, model-quality
-comparison or measured economic saving. Reproduce with `python -B -m scripts.cascade_matrix`.
-
-## H2 acceptance
-
-Run the following on an isolated checkout after the host resource check. Install the
-`verification` extra into a private environment, set `TMPDIR` inside `.graft-scratch` and set
-`GRAFT_DISPOSABLE_POSTGRES` only to a disposable instance. The PostgreSQL runner creates and
-drops a private schema for each test. Omit `--postgres` for the SQLite-only run.
-
-```sh
-nice -n 10 python -B -m scripts.ledger_contract --postgres
-nice -n 10 python -B -m scripts.ledger_stateful --target 50000
-```
-
-[SQL contract](docs/h2-contract.json) · [Hypothesis counters](docs/h2-stateful.json)
-
-| Scenario | SQLite 3.45.1 | PostgreSQL 16.16 |
-| --- | --- | --- |
-| Two $200 calls under $250 | 1 reserved, 1 denied | 1 reserved, 1 denied |
-| Ten synchronized $50 callers | 5 reserved, 5 denied | 5 reserved, 5 denied |
-| Client exits after RESERVED | $200 held, $0 at TTL | $200 held, $0 at TTL |
-| Lost reply then retry | 1 dispatch, lookup required | 1 dispatch, lookup required |
-| Mutated key arguments | Rejected | Rejected |
-| Confirmation at rolling boundary | Aged out at 30 s | Aged out at 30 s |
-| Cross-agent retry | Same charge | Same charge |
-| Connection dropped during confirmation | DISPATCHED retained | DISPATCHED retained |
-| Identical customer and business key | Independent tenants | Independent tenants |
-| Retry of CONFIRMED | Stored answer | Stored answer |
-
-The full contract passed 19 SQLite tests and 17 PostgreSQL tests. Additional checks include stale
-writes, explicit non-execution evidence, clock regression, a dropped reservation and a deterministic
-trace. SQLite also passed a WAL configuration and file-loss test and a live backup/restore check.
-PostgreSQL ran over a private Unix socket. Ten synchronized I/O clients competed on a two-core runner.
-
-A separate Hypothesis state machine compared SQLite rows and exposure against an independent
-integer book after every step. Across 754 traces it checked 60,082 committed transitions with zero
-mismatches. The count excludes 29,279 proposals, 25,439 validation entries, 3,840 denials,
-3,812 replays and 3,464 attempts to mutate arguments. It includes expiry and uncertainty transitions.
-The finite two-client model also checked nine amount pairs and found a counterexample in a deliberately
-broken implementation that ignored prior reservations.
-
-This is single-primary evidence. It does not cover split brain, an untrusted database administrator,
-replication lag, storage firmware failure or a provider lying about settlement. Restoring a historical
-copy requires fencing stale writers and reconciling all external activity since the backup.
+The [ledger tests](tests/test_ledger.py) cover atomic reservation, recovery after an uncertain
+dispatch and duplicate submissions. [Workflow tests](tests/test_obligations.py) cover incomplete
+effects. The standalone product workflow creates a separate, temporary PostgreSQL cluster using
+[scripts/postgres-v2.sh](scripts/postgres-v2.sh) to exercise the SQL contracts.

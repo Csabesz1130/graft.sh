@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Unified Read-to-Write Observatory · Steiner × Graft</title>
+  <title>Read-to-Write Observatory · Graft Studio</title>
   <link rel="stylesheet" href="/observatory.css">
   <script defer src="/observatory.js"></script>
 </head>
@@ -32,13 +32,13 @@
   <a class="skip" href="#map">Skip to provenance</a>
   <header class="mast">
     <div class="wrap mast-inner">
-      <a class="brand" href="/" aria-label="Steiner and Graft home">
+      <a class="brand" href="/" aria-label="Graft Studio home">
         <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
           <rect x="1" y="1" width="34" height="34" rx="10" fill="#133d35"/>
           <path d="M10 10v16M26 10q0 8-8 8h-8" fill="none" stroke="#dcf8e6" stroke-width="2.2"/>
           <g fill="#b9f1bd"><circle cx="10" cy="10" r="3.3"/><circle cx="26" cy="10" r="3.3"/><circle cx="10" cy="26" r="3.3"/></g>
         </svg>
-        Steiner <span>×</span> Graft
+        Graft <span>Studio</span>
       </a>
       <nav aria-label="Studio">
         <a href="/" aria-current="page">Observatory</a>
@@ -53,7 +53,7 @@
     <section class="intro">
       <div>
         <h1>Read-to-Write Observatory</h1>
-        <p>Follow a synthetic request from signed Steiner reads to a Graft decision.</p>
+        <p>Follow a synthetic request from signed input to a Graft decision.</p>
       </div>
       <div class="actions">
         <button id="export" disabled><svg aria-hidden="true"><use href="#i-save"/></svg>Save trace</button>
@@ -77,6 +77,7 @@
         <button data-mode="price_jump">Price jump</button>
       </div>
     </section>
+    <p id="solver-note" hidden>Install graft-sh[studio] to run the x402 scenarios with Z3. Refund scenarios are available.</p>
     <p id="loading" role="status">Creating a signed local trace…</p>
     <p id="error" role="alert" hidden></p>
     <noscript>Enable JavaScript to run the local simulator.</noscript>
@@ -163,7 +164,7 @@
     </div>
     <p id="notice" role="status" aria-live="polite"></p>
     <footer>
-      <span>Simulated .stnr corpus and provider · Ephemeral signing keys · A fresh local ledger per run</span>
+      <span>Synthetic inputs and provider · Ephemeral signing keys · A fresh local ledger per run</span>
       <span>No payments or external requests</span>
     </footer>
   </main>

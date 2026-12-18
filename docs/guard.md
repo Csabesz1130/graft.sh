@@ -3,7 +3,7 @@
 From the checkout run the local replay.
 
 ```bash
-graft wrap --sandbox examples/saas-billing-ops/sandbox.py:BillingDesk examples/saas-billing-ops/shadow.jsonl
+graft wrap --sandbox examples/billing-policy/sandbox.py:BillingDesk examples/billing-policy/shadow.jsonl
 ```
 
 The first row per session requires trusted initial state. Later rows cannot reset it. The sample flags two
@@ -16,7 +16,7 @@ from graft.guard import Guard, report
 from graft.episodes import sandbox_class
 from pathlib import Path
 
-desk = sandbox_class("sandbox.py:BillingDesk", Path("examples/saas-billing-ops"))
+desk = sandbox_class("sandbox.py:BillingDesk", Path("examples/billing-policy"))
 guard = Guard(desk(trusted_state), mode="enforce", session=trusted_ticket_id)
 
 @guard.wrap("refund_invoice")

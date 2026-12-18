@@ -1,0 +1,6 @@
+{"messages": [{"role": "user", "content": "Name a city in France."}]}
+{"messages": [{"role": "user", "content": "Translate hello into German."}]}
+{"messages": [{"role": "user", "content": "What is 4 plus 7?"}]}
+{"messages": [{"role": "user", "content": "What does HTML stand for?"}]}
+{"messages": [{"role": "user", "content": "Name a mammal that flies."}]}
+{"messages": [{"role": "user", "content": "Write a Python expression for three squared."}]}

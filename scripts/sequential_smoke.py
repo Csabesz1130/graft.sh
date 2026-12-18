@@ -30,7 +30,6 @@ def _local_model(folder, rows):
     from tokenizers import Tokenizer, models, pre_tokenizers
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
 
-    torch.manual_seed(17)
     splitter = pre_tokenizers.Whitespace()
     words = sorted({"user", "assistant"} | {
         token for row in rows for msg in row["messages"] for token, _ in splitter.pre_tokenize_str(msg["content"])
@@ -45,7 +44,9 @@ def _local_model(folder, rows):
     fast.save_pretrained(folder)
     config = GPT2Config(vocab_size=len(vocab), n_positions=512, n_embd=48, n_layer=2, n_head=2,
                         eos_token_id=vocab[special[3]], bos_token_id=vocab[special[2]])
-    base = GPT2LMHeadModel(config).eval()
+    with torch.random.fork_rng(devices=[]):
+        torch.default_generator.manual_seed(17)
+        base = GPT2LMHeadModel(config).eval()
     base.save_pretrained(folder)
     return base, fast
 

@@ -6,6 +6,7 @@ import importlib.util
 import io
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,12 @@ def graft(*argv: str, cwd: Path) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
 class ExampleCase(unittest.TestCase):
     """A fresh copy of the example per test, served by the mock models in their own process."""
 
@@ -51,21 +58,14 @@ class ExampleCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "support-desk"
         shutil.copytree(EXAMPLE, self.root, ignore=shutil.ignore_patterns(".graft", "__pycache__"))
-        ready = self.root / "port"
-        self.server = subprocess.Popen([sys.executable, "-c",
-                                        "from mock_models import serve; from pathlib import Path; "
-                                        "server = serve(0); Path('port').write_text(str(server.server_port)); "
-                                        "server.serve_forever()"], cwd=self.root,
+        self.port = free_port()
+        self.endpoint = f"http://127.0.0.1:{self.port}/v1"
+        self.server = subprocess.Popen([sys.executable, str(self.root / "mock_models.py"), "--port", str(self.port)],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(self.server.wait)
         self.addCleanup(self.server.kill)
         for _ in range(200):
             try:
-                if not ready.exists() or not ready.stat().st_size:
-                    time.sleep(0.02)
-                    continue
-                self.port = int(ready.read_text())
-                self.endpoint = f"http://127.0.0.1:{self.port}/v1"
                 urllib.request.urlopen(f"{self.endpoint}/models", timeout=1).close()
                 break
             except OSError:

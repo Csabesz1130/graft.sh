@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
+from importlib.resources import files
+from importlib.util import find_spec
 
 from graft.guard import canonical
 from graft.policy import compile_policy, difference, strict_json
 from graft.showcase import PACKS, isolated
+from graft.simulation import check
 
-STATIC = Path(__file__).with_name("web")
+STATIC = files("graft").joinpath("web")
 ASSETS = {
     "/": ("observatory.html", "text/html"),
     "/observatory.css": ("observatory.css", "text/css"),
@@ -34,11 +36,15 @@ def run(path, data):
     if path == "/recovery":
         if data["fault"] not in ("race", "lost-reply"):
             raise ValueError("unknown fault")
-        return isolated(name, scenario=data["fault"])
-    spec = strict_json(data["source"])
-    original = compile_policy(PACKS[name].spec(name))
-    delta = difference(original, compile_policy(spec))
-    return dict(isolated(name, spec), diff=delta)
+        report = isolated(name, scenario=data["fault"])
+    else:
+        spec = strict_json(data["source"])
+        original = compile_policy(PACKS[name].spec(name))
+        delta = difference(original, compile_policy(spec))
+        report = dict(isolated(name, spec), diff=delta)
+    if not check(dict(report, mode=data.get("fault", "standard"))):
+        raise ValueError("the simulation did not match its signed evidence")
+    return report
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -73,10 +79,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"error": "Local requests only."}, status=403)
         if self.path == "/packs":
             return self.send({k: {"title": v.title, "policy": v.spec(k)} for k, v in PACKS.items()})
+        if self.path == "/capabilities":
+            return self.send({"z3": find_spec("z3") is not None})
         if self.path not in ASSETS:
             return self.send({"error": "Unknown asset."}, status=404)
         name, mime = ASSETS[self.path]
-        self.send((STATIC / name).read_bytes(), mime)
+        self.send(STATIC.joinpath(name).read_bytes(), mime)
 
     def do_POST(self):
         if not self.ok() or self.path not in ROUTES or self.headers.get_content_type() != "application/json":
@@ -99,12 +107,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send(result)
 
 
-def serve():
+def serve(view="/"):
     from graft import signing
 
     signing._crypto()
     with HTTPServer(("127.0.0.1", 0), Handler) as server:
-        print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+        print(f"http://127.0.0.1:{server.server_port}{view}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

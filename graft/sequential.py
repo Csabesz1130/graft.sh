@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from graft.extras import install_hint
 from graft.genome import jsonl_lines
 from graft.rebase import RebaseError
 from graft.runners import dtype_argument
@@ -148,7 +149,6 @@ def train_sequential(domains: Sequence[Path | str], target: Path | str, adapter_
         from peft import LoraConfig, get_peft_model
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        torch.manual_seed(seed)
         local = {"local_files_only": True, "trust_remote_code": False}
         tokenizer = AutoTokenizer.from_pretrained(str(base), **local)
         encoded: list[list[Example]] = []
@@ -160,28 +160,31 @@ def train_sequential(domains: Sequence[Path | str], target: Path | str, adapter_
                     raise RebaseError(f"{info['name']}: row exceeds {max_length} tokens")
                 examples.append((*pair, float(row.get("weight", 1))))
             encoded.append(examples)
-        model = AutoModelForCausalLM.from_pretrained(
-            str(base), **local, use_safetensors=True, **{dtype_argument(): torch.float32}
-        )
-        model.config.use_cache = False
-        config = LoraConfig(r=rank, lora_alpha=2 * rank, target_modules="all-linear", task_type="CAUSAL_LM")
-        model = get_peft_model(model, config)
-        settings = {"epochs": epochs, "lr": lr, "rank": rank, "alpha": 2 * rank, "max_length": max_length,
-                    "kl_weight": kl_weight, "seed": seed, "device": "cpu", "targets": "all-linear"}
-        stages = _train(torch, model, encoded, settings)
-        manifest = {"format": "graft-sequential-lora/1", "target": str(base), "settings": settings,
-                    "domains": [info for info, _ in datasets], "stages": stages,
-                    "steps": sum(s["steps"] for s in stages), "kl_steps": sum(s["kl_steps"] for s in stages),
-                    "evaluation": "training examples only"}
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
-            model.save_pretrained(tmp, safe_serialization=True, save_embedding_layers=False)
-            tokenizer.save_pretrained(tmp)
-            (Path(tmp) / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n",
-                                                     encoding="utf-8")
-            Path(tmp).rename(output)
+        # Our seed belongs to this CPU run. Restore the caller's RNG even on failure.
+        with torch.random.fork_rng(devices=[]):
+            torch.default_generator.manual_seed(seed)
+            model = AutoModelForCausalLM.from_pretrained(
+                str(base), **local, use_safetensors=True, **{dtype_argument(): torch.float32}
+            )
+            model.config.use_cache = False
+            config = LoraConfig(r=rank, lora_alpha=2 * rank, target_modules="all-linear", task_type="CAUSAL_LM")
+            model = get_peft_model(model, config)
+            settings = {"epochs": epochs, "lr": lr, "rank": rank, "alpha": 2 * rank, "max_length": max_length,
+                        "kl_weight": kl_weight, "seed": seed, "device": "cpu", "targets": "all-linear"}
+            stages = _train(torch, model, encoded, settings)
+            manifest = {"format": "graft-sequential-lora/1", "target": str(base), "settings": settings,
+                        "domains": [info for info, _ in datasets], "stages": stages,
+                        "steps": sum(s["steps"] for s in stages), "kl_steps": sum(s["kl_steps"] for s in stages),
+                        "evaluation": "training examples only"}
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+                model.save_pretrained(tmp, safe_serialization=True, save_embedding_layers=False)
+                tokenizer.save_pretrained(tmp)
+                (Path(tmp) / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n",
+                                                         encoding="utf-8")
+                Path(tmp).rename(output)
         return manifest
     except ImportError as exc:
-        raise RebaseError("sequential training needs graft-sh[train]") from exc
+        raise RebaseError("sequential training needs the train extra. " + install_hint("train")) from exc
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, ArithmeticError, IndexError) as exc:
         raise RebaseError(f"sequential training failed: {exc}") from exc

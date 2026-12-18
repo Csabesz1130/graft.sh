@@ -321,9 +321,9 @@ def from_otel(path: Path) -> list[dict[str, Any] | Skip]:
         for trace, span in spans:
             if trace:
                 traces.setdefault(str(trace), []).append(span)
-    for trace, trace_spans in traces.items():
+    for trace, spans in traces.items():
         try:
-            calls = [c for c in (_model_call(_attributes(s)) for s in sorted(trace_spans, key=_start)) if c]
+            calls = [c for c in (_model_call(_attributes(s)) for s in sorted(spans, key=_start)) if c]
             if not calls:
                 raise Skip("a trace with no gen_ai prompt or completion attributes")
             last = calls[-1]
@@ -387,7 +387,7 @@ def _schema_type(value: Any) -> str:
         return "integer"
     if isinstance(value, float):
         return "number"
-    return "object" if type(value) is dict else "array" if type(value) is list else "string"
+    return {dict: "object", list: "array"}.get(type(value), "string")
 
 
 def guess_mutating(names: set[str]) -> set[str]:

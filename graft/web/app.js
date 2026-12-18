@@ -6,13 +6,14 @@ const node = (tag, text, cls="") => {
 };
 let packs, report, step = 0, generation = 0, experiment = 0;
 const drafts = [];
-function amount(n) {
-  const unit = report.policy.unit;
+function amount(n, unit = report.policy.unit) {
   if (unit === "USD.cent" || unit === "USD.micro" || unit === "EUR.cent")
-    return (unit === "EUR.cent" ? "€" : "$") + (n/(unit === "USD.micro" ? 1e6 : 100)).toFixed(2);
+    return (unit === "EUR.cent" ? "€" : "$") + (n/(unit === "USD.micro" ? 1e6 : 100)).toLocaleString("en-US",
+      {minimumFractionDigits:2, maximumFractionDigits:unit === "USD.micro" ? 6 : 2});
   return n.toLocaleString("en-US") + (unit === "token" ? " tokens" : " units");
 }
 function selectView(name) {
+  el("metrics").hidden = name === "recovery";
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== name);
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
 }
@@ -94,8 +95,71 @@ function paint() {
   el("download").disabled = !evidence.valid;
   if(report.compute) panel.append(node("h3","Compute cost ledger"),node("pre",pretty(report.compute)));
 }
+function saveJson(filename, data) {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  const a=node("a",""); a.href=url; a.download=filename; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function showRecovery(panel, result, fault) {
+  const exp=result.experiment, proof=result.evidence, policy=result.policy;
+  const fmt=n=>amount(n,policy.unit);
+  const used=result.exposure.used;
+  const summary=node("div","","fault-totals");
+  for(const [label,value] of [["Shared cap",fmt(policy.limit)],["Used",fmt(used)],
+      ["Remaining",fmt(policy.limit-used)],["Provider calls",result.dispatches]]) {
+    const item=node("div","");
+    item.append(node("small",label),node("strong",String(value)));
+    summary.append(item);
+  }
+  const log=node("ol","","decisions");
+  function row(label, value, note, state="") {
+    const item=node("li","");
+    item.append(node("strong",label),node("span",value,"badge "+state),node("span",note));
+    log.append(item);
+  }
+  if(fault==="race") {
+    exp.outcomes.forEach((v,i)=>row("Worker "+(i ? "B" : "A")+" · "+fmt(exp.without_shared_cap/2),
+      v.status, v.reason ? v.reason.replaceAll("_"," ") : "Synthetic provider confirmed",
+      v.status==="DENIED" ? "deny" : ""));
+  } else {
+    row("Lost reply",exp.first.status,fmt(exp.held_before_retry)+" held","pending");
+    row("Close case",exp.attempted_close.status,"Awaiting provider evidence","deny");
+    row("New worker",exp.retry.replay ? "REPLAY" : exp.retry.status,
+      (exp.retry.tx===exp.first.tx ? "Same transaction · " : "Changed transaction · ")+exp.retry.tx.slice(0,12),"pending");
+    row("Provider lookup",exp.lookup.status,"Case "+exp.closure.status+" after review");
+  }
+  panel.replaceChildren(summary,log);
+  const valid=proof.valid && proof.receipts.length;
+  const bar=node("div","",valid ? "proof-bar valid" : "proof-bar");
+  bar.append(node("strong", valid ? proof.receipts.length+" signed events verified" : "Chain unavailable"));
+  if(valid) {
+    const actions=node("div","","actions");
+    for (const [label,filename,data] of [["Save chain","chain.json",proof.receipts],
+      ["Save test trust","trust.json",proof.trust]]) {
+      const save=node("button",label);
+      save.onclick=()=>saveJson(filename,data);
+      actions.append(save);
+    }
+    bar.append(actions);
+    const root=node("button","Save root");
+    root.onclick=()=>{
+      const url=URL.createObjectURL(new Blob([proof.root+"\n"],{type:"text/plain"}));
+      const a=node("a",""); a.href=url; a.download="root.txt"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+    };
+    actions.append(root);
+    const details=node("details","");
+    details.append(node("summary","Verify this run offline"),node("p",
+      "Save the chain and the two public test keys. Pin real keys and roots independently."),
+      node("pre","graft verify-chain chain.json --trust trust.json --tenant "+result.tenant+" --root "+
+        proof.root+" --confirmed"));
+    panel.append(bar,details);
+  } else panel.append(bar);
+  const raw=node("details","");
+  raw.append(node("summary","Inspect gateway replies"),node("pre",pretty(exp)));
+  panel.append(raw);
+}
 async function recover(fault) {
   const panel = el("experiment"), scenario = el("pack").value, request = ++experiment;
+  document.querySelectorAll("[data-fault]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.fault===fault)));
   panel.textContent = "Applying fault…";
   try {
     const res = await fetch("/recovery", {method:"POST", headers:{"Content-Type":"application/json"},
@@ -103,13 +167,7 @@ async function recover(fault) {
     const result = await res.json();
     if (request !== experiment) return;
     if (!res.ok) throw new Error(result.error);
-    const events = result.experiment;
-    const flow = fault === "race" ? events.outcomes.map(row => row.status).join(" + ") :
-      [events.first.status, "Replay · "+events.retry.status, "Lookup · "+events.lookup.status,
-       "Case · "+events.closure.status].join(" → ");
-    panel.replaceChildren(node("h3", packs[scenario].title), node("p", flow, "steps"),
-      node("p", "Provider records · "+result.provider_records+" · "+(result.evidence.valid ?
-        "Signed chain verified" : "No complete signed chain")), node("pre", pretty(events)));
+    showRecovery(panel,result,fault);
   } catch (error) {
     if (request === experiment) panel.textContent = error.message;
   }
@@ -117,6 +175,7 @@ async function recover(fault) {
 async function run(reset=false, remember=true) {
   const gen = ++generation, scenario=el("pack").value;
   ++experiment;
+  document.querySelectorAll("[data-fault]").forEach(b=>b.setAttribute("aria-pressed","false"));
   el("experiment").textContent="Choose a fault to see the recorded outcomes.";
   if(reset) el("source").value=pretty(packs[scenario].policy);
   el("error").textContent=""; el("run").disabled=true;
@@ -154,10 +213,7 @@ async function start() {
     run(false, false);
   };
   el("step").onclick=()=>{step=(step+1)%(report.counterexample.amounts.length+1);witness();};
-  el("download").onclick=()=>{
-    const url=URL.createObjectURL(new Blob([JSON.stringify(report.evidence.receipts)],{type:"application/json"}));
-    const a=node("a",""); a.href=url; a.download="chain.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
-  };
+  el("download").onclick=()=>saveJson("chain.json",report.evidence.receipts);
   await run(true);
 }
 start().catch(e=>el("error").textContent=e.message);

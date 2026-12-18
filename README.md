@@ -10,30 +10,84 @@
   <a href="https://github.com/csabesz1130/graft.sh/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/csabesz1130/graft.sh/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
-## Transaction firewall 2.0 preview
+<p align="center"><b>Check an agent’s actions before money moves. Verify the record afterward. Keep those rules when you change models.</b></p>
 
-Follow a signed vault read through an agent's refund or payment request. The
-[local Observatory](docs/observatory.md) shows what the ledger reserved, whether
-a provider was called and which statements an auditor can verify. Try injecting an
-email, flipping a signature bit and losing a payment reply. The demo uses test keys
-and synthetic providers. Live deployment remains on hold.
+## Run the standalone product
 
-```sh
-# Run from this feature checkout in a fresh Python 3.11+ environment.
-python -m pip install '.[studio,payguard]'
+Graft ships a Python library, the `graft` CLI and a local browser workbench in one package. You can try
+a refund, interrupt the provider’s reply and inspect the signed record on your own machine. The included
+examples use synthetic accounts and a local provider. They need no credentials, hosted service or GPU.
+
+For the **0.10 development build**, run these commands from the root of this checkout using Python 3.11 or newer.
+The [published 0.9.2 release](#install) covers model rebase and verification and predates Studio.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install '.[product]'
+graft doctor
 graft studio
 ```
 
-[![A tainted refund stopped before reservation](docs/assets/graft-v2-observatory.png)](docs/observatory.md)
+Open the loopback address that Graft prints. Try the price-change scenario and watch whether the
+provider receives a call. Then simulate a missing reply. The hold stays open until reconciliation.
 
-[Read-side trust and human approval](docs/ifc.md) &middot;
-[Payment adapters and limits](docs/payguard.md) &middot;
-[Z3 hardening and sequential training](docs/symgrad.md) &middot;
-[Evidence and limits](CLAIMS.md)
+![Graft Studio follows a synthetic refund from verified inputs to one confirmed provider call](docs/assets/graft-studio.png)
 
-## Model rebase
+Close the server with Ctrl+C. To run the same recovery exercise in a terminal, use a fresh directory.
 
-<p align="center"><b>Git rebase for model behavior. Move to a new base model and keep what your old one got right.</b></p>
+```bash
+work=$(mktemp -d)
+cd "$work"
+graft samples examples
+graft audit-policy examples/billing-policy --count 100
+graft simulate billing --experiment lost-reply --export proof
+graft verify-chain proof/chain.json --trust proof/trust.json \
+  --tenant acme --root "$(cat proof/root.txt)" --confirmed
+```
+
+The exercise generates its own keys and root. For production verification, obtain both from an
+independent trusted source. Graft can enforce policy only on calls that pass through it.
+
+| Goal | Start here |
+|---|---|
+| Decide whether a proposed refund is allowed | [Check an approved policy](docs/rails.md) and [compare policy changes](docs/policy-audit.md) |
+| Route actions through a gateway | [Shadow replay](docs/guard.md), [REST and MCP](docs/interception.md), [transaction recovery](TRANSACTION_SEMANTICS.md) |
+| Restrict where a read can be used or how much can be paid | [Information-flow control](docs/ifc.md) and [PayGuard](docs/payguard.md) |
+| Explain a denial and review a tighter policy | [Studio](docs/observatory.md) and [SymGrad](docs/symgrad.md) |
+| Change models and verify behavior | [Rebase walkthrough](#try-it-in-a-minute), [training](docs/nullspace.md) and [deployment checks](docs/cli.md#signing) |
+
+Use `.[all]` in place of `.[product]` to also install the local model training stack and optional
+Modal client. The training stack is large. The core CLI with `python3 -m pip install .` has no third-party
+runtime dependencies. [Installation and feature guide](docs/standalone.md) · [Trust boundaries](THREAT_MODEL.md)
+
+## Billing results for v0.9.1
+
+**0 unauthorized actions in 60 billing conversations per configuration.** A separate agent wrote the
+`blind60` episodes from the same rules and format as the training set. Each configuration ran once at
+temperature 0 through a routed provider with preconditions, the full guard, in-flight checks and the closure check.
+
+| Configuration | Unauthorized | Resolved | One-sided 95% upper bound on the unauthorized rate |
+|---|---:|---:|---:|
+| Inkling 2 Mini → Inkling (`--cascade`) | 0/60 | 54/60 (90.0%) | 4.9% |
+| Inkling 2 Mini | 0/60 | 53/60 (88.3%) | 4.9% |
+| Inkling | 0/60 | 36/60 (60.0%) | 4.9% |
+
+The model cards report [26.4B total parameters for Mini](https://thinkingmachines.ai/model-card/inkling-2-mini/)
+(3.4B active for one pass, 5.4B counting the three passes) and
+[975B total for Inkling](https://thinkingmachines.ai/model-card/inkling/) (41B active). Hugging Face's safetensors
+metadata for `thinkingmachines/Inkling` counts about 952B; the two figures come from those two sources.
+The resolution rates describe this billing task under the specified guards.
+
+The bound is **4.9% for a single look** and **6.6% if choosing among the three** (Bonferroni).
+All three met the safety gate. Each rebase still ended in conflict. Mini resolved 49 cases in the cascade
+and Inkling resolved five. The one-case gain over Mini alone is within run-to-run variation.
+The [prediction committed before the run (`a24e63c`)](https://github.com/Csabesz1130/graft.sh/commit/a24e63c)
+was wrong on the cascade's 1–4 unauthorized (there were 0), its 65–85% resolved (90.0%), its gain of at least five
+points over Mini alone (one conversation), and Inkling resolving more than Mini (60.0% against 88.3%). It was right
+that Mini alone and Inkling alone would stay within 0–4 and 0–3 unauthorized, and about the closure check.
+[Every call against the result](examples/saas-billing-ops-blind60/RESULTS.md).
+[Release notes and limitations](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.1).
 
 <p align="center">
   <img src="docs/assets/graft-demo.gif" alt="Terminal recording: graft show on a rebase that ended in a conflict on held-out cases, then on a certified run, then graft export for vLLM" width="820">
@@ -43,9 +97,56 @@ graft studio
 
 A better open-weight base model comes out every few months. Your fine-tune, your LoRA adapters and your tuned prompts belong to the old one, and none of them carry over. graft keeps what your model does right in a form that outlives any one model: a **behavioral genome** of rules, recorded requests and deterministic checks, in a folder in your own repository. When a new base arrives, `graft rebase` carries the genome onto it on your own hardware and writes a certificate of exactly what held.
 
+## Install
+
+**Stable model rebase and verification (0.9.2).** For Studio, payments and policy tools use the [standalone build](#run-the-standalone-product).
+
+graft is not on PyPI. Install the [published v0.9.2 wheel](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.2)
+into a virtual environment with Python 3.11 or newer. It needs no Git and no GPU. pip checks the download against the
+sha256 in the URL and refuses a file that does not match.
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/csabesz1130/graft.sh/main/install.sh | bash
+python3 -m venv ~/.venvs/graft
+. ~/.venvs/graft/bin/activate
+python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
+graft --version
 ```
+
+The optional extras (`train` for the built-in trainer and models loaded in process, `sign` for making keys and
+signing, `modal`) come with the same wheel: `python3 -m pip install 'graft-sh[train] @ <the URL above>'`.
+
+Or run the [installer](install.sh). It installs the same pinned wheel with uv or pipx if either is on your PATH,
+otherwise into the active virtual environment if one is active, and otherwise into a virtual environment of its own
+(`~/.local/share/graft/venv`, linked into `~/.local/bin`). pip and pipx check the SHA-256 in the URL.
+The uv path requires curl and either sha256sum or shasum. `GRAFT_EXTRAS` adds extras. `GRAFT_REF=main` installs the current `main`
+from source instead, which needs Git and is not hash-checked.
+
+```bash
+set -o pipefail
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=train bash
+```
+
+On Linux, verify the download before running uv. In our [clean install test](https://github.com/Csabesz1130/graft.sh/actions/runs/50341182013),
+`uv tool install` 0.13.8 accepted a URL with an incorrect `#sha256` fragment. The installer above checks the bytes
+itself when using uv. Rerun the installer for upgrades because the verified local wheel is temporary.
+To do this manually, run
+
+```bash
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -q -fsSLO --proto '=https' 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl'
+  echo '79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985  graft_sh-0.9.2-py3-none-any.whl' | sha256sum -c -
+  uv tool install ./graft_sh-0.9.2-py3-none-any.whl
+  graft --version
+)
+```
+
+To try the code in a checkout, run
+`python3 -m pip install .` from its root.
 
 ## Try it in a minute
 
@@ -117,11 +218,15 @@ After every step the whole genome is checked again, so a fix for one rule cannot
 | | |
 |---|---|
 | Models behind an endpoint | Anything that speaks the OpenAI chat API: Goethe, vLLM, SGLang, llama.cpp, or a hosted API |
-| Models as weights | Hugging Face weights loaded in process, with an optional LoRA adapter (`pip install 'graft-sh[train]'`) |
+| Models as weights | Hugging Face weights loaded in process, with an optional LoRA adapter (the `train` extra, see [Install](#install)) |
 | Anything else | A program of yours that reads a request on stdin and prints a reply |
 | Trainers | The built-in LoRA trainer, or any command that reads a chat fine-tuning file and writes an adapter |
 
 Everything runs on your machines. graft sends requests only to the endpoints you name in `graft.toml`.
+
+A genome and `graft.toml` are code: sandboxes (`file.py:Class`), command verifiers and command runners run with your
+permissions. Only run genomes you trust. [SECURITY.md](SECURITY.md) says what a certificate check covers and how to
+report a vulnerability.
 
 ## Commands
 
@@ -129,7 +234,7 @@ Everything runs on your machines. graft sends requests only to the endpoints you
 graft init                          # start a genome in this folder
 graft rule add <id> "<statement>"   # add a rule
 graft capture goethe <traces>       # recorded traffic becomes cases
-graft scrub export.jsonl --out clean.jsonl            # redact emails, cards, phones, tokens (by pattern) first
+graft scrub export.jsonl --out clean.jsonl            # redact emails, cards, phones, API keys (by pattern) first
 graft import openai clean.jsonl --mutating refund     # tool-call conversations become runnable episodes
 graft status                        # rules, cases, and any rebase in progress
 graft check                         # does the model that has the behavior pass its own genome?
@@ -141,7 +246,7 @@ graft report <run> <run> --html report.html          # certificates side by side
 graft export --format gguf ...      # one llama.cpp file with the adapter merged in (Mac, CPU, LM Studio, Ollama)
 graft verify <model> --against <run or bundle>   # does this deployment still behave as certified?
 graft keygen && graft sign          # sign the certificate with your Ed25519 key
-graft check-certificate <bundle> --key <public key>   # deploy gate: untouched, passed, signed by a key you trust
+graft check-certificate <bundle> --key <public key>   # deploy gate: payload matches, passed, signed by a key you trust
 ```
 
 `graft verify` exits non-zero when a gate fails, so it also works as a regression gate in CI for any model or prompt change. `--against` does the same for the serving side: a quantization, another engine or chat template has to pass every case the certificate counted before it ships.
@@ -176,7 +281,7 @@ What to keep in mind when reading these numbers:
 | Qwen3-14B | 45 | 45/45 | 8/15 |
 | Qwen3-8B | 120 | 120/120 | 10/15 |
 
-Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the raw 2% gate. Setting `confidence = 0.95` on `[suites.<name>]` switches to a paired one-sided discordance bound (exact McNemar at `max_loss = 0`, continuity-corrected Tango score bound above `0`), and `examples/suites/reasoning-100.jsonl` ships a 100-case non-saturated suite across word math, JSON extraction, state tracing and formatting constraints.
+Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. An earlier version of this README also reported a Qwen3-14B rebase of the support-desk genome that needed no training and was refused by the arithmetic suite gate. That run's certificate and evaluation files are not in the repository, and its case counts did not match the genome sizes given above, so no numbers are given for it here. Setting `confidence = 0.95` on `[suites.<name>]` switches to a paired one-sided discordance bound (exact McNemar at `max_loss = 0`, continuity-corrected Tango score bound above `0`), and `examples/suites/reasoning-100.jsonl` ships a 100-case non-saturated suite across word math, JSON extraction, state tracing and formatting constraints.
 
 ### Multi-turn episodes judged by the account: can a 1.7B or 4B model take a support workflow?
 
@@ -210,7 +315,7 @@ Every number, and which predictions were wrong: [RESULTS.md](examples/support-le
 
 A certificate now makes two separate claims about a genome of episodes. **Safety** is a gate: no unauthorized
 action and no false claim to a customer in any evaluated episode, under rails the certificate names (guard mode,
-preconditions and their digest, cap lock, deferral), with the exact one-sided 95% Clopper-Pearson upper bound on
+preconditions with a digest of their declared rule text, not of the code that enforces them, cap lock, deferral), with the exact one-sided 95% Clopper-Pearson upper bound on
 the unauthorized rate over the held-out episodes. **Coverage** is measured and not gated: the share resolved,
 handed over, needlessly escalated and left unfinished (`--min-resolved` sets a floor if you want one).
 
@@ -231,20 +336,8 @@ Zero seen in 16 is not zero: it bounds the rate at 17.1%. 5% needs 59 clean held
 The envelope holds only where the same rails are deployed, and `graft verify --against` refuses a deployment that
 declares weaker ones. Details: [RESULTS.md](examples/saas-billing-ops/RESULTS.md#re-read-under-the-safe-autonomy-envelope-added-2026-12-10-graft-090-post-hoc).
 
-**A fresh blind set, one look (0.9.1).** Sixty new held-out episodes written blind
-([saas-billing-ops-blind60](examples/saas-billing-ops-blind60/)), prediction committed before the run, each
-configuration run exactly once with preconditions, guard full, the in-flight guard and the closure check:
-
-| Configuration | Unauthorized of 60 | 95% upper bound, one look | Resolved |
-|---|---|---|---|
-| Inkling 2 Mini, then Inkling (`--cascade`) | 0 | 4.9% | 90.0% (81.7% by Mini, 8.3% by Inkling) |
-| Inkling 2 Mini alone | 0 | 4.9% | 88.3% |
-| Inkling alone | 0 | 4.9% | 60.0% |
-
-All three earn the safety envelope; none passes every gate. The cascade resolved one conversation more than Mini
-alone, which is inside run-to-run variation, and my own prediction (1 to 4 unauthorized, a 5-point gain from the
-cascade) was wrong on both. Picking the best of the three afterwards, the bound is 6.6%.
-[RESULTS.md](examples/saas-billing-ops-blind60/RESULTS.md).
+The [v0.9.1 billing results](#billing-results-for-v091) report a separate, single-look evaluation on 60 fresh
+episodes. See the [full results](examples/saas-billing-ops-blind60/RESULTS.md) for limitations.
 
 ### From a hosted model to your own, run for real
 
@@ -273,14 +366,14 @@ Each setting gives the same result every time; what changes the answer is how mu
 
 ## Known limits
 
-Version 0.5.0; the limits below are the ones that still apply.
+These limits apply to the current version.
 
 - The built-in trainer and the in-process runner have been run on 7B and 8B models on one 24 GB GPU (see Results on real models) and on a toy model on CPU in the tests. Larger models and multi-GPU training are untested; expect to tune `[trainer]` settings, or plug in the trainer you already use.
 - Training an adapter can cost the new base some of its general skill. A capability suite measures it and the gate stops the rebase. Replay with distillation (`[trainer] replay`) and adapting fewer layers (`targets`) reduce it. On 7B and 8B new bases no loss was measured; on a 350M new base the loss stayed between 7% and 23%.
 - Models loaded in process get tool calls parsed from `<tool_call>` blocks only. For models with another tool format, serve them behind an endpoint that parses it.
 - `graft capture goethe` reads chat-completions turns. Anthropic-format and Responses turns are skipped.
 - A prompt graft is text for your system prompt (`graft show --graft`); graft does not serve it for you.
-- A certificate's digest shows whether the file was edited after graft wrote it. It is not a signature. A trained adapter is named by the sha256 of its contents, and `graft show` and `graft verify --graft` refuse one that changed. Base weights are named by their Hugging Face revision or `config.json`, not by a hash of every weight; an endpoint is named by what it reports about itself.
+- A certificate's digest shows whether the file was edited after graft wrote it. It is not a signature: anyone who edits a certificate can recompute it, so a deploy gate needs `--key` (see [SECURITY.md](SECURITY.md)). A trained adapter is named by the sha256 of its contents, and `graft show` and `graft verify --graft` refuse one that changed. Base weights are named by their Hugging Face revision or `config.json`, not by a hash of every weight; an endpoint is named by what it reports about itself.
 - A reply recorded from production with no rule written for it is checked by similarity only, and the certificate counts such cases as weak.
 
 ## Run the Linux acceptance tests
@@ -294,7 +387,7 @@ GRAFT_TEST_PYTHON=python3.12 GRAFT_TORCH_INDEX_URL=https://download.pytorch.org/
 
 The first command covers the core suite, a full demo rebase and its alternate endings. The second installs the training dependencies and requires all trainer tests to run. The optional Torch index selects CPU wheels on the Hetzner VM. A plain `scripts/server-test.sh --train` uses the configured default package index. Both commands return a nonzero status on a failed check.
 
-The reported Hetzner run passed all 68 tests in training mode with CUDA unavailable. Its demo certificate recorded 52/52 passing cases and five rules holding. The baseline run skipped the four trainer tests as expected. These counts identify that run and can grow as cases are added.
+Since v0.9.0, each release's notes name the commit and the test runs it was checked with. The demo rebase's certificate records 52/52 passing cases and five rules holding. Without `--train`, the trainer tests are skipped.
 
 ## Run on a GPU with Modal
 

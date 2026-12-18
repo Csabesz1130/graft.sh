@@ -222,7 +222,7 @@ def simulate(mode):
     return {
         "mode": mode, "status": result["status"], "reason": result["reason"], "tool": tool,
         "amount": amount, "unit": budget.unit, "limit": budget.ceiling, "tenant": TENANT,
-        "source": {"name": "studio.stnr", "text": reads[-1]["source"], "sha256": gate.trust.corpus_sha256,
+        "source": {"name": "Local session", "text": reads[-1]["source"], "sha256": gate.trust.corpus_sha256,
                    "format": "stnr-receipt-v1", "spans": spans},
         "labels": [summary["min_integrity_seen"], summary["max_confidentiality_seen"]],
         "ifc": {"allowed": valid and not denied_by_ifc, "reason": result["reason"] if denied_by_ifc else "",
