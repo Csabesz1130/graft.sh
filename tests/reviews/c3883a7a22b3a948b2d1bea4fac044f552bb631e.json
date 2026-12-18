@@ -1,0 +1,11 @@
+{
+  "implementation": "0c0b3e5 bound local code to certificates. c3883a7 added the two-push check and command digests.",
+  "integration": "Exercised registration and CLI evidence with temporary scripted cases. Kept the general rebase consultation count separate from the single-stage rule.",
+  "breakers": [
+    "A failed training stage can expose the holdout while leaving the number of statistical consultations at zero. Require a single target stage even on conflict.",
+    "Suite data and verifier scripts outside the genome and settings behind a model alias were missing. Bind suite inputs, wrappers and each loaded configuration.",
+    "The registration tool accepted incompatible local flags and a live source could see every episode. Use the same CLI parser for both checks and require replayed references."
+  ],
+  "skeptic": "Two independent tests changed only the trainer or adapter loader bytes. Both produced identical harness digests on the parent. Both digests must change after the fix.",
+  "test": "tests/test_harness_hooks.py"
+}

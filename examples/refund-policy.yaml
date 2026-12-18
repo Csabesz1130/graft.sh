@@ -1,0 +1,17 @@
+format: graft-policy/1
+id: returns
+version: 1
+unit: USD.cent
+limit: 25000
+window_seconds: 2592000
+rules:
+  refund:
+    role: support
+    maximum: 20000
+    approval_above: 15000
+    max_age: 2592000
+    facts:
+      paid: true
+      disputed: false
+    prohibited: [closed]
+    fulfills: cash_refund

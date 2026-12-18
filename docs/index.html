@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>graft.sh — Git rebase for model behavior</title>
-<meta name="description" content="Move to a new base model and keep what your old one got right: a behavioral genome of rules, recorded requests and deterministic checks, rebased onto any new base on your own hardware, with a certificate of exactly what held.">
-<meta property="og:title" content="graft.sh — Git rebase for model behavior">
-<meta property="og:description" content="Move to a new base model and keep what your old one got right — verified by held-out cases, certified, exportable.">
+<title>Graft — Verify agent actions and model changes</title>
+<meta name="description" content="Check agent actions, audit payments and verify behavior across model changes with a local workbench, CLI and Python library.">
+<meta property="og:title" content="Graft — Verify agent actions and model changes">
+<meta property="og:description" content="Review an agent’s refund, recover from a missing reply and verify the record on your machine.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://csabesz1130.github.io/graft.sh/">
 <meta property="og:image" content="https://csabesz1130.github.io/graft.sh/assets/graft-og.png">
@@ -17,7 +17,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
   "name": "graft.sh",
-  "description": "Git rebase for model behavior: carry an LLM's verified rules onto a new base model, with held-out test gates and a certificate.",
+  "description": "Check agent actions and policy changes, verify receipts and move tested behavior to a new model.",
   "codeRepository": "https://github.com/Csabesz1130/graft.sh",
   "programmingLanguage": "Python",
   "license": "https://github.com/Csabesz1130/graft.sh/blob/main/LICENSE",
@@ -61,6 +61,8 @@
   .installbox pre .p { color: var(--green); user-select: none; }
   .badges { color: var(--muted); font-size: 13px; }
   .badges span { margin: 0 7px; }
+  .studio-preview { display: block; width: 100%; height: auto; margin: 22px 0; border-radius: 12px; }
+  #standalone p, #stable p { margin: 16px 0; }
 
   section { padding: 52px 0; border-top: 1px solid var(--border); }
   section h2 { font-size: 26px; margin-bottom: 8px; letter-spacing: -0.3px; }
@@ -132,7 +134,7 @@
       <a class="hide-s" href="#results">Results</a>
       <a class="hide-s" href="https://github.com/Csabesz1130/graft.sh#documentation">Docs</a>
       <a href="https://github.com/Csabesz1130/graft.sh" aria-label="GitHub repository">GitHub</a>
-      <a class="btn primary" href="#get-started">Get started</a>
+      <a class="btn primary" href="#standalone">Get started</a>
     </div>
   </div>
 </nav>
@@ -140,9 +142,39 @@
 <header class="hero" id="top">
   <div class="wrap">
     <img class="banner" src="assets/graft-banner.svg" alt="graft.sh">
-    <h1>Git rebase for model behavior.</h1>
-    <p class="sub">Move to a new base model and keep what your old one got right — on your own hardware,
-    with a certificate of exactly what held.</p>
+    <h1>Should this agent issue the refund?</h1>
+    <p class="sub">Check the policy before a payment, verify what happened and carry tested behavior to your next model. Graft runs on your machine.</p>
+    <a class="btn primary" href="#standalone">Try Graft Studio</a>
+    <a class="btn" href="#stable">Install 0.9.2</a>
+  </div>
+</header>
+
+<section id="standalone">
+  <div class="wrap">
+    <h2>Follow a transaction from request to receipt.</h2>
+    <img class="studio-preview" src="assets/graft-studio.png" width="1440" height="998" alt="Graft Studio shows an approved synthetic refund, a quota reservation and a signed receipt.">
+    <div class="grid3">
+      <article class="card"><h3><span class="n">01</span>Review a request</h3>
+        <p>Compare a new refund cap with the approved policy. Inspect the first sequence of calls that exceeds the old limit.</p></article>
+      <article class="card"><h3><span class="n">02</span>Interrupt a payment</h3>
+        <p>Simulate a lost provider reply. Follow the funds on hold while Graft checks the original operation before any retry.</p></article>
+      <article class="card"><h3><span class="n">03</span>Check the evidence</h3>
+        <p>Export the signed chain and verify it locally. Try a price change and compare the number of provider calls.</p></article>
+    </div>
+    <p>Install the 0.10 development build from a checkout with Python 3.11 or newer. These synthetic exercises use a local provider and require no account.</p>
+    <div class="installbox"><pre>git clone https://github.com/Csabesz1130/graft.sh
+cd graft.sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install '.[product]'
+graft studio</pre></div>
+    <p><a href="https://github.com/Csabesz1130/graft.sh/blob/main/docs/standalone.md">Read the installation and feature guide</a></p>
+  </div>
+</section>
+<section id="stable">
+  <div class="wrap">
+    <h2>Stable release for model rebase and verification</h2>
+    <p>Version 0.9.2 predates Studio and the transaction gateway.</p>
     <div class="installbox">
       <pre id="install"><span class="p">$</span> python3 -m venv ~/.venvs/graft
 <span class="p">$</span> . ~/.venvs/graft/bin/activate
@@ -156,7 +188,7 @@
       <span>Python ≥ 3.11</span>·<span>core is standard library only</span>·<span>any OpenAI-compatible endpoint</span>·<span>FSL-1.1-ALv2</span>
     </p>
   </div>
-</header>
+</section>
 
 <section class="demo">
   <div class="wrap">

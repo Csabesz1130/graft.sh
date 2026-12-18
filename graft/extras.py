@@ -34,7 +34,10 @@ def _add_command(spec: str) -> str:
 
 def install_hint(extra: str) -> str:
     """A command that adds `extra` to this graft, and the installer's way of doing the same."""
-    spec = f"graft-sh[{extra}] @ {wheel_url()}"
+    if ".dev" in __version__:
+        command = _add_command(f".[{extra}]")
+        return f"from the matching Graft checkout, run {command} to add graft-sh[{extra}]"
+    spec = f"graft-sh[{extra}] @ {wheel_url(__version__)}"
     return (f"{_add_command(spec)} (if install.sh installed graft: "
             f"curl -fsSL {INSTALLER} | GRAFT_REF=v{__version__} GRAFT_EXTRAS={extra} bash; "
             f"from a checkout: pip install '.[{extra}]')")

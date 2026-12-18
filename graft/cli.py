@@ -11,22 +11,29 @@ from typing import Any
 
 from graft import (
     __version__,
+    audit,
     capture,
     certificate,
     config,
+    enterprise,
     episodes,
     evaluate,
     export,
     genome,
+    harness,
     importer,
+    proxy,
+    rails,
     rebase,
     report,
     runners,
     scrub,
     signing,
+    simulation,
     verifiers,
 )
 from graft.evaluate import CaseResult
+from graft.symgrad import command as hardening
 
 PROG = "graft"
 ERRORS = (config.ConfigError, genome.GenomeError, runners.RunnerError, verifiers.VerifierError,
@@ -64,9 +71,32 @@ def _percent(value: str) -> float:
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=PROG, description="Rebase a model's verified behavior onto a new base model.")
+    p = argparse.ArgumentParser(
+        prog=PROG, description="Check agent actions, audit payments and rebase verified model behavior."
+    )
     p.add_argument("--version", action="version", version=f"{PROG} {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
+
+    rails.configure(sub)
+    proxy.configure(sub)
+    enterprise.configure(sub)
+    simulation.configure(sub)
+    hardening.configure(sub)
+    studio = sub.add_parser("studio", help="open the private, loopback-only transaction workbench")
+    studio.add_argument("--view", choices=("observatory", "refunds", "pilot"), default="observatory")
+    check_policy = sub.add_parser("audit-policy", help="audit a data-only policy or a trusted domain sandbox")
+    check_policy.add_argument("--policy", type=Path)
+    check_policy.add_argument("--reference", type=Path)
+    check_policy.add_argument("--review-sample", type=Path,
+                              help="score de-identified JSONL snapshots against independent allow/deny decisions")
+    check_policy.add_argument("--solver", choices=["integer", "z3"], default="integer")
+    check_policy.add_argument("--summary", action="store_true", help="print a review summary instead of policy JSON")
+    check_policy.add_argument("domain", nargs="?", default=".")
+    check_policy.add_argument("--sandbox", help="override file.py:Class (trusted code only)")
+    check_policy.add_argument("--count", type=int, default=10000)
+
+    samples = sub.add_parser("samples", help="copy the bundled examples into a new directory")
+    samples.add_argument("destination", type=Path)
 
     init = sub.add_parser("init", help="start a genome in this folder")
     init.add_argument("folder", nargs="?", default=".", help="default: this folder")
@@ -203,11 +233,19 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--json", action="store_true")
 
     rb = sub.add_parser("rebase", help="carry the genome onto a new base model")
-    rb.add_argument("--target", help="the new base: a model from graft.toml")
+    rb.add_argument("--target", help="a graft.toml model, or a local HF model directory for sequential training")
+    rb.add_argument("--sequential-domains", nargs="+", type=Path, metavar="JSONL",
+                    help="train a local LoRA in the supplied domain order with KL replay")
+    rb.add_argument("--adapter-out", type=Path, help="new directory for the sequential adapter and manifest")
+    rb.add_argument("--epochs", type=int, help="sequential epochs per domain (default 3)")
+    rb.add_argument("--rank", type=int, help="sequential LoRA rank (default 16)")
+    rb.add_argument("--lr", type=float, help="sequential AdamW learning rate (default 1e-4)")
+    rb.add_argument("--max-length", type=int, help="fail if a sequential row exceeds this token count (default 8192)")
+    rb.add_argument("--kl-weight", type=float, help="positive KL replay weight (default 1)")
     rb.add_argument("--source", help="the model that has the behavior today. default: [rebase] source, "
                                      "else the recorded references")
-    rb.add_argument("--ladder", help="rungs to try, in order: zero-shot,prompt,lora")
-    rb.add_argument("--rounds", type=int, help="attempts per rung. default 3")
+    rb.add_argument("--ladder", help="rungs to try, in order: zero-shot,prompt,nullspace,lora")
+    rb.add_argument("--rounds", type=int, help="attempts for prompt and LoRA. default 3")
     rb.add_argument("--continue", dest="resume", action="store_true", help="pick up the rebase in progress")
     rb.add_argument("--abort", action="store_true", help="drop the rebase in progress")
     rb.add_argument("--runner", choices=["local", "modal"], default="local",
@@ -309,6 +347,8 @@ def _parser() -> argparse.ArgumentParser:
                           "which anyone who edits it can recompute")
     chk.add_argument("--require-signature", action="store_true",
                      help="fail unless the certificate carries a valid signature by a key given with --key")
+    chk.add_argument("--harness-sha256", metavar="DIGEST",
+                     help="require the reviewed evaluation harness digest, including project tool wrappers")
     chk.add_argument("--allow-conflict", action="store_true", help="accept a certificate that did not pass")
 
     models = sub.add_parser("models", help="the models in graft.toml, and whether each answers")
@@ -856,6 +896,25 @@ START_ONLY = (("target", "--target"), ("source", "--source"), ("skip_raw", "--sk
 
 
 def _rebase(args: argparse.Namespace) -> int:
+    sequential_options = {
+        k: v for k, v in vars(args).items()
+        if k in {"epochs", "lr", "rank", "max_length", "kl_weight"} and v is not None
+    }
+    if args.sequential_domains:
+        from graft.sequential import train_sequential
+
+        if not args.target or not args.adapter_out:
+            raise rebase.RebaseError("--sequential-domains requires --target PATH and --adapter-out DIR")
+        allowed = {"command", "command_digest", "target", "sequential_domains", "adapter_out", "runner",
+                   *sequential_options}
+        if (args.runner != "local" or args.fetch is not None
+                or any(k not in allowed and v is not None and v is not False for k, v in vars(args).items())):
+            raise rebase.RebaseError("sequential training cannot be combined with a project rebase or remote runner")
+        manifest = train_sequential(args.sequential_domains, args.target, args.adapter_out, **sequential_options)
+        print(json.dumps(manifest, indent=2))
+        return 0
+    if sequential_options or args.adapter_out:
+        raise rebase.RebaseError("adapter training options require --sequential-domains")
     if args.resume:
         given = [flag for name, flag in START_ONLY if getattr(args, name) not in (None, False)]
         if given:
@@ -945,6 +1004,10 @@ def _rebase(args: argparse.Namespace) -> int:
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
                                   tick=_tick)
+    run.state.setdefault("command_digests", []).append(args.command_digest)
+    # An ordinary continuation can raise rails in graft.toml. Record each invocation separately.
+    run.state.setdefault("config_digests", []).append(harness.config_digest(project))
+    run.save()
     return run.run()
 
 
@@ -1148,6 +1211,8 @@ def _check_certificate(args: argparse.Namespace) -> int:
     found = signing.problems(cert, sig, trusted) + payload
     if args.require_signature and not trusted:
         found.append("--require-signature needs --key with a public key you trust")
+    if args.harness_sha256 is not None and not harness.matches(cert.get("harness"), args.harness_sha256):
+        found.append("missing or different evaluation harness (expected --harness-sha256)")
     if not cert.get("passed") and not args.allow_conflict:
         found.append(f"the rebase did not pass (outcome: {cert.get('outcome')})")
     totals = cert.get("totals") or {}
@@ -1174,7 +1239,37 @@ def _check_certificate(args: argparse.Namespace) -> int:
     return 0 if not found else 1
 
 
-COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
+def _samples(args: argparse.Namespace) -> int:
+    from graft.samples import unpack
+
+    try:
+        count = unpack(args.destination)
+    except (OSError, ValueError) as err:
+        print(f"cannot copy examples: {err}", file=sys.stderr)
+        return 1
+    print(f"Copied {count} files to {args.destination}")
+    return 0
+
+
+def _studio(args: argparse.Namespace) -> int:
+    from importlib.util import find_spec
+
+    from graft.studio import serve
+
+    if not find_spec("cryptography"):
+        print("Studio requires signing. Install graft-sh[sign] or graft-sh[studio].", file=sys.stderr)
+        return 2
+    if args.view == "observatory":
+        return serve()
+    return serve("/studio" if args.view == "refunds" else "/pilot")
+
+
+COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),
+            **dict.fromkeys(("wrap", "replay", "proxy", "mcp-guard", "verify-receipt", "verify-chain"), proxy.command),
+            "audit-policy": audit.command, "harden": hardening.command, "studio": _studio,
+            "simulate": simulation.command,
+            "check-rails": rails.command, "samples": _samples,
+            "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,
             "keygen": _keygen, "sign": _sign, "check-certificate": _check_certificate}
@@ -1208,7 +1303,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.command:
         parser.print_help()
         return 0
+    if args.command == "rebase":
+        args.command_digest = genome.digest(["graft", *argv])
     try:
+        if args.command == "audit-policy":
+            if args.policy:
+                if args.domain != "." or args.sandbox or args.count != 10000:
+                    parser.error("use --policy separately from domain sandbox options")
+                return enterprise.command(args)
+            if args.reference or args.review_sample or args.summary or args.solver != "integer":
+                parser.error("--reference, --review-sample, --summary and --solver z3 require --policy")
         return COMMANDS[args.command](args)
     except ERRORS as err:
         print(f"error: {err}", file=sys.stderr)

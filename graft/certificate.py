@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graft import __version__, episodes, evaluate, stats
+from graft import __version__, episodes, evaluate, harness, stats
 from graft.evaluate import CaseResult
 from graft.genome import Genome, canonical, digest
 
@@ -210,6 +210,13 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         "started": state.get("started"),
         "finished": state.get("finished"),
     }
+    if "harness" in state:
+        cert["harness"] = state["harness"]
+        cert["episode_split"] = harness.holdout(genome)
+    if state.get("command_digests"):
+        cert["command_digests"] = state["command_digests"]
+    if state.get("config_digests"):
+        cert["config_digests"] = state["config_digests"]
     if state.get("selection"):
         cert["selection"] = state["selection"]
     if state.get("in_sample_warning"):
@@ -334,6 +341,7 @@ def report(cert: dict[str, Any]) -> str:
         f"| Source | {cert['source']['name']} |",
         f"| Target | {cert['target']['name']} |",
         f"| Graft | {kinds.get(graft['kind'], graft['kind'])} |",
+        *([f"| Evaluation harness | sha256 `{cert['harness']['sha256']}` |"] if cert.get("harness") else []),
         *([f"| Adapter contents | sha256 `{graft['adapter_sha256']}` |"] if graft.get("adapter_sha256") else []),
         f"| Run | {cert['run']}, {cert.get('started')} to {cert.get('finished')} |",
         f"| Digest | `{cert['digest']}` |",
@@ -448,6 +456,15 @@ def report(cert: dict[str, Any]) -> str:
                        if rows else "")
             lines.append(f"| {stage['stage']} | {_share(stage['passed'], stage['total'])} | "
                          f"{stage['rules_ok']} of {stage['rules']} | {trained} |")
+        for stage in cert["ladder"]:
+            if edit := stage.get("nullspace"):
+                lines += ["", f"**{stage['stage']}** fitted rank {edit['rank']} at `{edit['module']}` "
+                          f"on {edit['edit_positions']} token positions. Relative residual error was "
+                          f"{edit['residual_relative_error']:.3g}. Relative layer drift on "
+                          f"{edit['protected_positions']} replay positions was "
+                          f"{edit['protected_layer_relative_drift']:.3g}. This measures only captured inputs. "
+                          f"The solve took {edit['seconds']['solve']:.4g} s of "
+                          f"{edit['seconds']['total']:.4g} s for loading, capture, fitting and export."]
     if cert["suites"]:
         lines += ["", "## Capability suites", "", "| Suite | Cases | Source | New base | Grafted | Gain | p | |",
                   "|---|---|---|---|---|---|---|---|"]

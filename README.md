@@ -10,7 +10,56 @@
   <a href="https://github.com/csabesz1130/graft.sh/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/csabesz1130/graft.sh/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
-<p align="center"><b>Git rebase for model behavior. Move to a new base model and keep what your old one got right.</b></p>
+<p align="center"><b>Check an agent’s actions before money moves. Verify the record afterward. Keep those rules when you change models.</b></p>
+
+## Run the standalone product
+
+Graft ships a Python library, the `graft` CLI and a local browser workbench in one package. You can try
+a refund, interrupt the provider’s reply and inspect the signed record on your own machine. The included
+examples use synthetic accounts and a local provider. They need no credentials, hosted service or GPU.
+
+For the **0.10 development build**, run these commands from the root of this checkout using Python 3.11 or newer.
+The [published 0.9.2 release](#install) covers model rebase and verification and predates Studio.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install '.[product]'
+graft doctor
+graft studio
+```
+
+Open the loopback address that Graft prints. Try the price-change scenario and watch whether the
+provider receives a call. Then simulate a missing reply. The hold stays open until reconciliation.
+
+![Graft Studio follows a synthetic refund from verified inputs to one confirmed provider call](docs/assets/graft-studio.png)
+
+Close the server with Ctrl+C. To run the same recovery exercise in a terminal, use a fresh directory.
+
+```bash
+work=$(mktemp -d)
+cd "$work"
+graft samples examples
+graft audit-policy examples/billing-policy --count 100
+graft simulate billing --experiment lost-reply --export proof
+graft verify-chain proof/chain.json --trust proof/trust.json \
+  --tenant acme --root "$(cat proof/root.txt)" --confirmed
+```
+
+The exercise generates its own keys and root. For production verification, obtain both from an
+independent trusted source. Graft can enforce policy only on calls that pass through it.
+
+| Goal | Start here |
+|---|---|
+| Decide whether a proposed refund is allowed | [Check an approved policy](docs/rails.md) and [compare policy changes](docs/policy-audit.md) |
+| Route actions through a gateway | [Shadow replay](docs/guard.md), [REST and MCP](docs/interception.md), [transaction recovery](TRANSACTION_SEMANTICS.md) |
+| Restrict where a read can be used or how much can be paid | [Information-flow control](docs/ifc.md) and [PayGuard](docs/payguard.md) |
+| Explain a denial and review a tighter policy | [Studio](docs/observatory.md) and [SymGrad](docs/symgrad.md) |
+| Change models and verify behavior | [Rebase walkthrough](#try-it-in-a-minute), [training](docs/nullspace.md) and [deployment checks](docs/cli.md#signing) |
+
+Use `.[all]` in place of `.[product]` to also install the local model training stack and optional
+Modal client. The training stack is large. The core CLI with `python3 -m pip install .` has no third-party
+runtime dependencies. [Installation and feature guide](docs/standalone.md) · [Trust boundaries](THREAT_MODEL.md)
 
 ## Billing results for v0.9.1
 
@@ -49,6 +98,8 @@ that Mini alone and Inkling alone would stay within 0–4 and 0–3 unauthorized
 A better open-weight base model comes out every few months. Your fine-tune, your LoRA adapters and your tuned prompts belong to the old one, and none of them carry over. graft keeps what your model does right in a form that outlives any one model: a **behavioral genome** of rules, recorded requests and deterministic checks, in a folder in your own repository. When a new base arrives, `graft rebase` carries the genome onto it on your own hardware and writes a certificate of exactly what held.
 
 ## Install
+
+**Stable model rebase and verification (0.9.2).** For Studio, payments and policy tools use the [standalone build](#run-the-standalone-product).
 
 graft is not on PyPI. Install the [published v0.9.2 wheel](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.2)
 into a virtual environment with Python 3.11 or newer. It needs no Git and no GPU. pip checks the download against the

@@ -32,13 +32,36 @@ quickstart() {
 }
 
 mode=$1
-if [[ $mode == candidate ]]; then
+if [[ $mode == candidate || $mode == product ]]; then
   wheels=(graft_sh-*.whl)
   [[ ${#wheels[@]} == 1 && -f ${wheels[0]} ]]
   version=${wheels[0]#graft_sh-}
   python3 -m venv candidate
   export PATH="$HOME/candidate/bin:$PATH"
-  python3 -m pip install --no-index "${wheels[0]}"
+  if [[ $mode == product ]]; then
+    [[ ! -e examples && ! -e docs && ! -e pyproject.toml ]]
+    python3 -m pip install "graft-sh[product] @ file://$PWD/${wheels[0]}"
+    python3 -m pip check
+    graft samples examples
+    graft doctor
+    graft audit-policy examples/billing-policy --count 100
+    graft wrap --sandbox examples/billing-policy/sandbox.py:BillingDesk examples/billing-policy/shadow.jsonl
+    graft simulate billing --experiment race
+    graft simulate billing --experiment lost-reply --export proof
+    graft verify-chain proof/chain.json --trust proof/trust.json --tenant acme --root "$(cat proof/root.txt)" --confirmed
+    graft policy validate examples/refund-policy.yaml
+    graft harden --failures examples/symgrad/failures.jsonl --historical-valid examples/symgrad/valid.jsonl \
+      --policy examples/refund-policy.json --out review --max-splits 4
+    graft policy verify review/candidate.json --reference examples/refund-policy.json
+    approved=baa16f94b67a6b7a6153b8f46ff6abf069b27582d080e083cc6c9c1cafa85488
+    graft check-rails examples/rails/compiled.json --approved-sha256 "$approved" examples/rails/cash.json
+    status=0
+    graft check-rails examples/rails/compiled.json --approved-sha256 "$approved" examples/rails/credit.json >credit || status=$?
+    [[ "$status" == 1 ]]
+    grep -q cash-first credit
+  else
+    python3 -m pip install --no-index "${wheels[0]}"
+  fi
   check_cli "$mode" "${version%%-*}"
   quickstart
   exit 0
