@@ -317,9 +317,21 @@ For an export bundle it also checks the payload against the certificate: `manife
 |---|---|
 | `--key <public key>` | A trusted public key: a `.pub` file or its base64 key. Repeatable. Without one the signature is not checked |
 | `--require-signature` | Exit 1 unless the certificate carries a valid signature by a key given with `--key` |
+| `--harness-sha256 <digest>` | Require the reviewed harness SHA-256. Reject absent, inconsistent or different fingerprints |
 | `--allow-conflict` | Accept a certificate that did not pass |
 
 Checking needs only the standard library, so the core install can run it in CI.
+
+On the v0.10 development branch, a new rebase records `harness.sha256` and the component digests
+before evaluation. It checks them on continuation and before writing the certificate. Compare with
+an independently reviewed digest and use `--key` and `--require-signature` to authenticate the signer.
+Older runs still verify without the new option. Continuing an old run cannot attest its earlier code.
+
+The fingerprint covers Graft's Python sources, selected sandbox files and class names, model and verifier
+commands and their direct script arguments. Declare extra local helpers with `[harness]` and
+`files = ["helpers.py", "tools/refunds.py"]` in `graft.toml`. A source digest cannot establish what ran
+on a remote server or capture imported dependencies, runtime changes or environment settings. Review those
+separately. A signed fingerprint identifies the code a signer attested to. It cannot establish neutrality.
 
 ## Export a verified run
 

@@ -18,6 +18,7 @@ from graft import (
     evaluate,
     export,
     genome,
+    harness,
     importer,
     rebase,
     report,
@@ -309,6 +310,8 @@ def _parser() -> argparse.ArgumentParser:
                           "which anyone who edits it can recompute")
     chk.add_argument("--require-signature", action="store_true",
                      help="fail unless the certificate carries a valid signature by a key given with --key")
+    chk.add_argument("--harness-sha256", metavar="DIGEST",
+                     help="require the reviewed evaluation harness digest, including project tool wrappers")
     chk.add_argument("--allow-conflict", action="store_true", help="accept a certificate that did not pass")
 
     models = sub.add_parser("models", help="the models in graft.toml, and whether each answers")
@@ -1148,6 +1151,8 @@ def _check_certificate(args: argparse.Namespace) -> int:
     found = signing.problems(cert, sig, trusted) + payload
     if args.require_signature and not trusted:
         found.append("--require-signature needs --key with a public key you trust")
+    if args.harness_sha256 is not None and not harness.matches(cert.get("harness"), args.harness_sha256):
+        found.append("missing or different evaluation harness (expected --harness-sha256)")
     if not cert.get("passed") and not args.allow_conflict:
         found.append(f"the rebase did not pass (outcome: {cert.get('outcome')})")
     totals = cert.get("totals") or {}

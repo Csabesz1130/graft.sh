@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from graft import certificate, episodes, evaluate, runners, stats, verifiers
+from graft import certificate, episodes, evaluate, harness, runners, stats, verifiers
 from graft.config import Project
 from graft.evaluate import CaseResult
 from graft.genome import Case, Genome, Unit, canonical, digest, jsonl_lines, load_suite, tree_digest
@@ -299,6 +299,7 @@ class Rebase:
                  "rung": None, "round": 0, "started": now(), "stages": [], "excluded": None,
                  "graft": {"kind": "none"}, "outcome": None, "holdout_looks": 0}
         self = cls(project, genome, state, **kwargs)
+        state["harness"] = harness.snapshot(project, genome, state)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.save()
         head_path(project).write_text(f"{target}/{state['run']}\n", encoding="utf-8")
@@ -324,7 +325,15 @@ class Rebase:
                               + "; ".join(lowered) + "). Rails can be raised on --continue, not lowered, by a "
                               "flag or by graft.toml [episodes]: keep them, or `graft rebase --abort` and start "
                               "again with the lower rails")
+        self.check_harness()
         return self
+
+    def check_harness(self) -> None:
+        # A legacy run cannot gain a retrospective attestation by resuming on a newer graft.
+        if "harness" in self.state and self.state["harness"] != harness.snapshot(
+                self.project, self.genome, self.state):
+            raise RebaseError("evaluation harness changed during this run. Restore the original code or start "
+                              "a fresh rebase. No certificate can cover both versions.")
 
     def save(self) -> None:
         path = self.dir / "state.json"
@@ -972,6 +981,7 @@ class Rebase:
 
     def close(self, passed: bool, suites: list[dict[str, Any]]) -> Path:
         state = self.state
+        self.check_harness()
         state["finished"] = now()
         if not self.last:
             self.last = self.stored("recheck") or self.stored("zero-shot")

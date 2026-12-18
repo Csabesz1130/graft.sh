@@ -210,6 +210,8 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         "started": state.get("started"),
         "finished": state.get("finished"),
     }
+    if "harness" in state:
+        cert["harness"] = state["harness"]
     if state.get("selection"):
         cert["selection"] = state["selection"]
     if state.get("in_sample_warning"):
@@ -334,6 +336,7 @@ def report(cert: dict[str, Any]) -> str:
         f"| Source | {cert['source']['name']} |",
         f"| Target | {cert['target']['name']} |",
         f"| Graft | {kinds.get(graft['kind'], graft['kind'])} |",
+        *([f"| Evaluation harness | sha256 `{cert['harness']['sha256']}` |"] if cert.get("harness") else []),
         *([f"| Adapter contents | sha256 `{graft['adapter_sha256']}` |"] if graft.get("adapter_sha256") else []),
         f"| Run | {cert['run']}, {cert.get('started')} to {cert.get('finished')} |",
         f"| Digest | `{cert['digest']}` |",
