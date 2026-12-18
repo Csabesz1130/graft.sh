@@ -44,8 +44,14 @@ and is not hash-checked.
 curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | bash
 ```
 
-`uv tool install` accepts the same quoted URL. Whether uv refuses a download whose hash does not match has not been
-tested for this project, so use pip where that check matters.
+To use uv with the same wheel, run
+
+```bash
+uv tool install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
+graft --version
+```
+
+Use pip if you need a verified hash check.
 
 **Extras.** The built-in trainer and models loaded in process need PyTorch, Transformers and PEFT (`train`); making
 keys and signing certificates needs `cryptography` (`sign`); `--runner modal` needs the Modal client (`modal`). They
