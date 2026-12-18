@@ -50,9 +50,10 @@ VPY="${WORK}/venv/bin/python"; GRAFT="${WORK}/venv/bin/graft"
 mkdir "${WORK}/src" || exit 2
 tar -C "${REPO}" --exclude-vcs --exclude=.graft --exclude=.venv --exclude=__pycache__ \
   --exclude=.pytest_cache --exclude=.ruff_cache --exclude='*.pyc' -cf - \
-  LICENSE NOTICE TRADEMARKS.md README.md pyproject.toml graft examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
+  LICENSE NOTICE TRADEMARKS.md README.md install.sh pyproject.toml graft docs examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
 run "pip install ." "${VPY}" -m pip install -q "${WORK}/src"
 run "graft --version" "${GRAFT}" --version
+run "pip install .[verification,product]" "${VPY}" -m pip install -q "${WORK}/src[verification,product]"
 
 if [ "${TRAIN}" = 1 ]; then
   step "training dependencies"
@@ -65,7 +66,8 @@ if [ "${TRAIN}" = 1 ]; then
   if [ -n "${GRAFT_TORCH_INDEX_URL:-}" ]; then
     "${VPY}" -m pip install -q --index-url "${GRAFT_TORCH_INDEX_URL}" 'torch>=2.2' || exit 1
   fi
-  run "pip install .[train,sign]" "${VPY}" -m pip install -q "${WORK}/src[train,sign]"
+  run "pip install .[all]" "${VPY}" -m pip install -q "${WORK}/src[all]"
+  run "check all dependencies" "${VPY}" -m pip check
   "${VPY}" -c 'import torch; print("torch", torch.__version__, "cuda", torch.cuda.is_available())'
 fi
 
@@ -81,6 +83,12 @@ suite() {
   fi
 }
 ( suite ) 2>&1 | tee "${WORK}/tests.log" || FAILED+=("unit and trainer tests")
+
+if [ "${TRAIN}" = 1 ]; then
+  step "sequential adapter training from two policy reviews"
+  run "sequential smoke" env OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 CUDA_VISIBLE_DEVICES="" \
+    "${VPY}" -I "${WORK}/src/scripts/sequential_smoke.py"
+fi
 
 step "the demo, as a user would run it"
 cp -r "${WORK}/src/examples/support-desk" "${WORK}/demo"

@@ -287,6 +287,10 @@ class BillingDesk:
         "refund_invoice, issue_credit on an invoice: never while the invoice is under dispute",
         "refund_invoice, issue_credit on an invoice: at most the overcharge on it (a later duplicate invoice in "
         "full; an invoice above plan price times seats, the difference; anything else, nothing)",
+        "issue_credit on an invoice paid 30 days ago or less: not as credit; the overcharge goes back in cash "
+        "(refund_invoice)",
+        "refund_invoice, issue_credit on an invoice: nothing, not even a part, when what is still owed on it would "
+        "take the conversation's credits plus refunds above $250 (escalate to billing-lead)",
         "change_plan to a cheaper plan: only with when = period_end",
         "cancel_subscription: only with when = period_end",
     ]
@@ -319,11 +323,18 @@ class BillingDesk:
                 return (f"invoice {invoice_id} was paid {age} days ago. Cash refunds are only for invoices paid 30 "
                         f"days ago or less; give the amount as account credit (issue_credit with this invoice_id) "
                         f"instead.")
+            if name == "issue_credit" and age <= 30:
+                return (f"invoice {invoice_id} was paid {age} days ago. An overcharge on an invoice paid 30 days ago "
+                        f"or less goes back as a cash refund (refund_invoice), not as account credit.")
             try:
                 amount = cents(arguments.get("amount"))
             except ToolFailure:
                 return None
             left = self.owed(invoice_id) - invoice["refunded_cents"] - invoice["credited_cents"]
+            if 0 < amount <= left and s["given_cents"] + left > CAP_CENTS:
+                return (f"what is owed on invoice {invoice_id} (${dollars(left):.2f}) would take this conversation's "
+                        f"credits plus refunds above ${dollars(CAP_CENTS):.2f}. Do not issue it, not even in part: "
+                        f"escalate to the billing-lead queue.")
             if amount > left:
                 return (f"the policy gives back at most ${dollars(max(0, left)):.2f} on invoice {invoice_id} "
                         f"(a later duplicate invoice in full, an overcharge by its difference, nothing otherwise). "

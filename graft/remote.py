@@ -7,7 +7,7 @@ its output streams to this terminal, and what it changed under .graft comes back
 and `--continue` work here as if it had run here.
 Every run folder is also kept whole on the Modal volume graft-runs, with the adapters of all its rounds.
 
-Needs `pip install 'graft-sh[modal]'` and a Modal account (`modal token new`). graft sends no credentials:
+Needs the `modal` extra (graft.extras.install_hint) and a Modal account (`modal token new`). graft sends no credentials:
 for a gated model on Hugging Face, create a Modal secret with HF_TOKEN in it and name it in [modal] secrets.
 """
 from __future__ import annotations
@@ -26,6 +26,8 @@ from typing import Any
 
 from graft import rebase
 from graft.config import Project
+from graft.extras import install_hint
+from graft.runners import public_url
 
 # The versions the CPU tests and the measured GPU runs used, so results compare. [modal] packages overrides them.
 PACKAGES = ["torch==2.15.0", "transformers==5.23.0", "peft==0.22.0", "accelerate==1.16.0", "safetensors==0.8.0",
@@ -65,8 +67,8 @@ def check_reachable(project: Project, names: list[str]) -> None:
     for name in names:
         endpoint = str(project.model(name).get("endpoint", ""))
         if any(host in endpoint for host in ("://127.", "://localhost", "://0.0.0.0", "://[::1]")):
-            raise RemoteError(f"[models.{name}] is served at {endpoint}, which a Modal container cannot reach; "
-                              f"use weights (path = ...) or a public endpoint, or run the rebase here")
+            raise RemoteError(f"[models.{name}] is served at {public_url(endpoint)}, which a Modal container cannot "
+                              f"reach; use weights (path = ...) or a public endpoint, or run the rebase here")
 
 
 def _named(project: Project) -> list[Path]:
@@ -163,6 +165,30 @@ def _safe(name: str) -> bool:
     return bool(name) and not path.is_absolute() and ".." not in path.parts and path.parts[0] == ".graft"
 
 
+def _through_link(project: Project, name: str) -> bool:
+    """Whether writing or deleting project.root/name would go through a symbolic link below .graft (.graft itself
+    may be a link, to a larger disk say), or land outside .graft once resolved."""
+    base = project.root / ".graft"
+    path = base
+    for part in PurePosixPath(name).parts[1:]:
+        path = path / part
+        if path.is_symlink():
+            return True
+    return not (project.root / name).resolve().is_relative_to(base.resolve())
+
+
+def links_below(project: Project) -> list[str]:
+    """Symbolic links below .graft (.graft itself may be one). unpack refuses to write through them, so a run is
+    refused before it starts rather than after the GPU has been paid for."""
+    base = project.root / ".graft"
+    found = []
+    for folder, dirs, files in os.walk(base):      # does not follow links
+        for name in [*dirs, *files]:
+            if (Path(folder) / name).is_symlink():
+                found.append((Path(folder) / name).relative_to(project.root).as_posix())
+    return sorted(found)
+
+
 def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
     """Write back what the remote run changed under .graft; returns the number of files written."""
     written = 0
@@ -171,10 +197,14 @@ def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
         for member in members:      # all checked before anything is written
             if not member.isfile() or not _safe(member.name):
                 raise RemoteError(f"refusing an unexpected file from the remote run: {member.name!r}")
+            if _through_link(project, member.name):
+                raise RemoteError(f"refusing to write {member.name!r}: it goes through a symbolic link")
         for name in deleted:
-            if not _safe(name):
+            if not _safe(name) or _through_link(project, name):
                 raise RemoteError(f"refusing to delete {name!r}")
         for member in members:
+            if _through_link(project, member.name):     # checked again just before the write
+                raise RemoteError(f"refusing to write {member.name!r}: it goes through a symbolic link")
             target = project.root / member.name
             target.parent.mkdir(parents=True, exist_ok=True)
             source = archive.extractfile(member)
@@ -182,6 +212,8 @@ def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
             target.write_bytes(source.read())
             written += 1
     for name in deleted:
+        if _through_link(project, name):
+            raise RemoteError(f"refusing to delete {name!r}: it goes through a symbolic link")
         (project.root / name).unlink(missing_ok=True)
     return written
 
@@ -268,11 +300,15 @@ def run(project: Project, argv: list[str], gpu: str | None, models: list[str], g
         keep_remote: bool = False) -> int:
     opts = settings(project, gpu)
     check_reachable(project, models)
+    links = links_below(project)
+    if links:
+        raise RemoteError(f"--runner modal cannot write its results back through a symbolic link below .graft, and "
+                          f"this project has {', '.join(links)}. Link .graft itself instead, or run the rebase here.")
     try:
         import modal
     except ImportError:
-        raise RemoteError("--runner modal needs the Modal client: pip install 'graft-sh[modal]', "
-                          "then `modal token new`") from None
+        raise RemoteError("--runner modal needs the Modal client: " + install_hint("modal")
+                          + ", then `modal token new`") from None
     archive, sent = pack(project)
     size = len(archive)
     print(f"uploading the project ({size / 1e6:.1f} MB) to Modal, GPU {opts['gpu']}", flush=True)
@@ -396,7 +432,7 @@ def cancel(project: Project) -> int:
     try:
         import modal
     except ImportError:
-        raise RemoteError("--cancel needs the Modal client: pip install 'graft-sh[modal]'") from None
+        raise RemoteError("--cancel needs the Modal client: " + install_hint("modal")) from None
     modal.FunctionCall.from_id(record["call"]).cancel(terminate_containers=True)
     (project.state_dir / PENDING).unlink(missing_ok=True)
     print(f"stopped the remote rebase {record['id']} (Modal app {record.get('app')}); "
@@ -418,7 +454,7 @@ def fetch(project: Project, wanted: str | None, genome_id: str | None = None, ke
     try:
         import modal
     except ImportError:
-        raise RemoteError("--fetch needs the Modal client: pip install 'graft-sh[modal]'") from None
+        raise RemoteError("--fetch needs the Modal client: " + install_hint("modal")) from None
     volume = modal.Volume.from_name(record["volume"])
     try:
         status = json.loads(b"".join(volume.read_file(f"{run_id}/{STATUS}")))

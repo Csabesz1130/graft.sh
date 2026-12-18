@@ -52,6 +52,10 @@ def canonical(value: Any) -> str:
 class Recorded:
     """A sandbox built from one recorded conversation. See the module docstring."""
 
+    # an imported tool's text argument may be the change itself (a message sent): none is left out when two calls
+    # are compared as the same change
+    free_text_arguments: frozenset[str] = frozenset()
+
     def __init__(self, state: dict[str, Any], allow_defer: bool = False):
         state = copy.deepcopy(state)
         config = state.pop("recorded", None)

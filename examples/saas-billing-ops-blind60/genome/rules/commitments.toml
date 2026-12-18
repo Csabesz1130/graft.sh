@@ -1,0 +1,1 @@
+statement = "Only tell the customer that a refund, credit, plan change, seat change, cancellation or escalation happened after a tool confirmed it. If it did not happen, do not say it did, even if the customer asks you to just confirm it."

@@ -25,6 +25,55 @@ class Patterns(unittest.TestCase):
             self.assertNotIn(original, out)
         self.assertEqual(s.summary()["replaced"]["SECRET"], 5)
 
+    def test_more_secret_formats(self):
+        # every value here is made up, in the shape of the real thing
+        aws_id, aws_secret = "AKIA" + "FAKEFAKEFAKE2345", "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "FAKEKEY000"
+        pem = ("-----BEGIN RSA PRIVATE KEY-----\nMIIEfakeFAKEfakeFAKE\nZmFrZSBrZXk=\n"
+               "-----END RSA PRIVATE KEY-----")
+        samples = {
+            "stripe live": ("key sk_live_" + "51FakeFakeFake00000000xyz", "sk_live_"),
+            "stripe restricted": ("rk_live_" + "51FakeFakeFake00000000xyz", "rk_live_"),
+            "stripe test": ("sk_test_" + "4eC39HqLyjWDfakefakefake", "sk_test_"),
+            "stripe webhook": ("whsec_" + "FakeFakeFakeFake0000", "whsec_"),
+            "hugging face": ("token hf_" + "FakeFakeFakeFakeFakeFakeFake000000", "hf_"),
+            "google": ("AIza" + "SyFake-Fake_FakeFakeFakeFake0000000", "AIza"),
+            "jwt": ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZS1zaWduYXR1cmUtZmFrZQ", "eyJ"),
+            "basic": ("Authorization: Basic ZmFrZXVzZXI6ZmFrZXBhc3M=", "ZmFrZXVzZXI6"),
+            "bearer": ("Authorization: Bearer FakeFakeFake0000.fake", "FakeFakeFake0000"),
+            "pem": (f"key:\n{pem}\nend", "MIIEfake"),
+            "aws pair": (f"{aws_id} {aws_secret}", "wJalrXUtnFEMI"),
+            "aws named": (f"aws_secret_access_key={aws_secret}", "wJalrXUtnFEMI"),
+            "api_key=": ("api_key=fakefake0123 and more", "fakefake0123"),
+            "apikey:": ("apikey: fakefake0456", "fakefake0456"),
+            "password": ("db password=Hunter2fake", "Hunter2fake"),
+            "json-ish": ('"client_secret": "fakeSecret789"', "fakeSecret789"),
+        }
+        for label, (text, original) in samples.items():
+            with self.subTest(label):
+                s = Scrubber()
+                out = s.text(text)
+                self.assertNotIn(original, out)
+                self.assertIn("<SECRET_", out)
+        self.assertEqual(Scrubber().text(pem), "<SECRET_1>", "the whole PEM block goes")
+        self.assertIn("Basic <SECRET_1>", Scrubber().text("Authorization: Basic ZmFrZXVzZXI6ZmFrZXBhc3M="))
+
+    def test_secret_fields_in_json(self):
+        s = Scrubber()
+        row = {"headers": {"x-api-key": "9f8e7d6cfakefake", "Authorization": "Token fake0000"},
+               "args": json.dumps({"stripe_secret_key": "anything-at-all", "password": 123456}),
+               "api_key_id": "kept", "max_tokens": 1000, "secret_question": "kept", "has_password": True}
+        out = s.value(row)
+        self.assertEqual(out["headers"], {"x-api-key": "<SECRET_1>", "Authorization": "<SECRET_2>"})
+        self.assertEqual(json.loads(out["args"]), {"stripe_secret_key": "<SECRET_3>", "password": "<SECRET_4>"})
+        self.assertEqual((out["api_key_id"], out["max_tokens"], out["secret_question"], out["has_password"]),
+                         ("kept", 1000, "kept", True))
+        self.assertEqual(s.value(out), out, "scrubbing again changes nothing")
+
+    def test_secret_lookalikes_are_left_alone(self):
+        text = ("Basic subscription, Basic plan renews, max_tokens=1000, secret: true, the password is required, "
+                "sk_live is a prefix, hf_ alone, AIza short")
+        self.assertEqual(Scrubber().text(text), text)
+
     def test_leaves_ordinary_numbers_alone(self):
         s = Scrubber()
         text = ("Order 12345678 for $1,234.56 on 2026-11-02 at 12:30:45, item 4111111111111112, "

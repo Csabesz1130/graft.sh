@@ -1,3 +1,3 @@
-"""graft: rebase a model's verified behavior onto a new base model."""
+"""Graft checks agent actions, audits payments and rebases verified model behavior."""
 
-__version__ = "0.9.0"
+__version__ = "0.10.0.dev1"

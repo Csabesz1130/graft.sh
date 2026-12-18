@@ -3,7 +3,7 @@
     python -m graft.train_hf --dataset dataset.jsonl --base <weights> --output <folder>
 
 Each dataset line is {"messages": [..., assistant], "tools": [...], "weight": n}. Only the final assistant
-message is learned; everything before it is context. Needs `pip install 'graft-sh[train]'`.
+message is learned; everything before it is context. Needs the `train` extra (graft.extras.install_hint).
 """
 from __future__ import annotations
 
@@ -14,12 +14,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from graft.extras import install_hint
 from graft.genome import jsonl_lines
 from graft.runners import dtype_argument, hf_messages
 
 
 def encode(tokenizer: Any, row: dict[str, Any], max_length: int,
-           template_args: dict[str, Any] | None = None) -> tuple[list[int], list[int]] | None:
+           template_args: dict[str, Any] | None = None, *, strict: bool = False) -> tuple[list[int], list[int]] | None:
     """Token ids and labels for one row; the labels cover the final assistant message only.
 
     template_args go to the chat template, as the hf runner passes them, so training and inference agree."""
@@ -30,7 +31,10 @@ def encode(tokenizer: Any, row: dict[str, Any], max_length: int,
     ids = tokenizer(whole, add_special_tokens=False)["input_ids"]
     if len(ids) > max_length:
         return None
-    context = len(tokenizer(before, add_special_tokens=False)["input_ids"]) if whole.startswith(before) else 0
+    prompt = tokenizer(before, add_special_tokens=False)["input_ids"] if whole.startswith(before) else []
+    context = len(prompt)
+    if strict and (not context or context >= len(ids) or ids[:context] != prompt):
+        raise ValueError("the chat template must give an exact token prefix and a non-empty assistant reply")
     return ids, [-100] * context + ids[context:]
 
 
@@ -40,18 +44,31 @@ def targets(value: str) -> str | list[str]:
     return "all-linear" if names in ([], ["all-linear"]) else names
 
 
-def distillation_loss(torch: Any, model: Any, x: Any, y: Any) -> Any:
-    """KL(base || adapted) over the reply's tokens: the adapter must keep the base model's whole next-token
-    distribution there, not just its single sampled reply. The base is the same weights with the adapter off."""
-    model.eval()   # the base's own view: no dropout
-    with torch.no_grad(), model.disable_adapter():
-        teacher = model(input_ids=x).logits[:, :-1].float()
-    model.train()
-    student = model(input_ids=x).logits[:, :-1].float()
-    mask = (y[:, 1:] != -100)
-    log_t, log_s = torch.log_softmax(teacher, -1), torch.log_softmax(student, -1)
-    per_token = (log_t.exp() * (log_t - log_s)).sum(-1)
-    return (per_token * mask).sum() / mask.sum().clamp(min=1)
+def distillation_loss(torch: Any, model: Any, x: Any, y: Any, *, snapshot: dict[str, Any] | None = None) -> Any:
+    """KL(teacher || student) on reply tokens only. With no snapshot, use the base as the teacher.
+
+    A snapshot contains only detached, cloned adapter parameters. functional_call temporarily substitutes
+    those values for one teacher forward pass, sharing the frozen base. Disable dropout on both sides when
+    measuring drift from the previous adapter so identical parameters really do give zero divergence.
+    """
+    training = model.training
+    mask = y[:, 1:] != -100
+    model.eval()
+    try:
+        with torch.no_grad():
+            if snapshot is None:
+                with model.disable_adapter():
+                    teacher = model(input_ids=x).logits[:, :-1][mask].float()
+            else:
+                teacher = torch.func.functional_call(model, snapshot, (), {"input_ids": x}).logits[:, :-1][mask].float()
+            log_t = torch.log_softmax(teacher, -1)
+        if snapshot is None:
+            model.train(training)
+        student = model(input_ids=x).logits[:, :-1][mask].float()
+        log_s = torch.log_softmax(student, -1)
+        return (log_t.exp() * (log_t - log_s)).sum() / mask.sum().clamp(min=1)
+    finally:
+        model.train(training)
 
 
 def reply_logprob(torch: Any, logits: Any, x: Any, y: Any) -> Any:
@@ -134,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
     except ImportError:
-        print("the built-in trainer needs torch, transformers and peft: pip install 'graft-sh[train]'", file=sys.stderr)
+        print("the built-in trainer needs torch, transformers and peft: " + install_hint("train"), file=sys.stderr)
         return 1
 
     random.seed(args.seed)

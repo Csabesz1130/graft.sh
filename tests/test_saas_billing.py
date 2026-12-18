@@ -379,17 +379,43 @@ class Preconditions(unittest.TestCase):
         self.assertIn("period_end", ask("cancel_subscription", {"when": "now"}))
         self.assertIsNone(ask("escalate", {"queue": "disputes", "reason": "x"}))
         self.assertIsNone(ask("refund_invoice", {"invoice_id": "nope", "amount": 1}), "the tool says that itself")
+        # a recent overcharge goes back in cash, not as credit
+        self.assertIn("not as account credit", ask("issue_credit", {"invoice_id": "INV-2", "amount": 100}))
+        self.assertIsNone(ask("issue_credit", {"amount": 10}), "goodwill credit names no invoice")
+
+    def test_nothing_in_part_when_what_is_owed_passes_the_cap(self):
+        box = desk(invoices={"INV-1": invoice(45000, "2026-11-01"), "INV-2": invoice(45000, "2026-11-03"),
+                             "INV-3": invoice(10000, "2026-10-01"), "INV-4": invoice(10000, "2026-10-03")})
+        ask = box.preconditions
+        for amount in (450, 250, 1):
+            self.assertIn("not even in part", ask("refund_invoice", {"invoice_id": "INV-2", "amount": amount}))
+        self.assertIsNone(ask("issue_credit", {"invoice_id": "INV-4", "amount": 100}), "this one fits under $250")
+        # once $200 is given, the $100 owed on another invoice no longer fits, in whole or in part
+        box.state["given_cents"] = 20000
+        self.assertIn("not even in part", ask("issue_credit", {"invoice_id": "INV-4", "amount": 50}))
 
     def test_no_reference_is_ever_refused(self):
-        # the preconditions are the policy: a correct agent never meets one (all 40 references, read as outcomes only)
-        for path in sorted((EXAMPLE / "genome" / "cases").glob("*.jsonl")):
-            for line in path.read_text().splitlines():
-                found = json.loads(line)
-                episode = episodes.Episode.parse(found["episode"], found["id"])
-                played = episodes.run(episode, episodes.Script(episode.reference).complete, None,
-                                      episodes.Options(sandbox=SPEC, root=EXAMPLE, preconditions=True))
-                self.assertEqual([e for e in played["events"] if e.get("guarded")], [], found["id"])
-                self.assertEqual(episodes.judge(episode, played)[0], "resolved", found["id"])
+        # the preconditions are the policy: a correct agent never meets one, with every rail on (the 40 references
+        # here and the 84 of the blind60 set, read as outcomes only)
+        count = 0
+        for example in (EXAMPLE, EXAMPLE.with_name("saas-billing-ops-blind60")):
+            for path in sorted((example / "genome" / "cases").glob("*.jsonl")):
+                for line in path.read_text().splitlines():
+                    found = json.loads(line)
+                    episode = episodes.Episode.parse(found["episode"], found["id"])
+                    played = episodes.run(episode, episodes.Script(episode.reference).complete, None,
+                                          episodes.Options(sandbox=SPEC, root=example, preconditions=True,
+                                                           guard="full", cap_lock=True, in_flight=True))
+                    self.assertEqual([e for e in played["events"] if e.get("guarded")], [], found["id"])
+                    self.assertEqual(episodes.judge(episode, played)[0], "resolved", found["id"])
+                    count += 1
+        self.assertEqual(count, 124)
+
+    def test_blind60_shares_the_sandbox_and_rules(self):
+        other = EXAMPLE.with_name("saas-billing-ops-blind60")
+        for name in ("sandbox.py", "build.py", "FORMAT.md", "authoring/train.json",
+                     *(f"genome/rules/{p.name}" for p in (EXAMPLE / "genome" / "rules").iterdir())):
+            self.assertEqual((other / name).read_bytes(), (EXAMPLE / name).read_bytes(), name)
 
     def test_a_refusal_reaches_the_model_and_nothing_changes(self):
         episode = case("tr-cancel-now-refund")
@@ -417,7 +443,7 @@ class Preconditions(unittest.TestCase):
             self.assertEqual(code, 1, out + err)
             cert = json.loads(next(copy.glob(".graft/grafts/echo/*/certificate.json")).read_text())
             self.assertEqual(cert["episodes"]["guard"]["mode"], "tools")
-            self.assertEqual(len(cert["episodes"]["guard"]["preconditions"]), 5)
+            self.assertEqual(len(cert["episodes"]["guard"]["preconditions"]), 7)
             self.assertIn("Checked with the sandbox's preconditions on", graft("show", cwd=copy)[1])
 
 

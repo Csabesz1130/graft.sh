@@ -1,0 +1,60 @@
+name: Standalone product
+on:
+  push:
+    branches: [main, feat/standalone-product]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  product:
+    name: Installed Studio and isolated PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build a wheel from the source distribution
+        run: |
+          python3 -m venv "$RUNNER_TEMP/environment"
+          echo "$RUNNER_TEMP/environment/bin" >> "$GITHUB_PATH"
+          . "$RUNNER_TEMP/environment/bin/activate"
+          python -m pip install build playwright
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          wheel=$(find "$PWD" -maxdepth 1 -name 'graft_sh-*.whl' -print)
+          python -m pip install "graft-sh[product] @ file://$wheel"
+          python -m pip check
+          cd "$RUNNER_TEMP"
+          graft --version
+          graft samples examples
+          python -m graft.nullspace --export ./toy-adapter
+          python -I -c 'from graft import ifc, payguard, symgrad, studio, nullspace, rails'
+          test ! -e examples/saas-billing-ops-blind60
+      - name: Exercise all Studio views, recover interrupted calls and verify receipts
+        run: |
+          export TMPDIR="$RUNNER_TEMP/studio"
+          mkdir -m 700 "$TMPDIR"
+          python -IB scripts/studio_browser.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: studio-screens
+          path: ${{ runner.temp }}/studio/screens
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Run both ledger contracts on a disposable Unix socket
+        run: |
+          export TMPDIR="$(mktemp -d /tmp/graft.XXXXXXXX)"
+          scripts/postgres-v2.sh "$(command -v python)"
+      - name: Save the tested development distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: graft-standalone-${{ github.sha }}
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+          retention-days: 30

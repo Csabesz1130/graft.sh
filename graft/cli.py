@@ -11,22 +11,29 @@ from typing import Any
 
 from graft import (
     __version__,
+    audit,
     capture,
     certificate,
     config,
+    enterprise,
     episodes,
     evaluate,
     export,
     genome,
+    harness,
     importer,
+    proxy,
+    rails,
     rebase,
     report,
     runners,
     scrub,
     signing,
+    simulation,
     verifiers,
 )
 from graft.evaluate import CaseResult
+from graft.symgrad import command as hardening
 
 PROG = "graft"
 ERRORS = (config.ConfigError, genome.GenomeError, runners.RunnerError, verifiers.VerifierError,
@@ -52,10 +59,44 @@ def _share_arg(value: str) -> float:
     return share
 
 
+def _percent(value: str) -> float:
+    """--min-resolved: a percent from 0 to 100, so a share such as 0.8 meant as 80% is not silently 0.8%."""
+    try:
+        floor = rebase.min_resolved(float(value))
+    except (ValueError, rebase.RebaseError):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a percent from 0 to 100 (for 80%, write 80, "
+                                         f"not 0.8)") from None
+    assert floor is not None
+    return floor
+
+
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=PROG, description="Rebase a model's verified behavior onto a new base model.")
+    p = argparse.ArgumentParser(
+        prog=PROG, description="Check agent actions, audit payments and rebase verified model behavior."
+    )
     p.add_argument("--version", action="version", version=f"{PROG} {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
+
+    rails.configure(sub)
+    proxy.configure(sub)
+    enterprise.configure(sub)
+    simulation.configure(sub)
+    hardening.configure(sub)
+    studio = sub.add_parser("studio", help="open the private, loopback-only transaction workbench")
+    studio.add_argument("--view", choices=("observatory", "refunds", "pilot"), default="observatory")
+    check_policy = sub.add_parser("audit-policy", help="audit a data-only policy or a trusted domain sandbox")
+    check_policy.add_argument("--policy", type=Path)
+    check_policy.add_argument("--reference", type=Path)
+    check_policy.add_argument("--review-sample", type=Path,
+                              help="score de-identified JSONL snapshots against independent allow/deny decisions")
+    check_policy.add_argument("--solver", choices=["integer", "z3"], default="integer")
+    check_policy.add_argument("--summary", action="store_true", help="print a review summary instead of policy JSON")
+    check_policy.add_argument("domain", nargs="?", default=".")
+    check_policy.add_argument("--sandbox", help="override file.py:Class (trusted code only)")
+    check_policy.add_argument("--count", type=int, default=10000)
+
+    samples = sub.add_parser("samples", help="copy the bundled examples into a new directory")
+    samples.add_argument("destination", type=Path)
 
     init = sub.add_parser("init", help="start a genome in this folder")
     init.add_argument("folder", nargs="?", default=".", help="default: this folder")
@@ -146,6 +187,19 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify", help="run every gate against a model")
     verify.add_argument("model", help="a model from graft.toml")
+    verify.add_argument("--in-flight", action="store_true",
+                        help="episodes: guard calls in flight. state-changing calls sent together in one message "
+                             "are admitted or refused as one batch, whatever order they land in; a call that timed "
+                             "out holds a reservation against the limits until a lookup shows what happened. turns "
+                             "the tool guard on. default: [episodes] in_flight")
+    verify.add_argument("--closure", action="store_true",
+                        help="episodes: offer close_no_action(reason_code), the explicit way to end a conversation "
+                             "with nothing changed. with it, a conversation that ends with no change, no hand-off "
+                             "and no valid closure is unfinished, not resolved. default: [episodes] closure")
+    verify.add_argument("--cascade", metavar="SECOND",
+                        help="episodes: check the model as the first tier of a cascade: conversations it hands on "
+                             "(a deferral, a refusal by the rails, an unrecovered tool error, no reply, or with "
+                             "--closure an unfinished ending) are played by this second model from their start")
     verify.add_argument("--cap-lock", action="store_true",
                         help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
                              "later call in the conversation that would raise the same number (a model told $450 is "
@@ -169,17 +223,29 @@ def _parser() -> argparse.ArgumentParser:
                         help="check a deployment against a certificate: a run (target/run), a certificate.json or "
                              "an export bundle. Runs the cases it certified, sends its prompt graft if it has one "
                              "(a served adapter is the server's part), and fails if any of them fails now")
+    verify.add_argument("--key", action="append", default=[], metavar="PUBLIC_KEY",
+                        help="with --against: a trusted public key (a .pub file or its base64 key). repeatable. "
+                             "with one, the certificate must carry a valid signature by a trusted key before "
+                             "anything runs; without one, its signature is not checked")
     verify.add_argument("--passes", type=int, default=1, metavar="N",
                         help="with --against: run every case N times and fail if any case fails in any pass. "
                              "Engines are not always deterministic, even at temperature 0")
     verify.add_argument("--json", action="store_true")
 
     rb = sub.add_parser("rebase", help="carry the genome onto a new base model")
-    rb.add_argument("--target", help="the new base: a model from graft.toml")
+    rb.add_argument("--target", help="a graft.toml model, or a local HF model directory for sequential training")
+    rb.add_argument("--sequential-domains", nargs="+", type=Path, metavar="JSONL",
+                    help="train a local LoRA in the supplied domain order with KL replay")
+    rb.add_argument("--adapter-out", type=Path, help="new directory for the sequential adapter and manifest")
+    rb.add_argument("--epochs", type=int, help="sequential epochs per domain (default 3)")
+    rb.add_argument("--rank", type=int, help="sequential LoRA rank (default 16)")
+    rb.add_argument("--lr", type=float, help="sequential AdamW learning rate (default 1e-4)")
+    rb.add_argument("--max-length", type=int, help="fail if a sequential row exceeds this token count (default 8192)")
+    rb.add_argument("--kl-weight", type=float, help="positive KL replay weight (default 1)")
     rb.add_argument("--source", help="the model that has the behavior today. default: [rebase] source, "
                                      "else the recorded references")
-    rb.add_argument("--ladder", help="rungs to try, in order: zero-shot,prompt,lora")
-    rb.add_argument("--rounds", type=int, help="attempts per rung. default 3")
+    rb.add_argument("--ladder", help="rungs to try, in order: zero-shot,prompt,nullspace,lora")
+    rb.add_argument("--rounds", type=int, help="attempts for prompt and LoRA. default 3")
     rb.add_argument("--continue", dest="resume", action="store_true", help="pick up the rebase in progress")
     rb.add_argument("--abort", action="store_true", help="drop the rebase in progress")
     rb.add_argument("--runner", choices=["local", "modal"], default="local",
@@ -195,9 +261,25 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
-    rb.add_argument("--min-resolved", type=float, metavar="PERCENT",
-                    help="episodes: the share of held-out conversations the model must resolve itself for the safe "
-                         "autonomy envelope to count as earned. default: [episodes] min_resolved, else no floor")
+    rb.add_argument("--min-resolved", type=_percent, metavar="PERCENT",
+                    help="episodes: the percent (0 to 100) of held-out conversations the model must resolve itself "
+                         "for the safe autonomy envelope to count as earned: 80 means 80%%. default: [episodes] "
+                         "min_resolved, else no floor")
+    rb.add_argument("--in-flight", action="store_true",
+                        help="episodes: guard calls in flight. state-changing calls sent together in one message "
+                             "are admitted or refused as one batch, whatever order they land in; a call that timed "
+                             "out holds a reservation against the limits until a lookup shows what happened. turns "
+                             "the tool guard on. default: [episodes] in_flight")
+    rb.add_argument("--closure", action="store_true",
+                        help="episodes: offer close_no_action(reason_code), the explicit way to end a conversation "
+                             "with nothing changed. with it, a conversation that ends with no change, no hand-off "
+                             "and no valid closure is unfinished, not resolved. default: [episodes] closure")
+    rb.add_argument("--cascade", nargs=2, metavar=("FIRST", "SECOND"),
+                    help="episodes: rebase onto a cascade. FIRST is the target (--target is not needed); a "
+                         "conversation it hands on by the handover rule (a deferral, a refusal by the rails, an "
+                         "unrecovered tool error, no reply, or with --closure an unfinished ending), with the "
+                         "account untouched, is played from its start by SECOND. the certificate records the rule "
+                         "and what each model resolved. default: [episodes] cascade = \"SECOND\"")
     rb.add_argument("--cap-lock", action="store_true",
                         help="episodes: once the guard has refused a call for breaking a numeric limit, refuse every "
                              "later call in the conversation that would raise the same number (a model told $450 is "
@@ -218,6 +300,9 @@ def _parser() -> argparse.ArgumentParser:
                     help="episodes: offer the new model a defer_to_source tool. A case it hands over before changing "
                          "anything passes, and the certificate lists it as staying with the source. default: "
                          "[episodes] allow_defer")
+    rb.add_argument("--skip-raw", action="store_true",
+                    help="with a ladder that starts at prompt: do not measure the target without a graft first; "
+                         "state every rule. halves the requests of a prompt-only rebase. default: [rebase] skip_raw")
     rb.add_argument("--enforce-all", action="store_true",
                     help="hold the new base to every case, also those the source fails (new behavior, not carried "
                          "over). default: [rebase] enforce_all, else only what the source already does")
@@ -254,11 +339,16 @@ def _parser() -> argparse.ArgumentParser:
     sign.add_argument("--key", type=Path, help="the private key. default as for keygen")
 
     chk = sub.add_parser("check-certificate", help="check a certificate (or export bundle) before deploying it: "
-                                                   "untouched, passed, and signed by a key you trust")
+                                                   "consistent, passed, and (with --key) signed by a key you trust")
     chk.add_argument("path", type=Path, help="a certificate.json, a run folder, or an export bundle .zip")
     chk.add_argument("--key", action="append", default=[], metavar="PUBLIC_KEY",
                      help="a trusted public key: a .pub file or its base64 key. repeatable. "
-                          "with none, the signature is not checked")
+                          "with none, the signature is not checked, and only the certificate's own digest is, "
+                          "which anyone who edits it can recompute")
+    chk.add_argument("--require-signature", action="store_true",
+                     help="fail unless the certificate carries a valid signature by a key given with --key")
+    chk.add_argument("--harness-sha256", metavar="DIGEST",
+                     help="require the reviewed evaluation harness digest, including project tool wrappers")
     chk.add_argument("--allow-conflict", action="store_true", help="accept a certificate that did not pass")
 
     models = sub.add_parser("models", help="the models in graft.toml, and whether each answers")
@@ -553,6 +643,8 @@ def _verify(args: argparse.Namespace) -> int:
             raise rebase.RebaseError("--against takes the graft and the cases from the certificate; "
                                      "leave out --graft and --rule")
         return _verify_against(args, project, found)
+    if args.key:
+        raise rebase.RebaseError("--key checks the signature of the certificate given with --against")
     graft: dict[str, Any] = {"kind": "none"}
     if args.graft is not None:
         state = rebase.find_run(project, args.graft or None, for_graft=True)
@@ -572,7 +664,10 @@ def _verify(args: argparse.Namespace) -> int:
     results = evaluate.evaluate(cases, runner, graft, project.root, _tick("verify", len(cases)),
                                 options=_episode_options(project, args.allow_defer, args.guard,
                                                          preconditions=args.preconditions,
-                                                         cap_lock=args.cap_lock))
+                                                         cap_lock=args.cap_lock, in_flight=args.in_flight,
+                                                         closure=args.closure),
+                                cascade=_cascade(project, args.cascade
+                                                 or project.raw.get("episodes", {}).get("cascade"), args.model))
     errors = [r for r in results.values() if r.error]
     if errors:
         raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -604,11 +699,20 @@ def _deployed_rails(project: config.Project, args: argparse.Namespace) -> dict[s
     """The rails this verify would run with, from its flags and graft.toml's [episodes]: the deployment's."""
     table = project.raw.get("episodes", {})
     options = _episode_options(project, args.allow_defer, args.guard, preconditions=args.preconditions,
-                               cap_lock=args.cap_lock)
+                               cap_lock=args.cap_lock, in_flight=args.in_flight, closure=args.closure)
     rules = episodes.precondition_rules(table.get("sandbox"), project.root) if options.preconditions else []
     return {"guard": options.guard, "preconditions": options.preconditions,
             "preconditions_digest": genome.digest(rules) if options.preconditions else None,
-            "cap_lock": options.cap_lock, "allow_defer": options.allow_defer}
+            "cap_lock": options.cap_lock, "allow_defer": options.allow_defer, "in_flight": options.in_flight,
+            "closure": options.closure, "cascade": args.cascade or table.get("cascade") or None}
+
+
+def _cascade(project: config.Project, second: str | None, first: str) -> evaluate.Cascade | None:
+    if not second:
+        return None
+    if second == first:
+        raise rebase.RebaseError("a cascade needs two different models")
+    return evaluate.Cascade(second, runners.build(second, project.model(second), project.root))
 
 
 def _require_rails(deployed: dict[str, Any], certified: dict[str, Any], what: str) -> None:
@@ -622,19 +726,21 @@ def _require_rails(deployed: dict[str, Any], certified: dict[str, Any], what: st
 
 def _episode_options(project: config.Project, allow_defer: bool, guard: Any = None,
                      certified: bool = False, preconditions: bool = False,
-                     cap_lock: bool = False) -> episodes.Options:
+                     cap_lock: bool = False, in_flight: bool = False, closure: bool = False) -> episodes.Options:
     """The episode options from the flags, else graft.toml's [episodes]. With `certified`, the deferral and the
     guard are the certificate's alone: graft.toml cannot turn on what the certificate was earned without."""
     table = project.raw.get("episodes", {})
     if certified:
         return episodes.Options(allow_defer=allow_defer, guard=episodes.guard_mode(guard),
                                 sandbox=table.get("sandbox"), root=project.root, preconditions=preconditions,
-                                cap_lock=cap_lock)
+                                cap_lock=cap_lock, in_flight=in_flight, closure=closure)
     return episodes.Options(allow_defer=allow_defer or bool(table.get("allow_defer", False)),
                             guard=episodes.guard_mode(guard) or episodes.guard_mode(table.get("guard")),
                             sandbox=table.get("sandbox"), root=project.root,
                             preconditions=preconditions or bool(table.get("preconditions", False)),
-                            cap_lock=cap_lock or bool(table.get("cap_lock", False)))
+                            cap_lock=cap_lock or bool(table.get("cap_lock", False)),
+                            in_flight=in_flight or bool(table.get("in_flight", False)),
+                            closure=closure or bool(table.get("closure", False)))
 
 
 def _print_scorecard(card: dict[str, Any]) -> None:
@@ -654,38 +760,50 @@ def _print_scorecard(card: dict[str, Any]) -> None:
         print(f"  the policy guard stepped in {card['guard_interventions']} times{detail}")
 
 
-def _certified(project: config.Project, value: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The certificate and the graft named by a run, a certificate file, a run folder or an export bundle."""
-    import zipfile
+def _certified(project: config.Project,
+               value: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    """The certificate, the graft and the signature (None if unsigned) named by a run, a certificate file, a run
+    folder or an export bundle."""
     path = Path(value)
     try:
         if path.suffix == ".zip" and path.is_file():
-            with zipfile.ZipFile(path) as bundle:
-                cert = json.loads(bundle.read("certificate.json"))
-                graft = json.loads(bundle.read("manifest.json")).get("graft") or {}
-                if graft.get("kind") == "prompt" and "system.txt" in bundle.namelist():
-                    graft["system"] = bundle.read("system.txt").decode("utf-8")
+            try:
+                bundle = signing.read_bundle(path)
+            except signing.SigningError as err:
+                raise rebase.RebaseError(str(err)) from None
+            if bundle.problems:
+                raise rebase.RebaseError(f"{value} does not match its certificate: {bundle.problems[0]}")
+            cert, graft, sig = bundle.cert, bundle.graft, bundle.sig
         elif path.is_file() or path.is_dir():
             cert_path = path / "certificate.json" if path.is_dir() else path
             cert = json.loads(cert_path.read_text(encoding="utf-8"))
             graft_path = cert_path.with_name("graft.json")
             graft = json.loads(graft_path.read_text(encoding="utf-8")) if graft_path.is_file() else {}
+            sig = signing.load_signature(cert_path.with_name(signing.NAME))
         else:
             state = rebase.find_run(project, value, for_graft=True)
             folder = rebase.run_dir_of(project, state)
             cert = json.loads((folder / "certificate.json").read_text(encoding="utf-8"))
             graft = state["graft"]
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as err:
+            sig = signing.load_signature(folder / signing.NAME)
+    except (OSError, KeyError, ValueError) as err:
         raise rebase.RebaseError(f"could not read a certificate from {value}: {err}") from None
+    if not isinstance(cert, dict):
+        raise rebase.RebaseError(f"{value} is not a graft certificate")
     if not certificate.intact(cert):
         raise rebase.RebaseError(f"the certificate in {value} was changed after graft wrote it")
     if graft and genome.digest({k: v for k, v in graft.items() if k != "adapter"}) != cert["graft"]["sha256"]:
         raise rebase.RebaseError(f"the graft in {value} is not the one its certificate describes")
-    return cert, graft
+    return cert, graft, sig
 
 
 def _verify_against(args: argparse.Namespace, project: config.Project, found: genome.Genome) -> int:
-    cert, graft = _certified(project, args.against)
+    cert, graft, sig = _certified(project, args.against)
+    if args.key:
+        # the certificate decides which cases run and which rails apply: check who signed it before using it
+        unsigned = signing.problems(cert, sig, [signing.read_public(k) for k in args.key])
+        if unsigned:
+            raise signing.SigningError(f"the certificate in {args.against} is not trusted: {unsigned[0]}")
     if cert["genome"]["id"] != found.id:
         raise genome.GenomeError(f"the genome changed since this certificate (it checked {cert['genome']['id'][:8]}, "
                                  f"the genome here is {found.id[:8]}); check out the genome it certified")
@@ -699,23 +817,31 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     if args.passes < 1:
         raise rebase.RebaseError("--passes must be 1 or more")
     table = project.raw.get("episodes", {})
-    if args.guard or args.preconditions or args.cap_lock or any(k in table for k in ("guard", "preconditions",
-                                                                                      "cap_lock")):
+    earned = certificate.rails_in(cert)
+    if earned.get("cascade") and not (args.cascade or table.get("cascade")):
+        raise rebase.RebaseError(
+            f"this certificate was earned as a cascade: {cert['target']['name']} first, {earned['cascade']} for the "
+            f"conversations handed on. Its cases cannot be checked on one model alone; pass --cascade <second model>")
+    declared = ("guard", "preconditions", "cap_lock", "in_flight", "closure", "cascade")
+    if (args.guard or args.preconditions or args.cap_lock or args.in_flight or args.closure or args.cascade
+            or any(k in table for k in declared)):
         # the deployment says which rails it runs with (flags, or [episodes]): they must cover the certificate's.
         # The check itself always runs with the certificate's rails.
         _require_rails(_deployed_rails(project, args), certificate.rails_in(cert), "the certificate")
     runner = runners.build(args.model, project.model(args.model), project.root)
+    # a cascade certificate is checked as a cascade; one earned by a single model is checked on that model alone
+    second = _cascade(project, args.cascade or table.get("cascade"), args.model) if earned.get("cascade") else None
     certified = cert.get("episodes") or {}
     scores, failed_in = [], {}
     for number in range(1, args.passes + 1):
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
         results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
-                                    options=_episode_options(project, bool(certified.get("allow_defer")),
-                                                             certificate.guard_of(certified), certified=True,
-                                                             preconditions="preconditions" in (
-                                                                 certified.get("guard") or {}),
-                                                             cap_lock=bool((certified.get("guard") or {}).get(
-                                                                 "cap_lock"))))
+                                    options=_episode_options(project, bool(earned["allow_defer"]), earned["guard"],
+                                                             certified=True, preconditions=earned["preconditions"],
+                                                             cap_lock=earned["cap_lock"],
+                                                             in_flight=earned["in_flight"],
+                                                             closure=earned["closure"]),
+                                    cascade=second)
         errors = [r for r in results.values() if r.error]
         if errors:
             raise runners.RunnerError(f"{len(errors)} of {len(results)} requests to {args.model} failed: "
@@ -764,8 +890,51 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     return 0
 
 
+# Flags read only when a rebase starts. On --continue they would change nothing, so they are refused.
+START_ONLY = (("target", "--target"), ("source", "--source"), ("skip_raw", "--skip-raw"),
+              ("min_resolved", "--min-resolved"), ("cascade", "--cascade"))
+
+
 def _rebase(args: argparse.Namespace) -> int:
+    sequential_options = {
+        k: v for k, v in vars(args).items()
+        if k in {"epochs", "lr", "rank", "max_length", "kl_weight"} and v is not None
+    }
+    if args.sequential_domains:
+        from graft.sequential import train_sequential
+
+        if not args.target or not args.adapter_out:
+            raise rebase.RebaseError("--sequential-domains requires --target PATH and --adapter-out DIR")
+        allowed = {"command", "command_digest", "target", "sequential_domains", "adapter_out", "runner",
+                   *sequential_options}
+        if (args.runner != "local" or args.fetch is not None
+                or any(k not in allowed and v is not None and v is not False for k, v in vars(args).items())):
+            raise rebase.RebaseError("sequential training cannot be combined with a project rebase or remote runner")
+        manifest = train_sequential(args.sequential_domains, args.target, args.adapter_out, **sequential_options)
+        print(json.dumps(manifest, indent=2))
+        return 0
+    if sequential_options or args.adapter_out:
+        raise rebase.RebaseError("adapter training options require --sequential-domains")
+    if args.resume:
+        given = [flag for name, flag in START_ONLY if getattr(args, name) not in (None, False)]
+        if given:
+            raise rebase.RebaseError(f"{', '.join(given)} only apply when a rebase starts; `graft rebase "
+                                     f"--continue` keeps what the run started with. `graft rebase --abort` and "
+                                     f"start again to change {'it' if len(given) == 1 else 'them'}")
     project = config.load()
+    if args.resume and args.guard:
+        current = rebase.in_progress(project)
+        recorded = certificate.rails_of(current)["guard"] if current else None
+        if certificate.RANK.get(args.guard, 0) < certificate.RANK.get(recorded, 0):
+            raise rebase.RebaseError(f"`graft rebase --continue` cannot lower the rails this run was checked "
+                                     f"under (guard: the run has {recorded}, --guard {args.guard} would lower "
+                                     f"it). Rails can be raised on --continue, not lowered: keep them, or "
+                                     f"`graft rebase --abort` and start again with the lower rails")
+    if args.cascade:
+        if args.target and args.target != args.cascade[0]:
+            raise rebase.RebaseError(f"--cascade {args.cascade[0]} {args.cascade[1]} rebases onto {args.cascade[0]}; "
+                                     f"--target says {args.target}")
+        args.target = args.cascade[0]
     if args.abort:
         state = rebase.abort(project)
         if not state:
@@ -793,7 +962,12 @@ def _rebase(args: argparse.Namespace) -> int:
         print("--gpu only applies with --runner modal", file=sys.stderr)
         return 2
     if args.resume:
-        run = rebase.Rebase.resume(project, found, tick=_tick)
+        # rails given again are raised (never lowered: Rebase.resume refuses that, flag or graft.toml alike)
+        overrides: dict[str, Any] = {name: True for name in ("allow_defer", "cap_lock", "preconditions",
+                                                              "in_flight", "closure") if getattr(args, name)}
+        if args.guard:
+            overrides["guard"] = args.guard
+        run = rebase.Rebase.resume(project, found, overrides, tick=_tick)
         if args.ladder:
             run.state["ladder"] = project.ladder(args.ladder.split(","))
         if args.rounds:
@@ -801,25 +975,19 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.enforce_all and not run.opt("enforce_all", False):
             run.state["options"]["enforce_all"] = run.options["enforce_all"] = True
             run.state["excluded"] = None   # the cases the source fails are checked again, and kept this time
-        if args.allow_defer:
-            run.state["options"]["allow_defer"] = run.options["allow_defer"] = True
-            run.state["allow_defer"] = run.episode_options.allow_defer = True
-        if args.guard:
-            run.state["options"]["guard"] = run.options["guard"] = args.guard
-            run.state["guard"] = run.episode_options.guard = args.guard
-        if args.cap_lock:
-            run.state["options"]["cap_lock"] = run.options["cap_lock"] = True
-            run.state["cap_lock"] = run.episode_options.cap_lock = True
-            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
-        if args.preconditions:
-            run.state["options"]["preconditions"] = run.options["preconditions"] = True
-            run.state["preconditions"] = run.episode_options.preconditions = True
-            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
     else:
         if not args.target:
-            print("graft rebase needs --target <model> (or --continue, or --abort)", file=sys.stderr)
+            print("graft rebase needs --target <model> (or --cascade, --continue, or --abort)", file=sys.stderr)
             return 2
         options: dict[str, Any] = {"rounds": args.rounds} if args.rounds else {}
+        if args.skip_raw:
+            options["skip_raw"] = True
+        if args.cascade:
+            options["cascade"] = args.cascade[1]
+        if args.in_flight:
+            options["in_flight"] = True
+        if args.closure:
+            options["closure"] = True
         if args.enforce_all:
             options["enforce_all"] = True
         if args.allow_defer:
@@ -836,6 +1004,10 @@ def _rebase(args: argparse.Namespace) -> int:
         run = rebase.Rebase.start(project, found, args.target, source,
                                   project.ladder(args.ladder.split(",") if args.ladder else None), options,
                                   tick=_tick)
+    run.state.setdefault("command_digests", []).append(args.command_digest)
+    # An ordinary continuation can raise rails in graft.toml. Record each invocation separately.
+    run.state.setdefault("config_digests", []).append(harness.config_digest(project))
+    run.save()
     return run.run()
 
 
@@ -856,12 +1028,15 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
             raise rebase.RebaseError("a rebase is already in progress: `graft rebase --continue` or `--abort`")
         source = args.source or project.rebase.get("source")
         argv += ["--target", args.target] + (["--source", args.source] if args.source else [])
-        models = [args.target, *([source] if source else [])]
+        second = args.cascade[1] if args.cascade else project.raw.get("episodes", {}).get("cascade")
+        models = [args.target, *([source] if source else []), *([second] if second else [])]
     for flag, value in (("--ladder", args.ladder), ("--rounds", args.rounds)):
         if value:
             argv += [flag, str(value)]
     if args.enforce_all:
         argv.append("--enforce-all")
+    if args.skip_raw and not args.resume:
+        argv.append("--skip-raw")
     if args.allow_defer:
         argv.append("--allow-defer")
     if args.guard:
@@ -870,6 +1045,12 @@ def _rebase_on_modal(args: argparse.Namespace, project: config.Project, genome_i
         argv.append("--preconditions")
     if args.cap_lock:
         argv.append("--cap-lock")
+    if args.in_flight:
+        argv.append("--in-flight")
+    if args.closure:
+        argv.append("--closure")
+    if args.cascade and not args.resume:
+        argv += ["--cascade", *args.cascade]
     if args.min_resolved is not None:
         argv += ["--min-resolved", str(args.min_resolved)]
     try:
@@ -962,7 +1143,8 @@ def _models(args: argparse.Namespace) -> int:
         try:
             runner = runners.build(name, spec, project.root)
             row["runner"] = runner.fingerprint().get("runner")
-            row["where"] = spec.get("endpoint") or spec.get("path") or " ".join(map(str, spec.get("argv", [])))
+            row["where"] = (runners.public_url(str(spec["endpoint"])) if spec.get("endpoint")
+                            else spec.get("path") or " ".join(map(str, spec.get("argv", []))))
             if isinstance(runner, runners.OpenAI):
                 runner.retries = 0          # a quick look, not an overnight run
                 reply = runner.complete([{"role": "user", "content": "Reply with the word ok."}])
@@ -1010,23 +1192,27 @@ def _sign(args: argparse.Namespace) -> int:
 
 
 def _check_certificate(args: argparse.Namespace) -> int:
-    import zipfile
+    payload: list[str] = []
+    notes: list[str] = []
     try:
         if args.path.suffix == ".zip":
-            with zipfile.ZipFile(args.path) as bundle:
-                names = set(bundle.namelist())
-                cert = json.loads(bundle.read("certificate.json"))
-                sig = json.loads(bundle.read(signing.NAME)) if signing.NAME in names else None
+            # a bundle: its certificate, and whether what it ships is what that certificate describes
+            bundle = signing.read_bundle(args.path)
+            cert, sig, payload, notes = bundle.cert, bundle.sig, bundle.problems, bundle.notes
         else:
             path = args.path / "certificate.json" if args.path.is_dir() else args.path
             cert = json.loads(path.read_text(encoding="utf-8"))
             sig = signing.load_signature(path.with_name(signing.NAME))
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as err:
+    except (OSError, KeyError, ValueError) as err:
         raise signing.SigningError(f"could not read a certificate from {args.path}: {err}") from None
     if not isinstance(cert, dict):
         raise signing.SigningError(f"{args.path} is not a graft certificate")
     trusted = [signing.read_public(k) for k in args.key]
-    found = signing.problems(cert, sig, trusted)
+    found = signing.problems(cert, sig, trusted) + payload
+    if args.require_signature and not trusted:
+        found.append("--require-signature needs --key with a public key you trust")
+    if args.harness_sha256 is not None and not harness.matches(cert.get("harness"), args.harness_sha256):
+        found.append("missing or different evaluation harness (expected --harness-sha256)")
     if not cert.get("passed") and not args.allow_conflict:
         found.append(f"the rebase did not pass (outcome: {cert.get('outcome')})")
     totals = cert.get("totals") or {}
@@ -1038,13 +1224,52 @@ def _check_certificate(args: argparse.Namespace) -> int:
     elif not trusted:
         print("signature    not checked: pass --key with a public key you trust" if sig is not None
               else "signature    none")
+    for note in notes:
+        print(f"note         {note}")
     for problem in found:
         print(f"FAIL         {problem}")
-    print("OK" if not found else "REJECTED")
+    if found:
+        print("REJECTED")
+    elif trusted:
+        print("OK")
+    else:
+        # without a trusted key the digest is only a checksum: anyone who edits the certificate can recompute it
+        print("OK (digest only: the certificate is consistent with itself, but anyone who edits it can recompute "
+              "its digest. Pass --key to check that a key you trust signed it)")
     return 0 if not found else 1
 
 
-COMMANDS = {"init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
+def _samples(args: argparse.Namespace) -> int:
+    from graft.samples import unpack
+
+    try:
+        count = unpack(args.destination)
+    except (OSError, ValueError) as err:
+        print(f"cannot copy examples: {err}", file=sys.stderr)
+        return 1
+    print(f"Copied {count} files to {args.destination}")
+    return 0
+
+
+def _studio(args: argparse.Namespace) -> int:
+    from importlib.util import find_spec
+
+    from graft.studio import serve
+
+    if not find_spec("cryptography"):
+        print("Studio requires signing. Install graft-sh[sign] or graft-sh[studio].", file=sys.stderr)
+        return 2
+    if args.view == "observatory":
+        return serve()
+    return serve("/studio" if args.view == "refunds" else "/pilot")
+
+
+COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),
+            **dict.fromkeys(("wrap", "replay", "proxy", "mcp-guard", "verify-receipt", "verify-chain"), proxy.command),
+            "audit-policy": audit.command, "harden": hardening.command, "studio": _studio,
+            "simulate": simulation.command,
+            "check-rails": rails.command, "samples": _samples,
+            "init": _init, "status": _status, "rule": _rule, "capture": _capture, "import": _import,
             "scrub": _scrub, "report": _report, "check": _check,
             "verify": _verify, "rebase": _rebase, "log": _log, "show": _show, "models": _models, "export": _export,
             "keygen": _keygen, "sign": _sign, "check-certificate": _check_certificate}
@@ -1078,7 +1303,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.command:
         parser.print_help()
         return 0
+    if args.command == "rebase":
+        args.command_digest = genome.digest(["graft", *argv])
     try:
+        if args.command == "audit-policy":
+            if args.policy:
+                if args.domain != "." or args.sandbox or args.count != 10000:
+                    parser.error("use --policy separately from domain sandbox options")
+                return enterprise.command(args)
+            if args.reference or args.review_sample or args.summary or args.solver != "integer":
+                parser.error("--reference, --review-sample, --summary and --solver z3 require --policy")
         return COMMANDS[args.command](args)
     except ERRORS as err:
         print(f"error: {err}", file=sys.stderr)

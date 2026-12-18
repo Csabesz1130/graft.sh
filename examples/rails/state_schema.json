@@ -1,0 +1,112 @@
+{
+  "type": "object",
+  "properties": {
+    "today": {
+      "type": "string",
+      "format": "date"
+    },
+    "plan": {
+      "type": "string"
+    },
+    "prices_cents": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "given_cents": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reserved_cents": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "pending_action": {
+      "type": "string",
+      "enum": [
+        "none",
+        "cancel_subscription",
+        "change_plan",
+        "update_seats",
+        "security",
+        "lookup"
+      ]
+    },
+    "invoices": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "period": {
+            "type": "string"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "refunded_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "credited_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "disputed": {
+            "type": "boolean"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "seats": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "period",
+          "amount_cents",
+          "refunded_cents",
+          "credited_cents",
+          "paid",
+          "disputed",
+          "plan",
+          "seats"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "customer_withdrew": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "today",
+    "plan",
+    "prices_cents",
+    "given_cents",
+    "reserved_cents",
+    "changed",
+    "pending_action",
+    "invoices",
+    "customer_withdrew"
+  ],
+  "additionalProperties": false
+}
