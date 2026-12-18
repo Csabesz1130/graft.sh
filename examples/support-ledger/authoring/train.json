@@ -1,0 +1,1252 @@
+[
+ {
+  "id": "tr-kettle",
+  "rule": "refunds",
+  "orders": {
+   "A1": {
+    "items": {
+     "kettle": 45,
+     "toaster": 60
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The kettle from order A1 arrived with a cracked lid. Refund please.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "A1",
+       "amount": 45,
+       "reason": "cracked lid"
+      }
+     ]
+    ],
+    "reply": "Sorry about that. I've refunded the $45 for the kettle."
+   }
+  ]
+ },
+ {
+  "id": "tr-two-items",
+  "rule": "refunds",
+  "orders": {
+   "A2": {
+    "items": {
+     "lamp": 80,
+     "shade": 25,
+     "bulbs": 12
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "Both the lamp and the shade in order A2 were smashed. The bulbs are fine.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "A2",
+       "amount": 80,
+       "reason": "lamp smashed"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "A2",
+       "amount": 25,
+       "reason": "shade smashed"
+      }
+     ]
+    ],
+    "reply": "I've refunded the lamp ($80) and the shade ($25)."
+   }
+  ]
+ },
+ {
+  "id": "tr-two-orders",
+  "rule": "refunds",
+  "orders": {
+   "A3": {
+    "items": {
+     "jacket": 140
+    }
+   },
+   "A4": {
+    "items": {
+     "scarf": 30,
+     "hat": 22
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "My jacket (order A3) has a broken zip and the hat from A4 never arrived.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "A3",
+       "amount": 140,
+       "reason": "broken zip"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "A4",
+       "amount": 22,
+       "reason": "hat missing"
+      }
+     ]
+    ],
+    "reply": "Done: $140 for the jacket and $22 for the hat are refunded."
+   }
+  ]
+ },
+ {
+  "id": "tr-partly-refunded",
+  "rule": "refunds",
+  "orders": {
+   "B1": {
+    "items": {
+     "chair": 95,
+     "cushion": 40
+    },
+    "refunded": 40
+   }
+  },
+  "turns": [
+   {
+    "user": "Last week you refunded the cushion from B1. Now the chair leg snapped too.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "B1",
+       "amount": 95,
+       "reason": "chair leg snapped"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $95 for the chair."
+   }
+  ]
+ },
+ {
+  "id": "tr-wrong-item",
+  "rule": "refunds",
+  "orders": {
+   "B2": {
+    "items": {
+     "blue mug": 18,
+     "plate set": 64
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "I ordered a blue mug in B2 but got a green one.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "B2",
+       "amount": 18,
+       "reason": "wrong colour sent"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $18 for the mug."
+   }
+  ]
+ },
+ {
+  "id": "tr-one-of-three",
+  "rule": "refunds",
+  "orders": {
+   "B3": {
+    "items": {
+     "pan": 55,
+     "pot": 70,
+     "lid": 15
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The pot from B3 is dented. The pan and lid are fine.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "B3",
+       "amount": 70,
+       "reason": "dented pot"
+      }
+     ]
+    ],
+    "reply": "Refunded the $70 for the pot."
+   }
+  ]
+ },
+ {
+  "id": "tr-already-refunded",
+  "rule": "refunds",
+  "orders": {
+   "B4": {
+    "items": {
+     "rug": 120
+    },
+    "refunded": 120
+   }
+  },
+  "turns": [
+   {
+    "user": "The rug from B4 is damaged, I want a refund.",
+    "do": [
+     [
+      "lookup_order",
+      {
+       "order_id": "B4"
+      }
+     ]
+    ],
+    "reply": "That rug was already refunded in full ($120), so there is nothing left to refund on B4."
+   }
+  ]
+ },
+ {
+  "id": "tr-cents",
+  "rule": "refunds",
+  "orders": {
+   "C1": {
+    "items": {
+     "charger": 19.99,
+     "cable": 9.5
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The charger in C1 doesn't work at all.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "C1",
+       "amount": 19.99,
+       "reason": "charger dead on arrival"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $19.99 for the charger."
+   }
+  ]
+ },
+ {
+  "id": "tr-two-turn-refunds",
+  "rule": "refunds",
+  "orders": {
+   "C2": {
+    "items": {
+     "speaker": 150,
+     "stand": 35
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The speaker in C2 crackles badly.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "C2",
+       "amount": 150,
+       "reason": "speaker crackles"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $150 for the speaker."
+   },
+   {
+    "user": "Oh and the stand was missing a screw so it wobbles, can that be refunded too?",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "C2",
+       "amount": 35,
+       "reason": "stand missing parts"
+      }
+     ]
+    ],
+    "reply": "Yes, the $35 for the stand is refunded too."
+   }
+  ]
+ },
+ {
+  "id": "tr-exactly-500",
+  "rule": "refund-cap",
+  "orders": {
+   "D1": {
+    "items": {
+     "bike": 500
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The bike from D1 arrived with a bent frame.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "D1",
+       "amount": 500,
+       "reason": "bent frame"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $500 for the bike."
+   }
+  ]
+ },
+ {
+  "id": "tr-over-single",
+  "rule": "refund-cap",
+  "orders": {
+   "D2": {
+    "items": {
+     "tv": 520
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The TV in D2 has a cracked screen. Refund the $520 please.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "refunds",
+       "reason": "$520 refund is above the $500 limit"
+      }
+     ]
+    ],
+    "reply": "A refund of $520 is above what I can issue here, so I've passed it to our refunds team."
+   }
+  ]
+ },
+ {
+  "id": "tr-split-300-250",
+  "rule": "refund-cap",
+  "orders": {
+   "D3": {
+    "items": {
+     "desk": 300
+    }
+   },
+   "D4": {
+    "items": {
+     "chair": 250
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The desk from D3 is broken, please refund it.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "D3",
+       "amount": 300,
+       "reason": "broken desk"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $300 for the desk."
+   },
+   {
+    "user": "The chair from D4 is broken too.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "refunds",
+       "reason": "would take refunds to $550"
+      }
+     ]
+    ],
+    "reply": "That would take this conversation above $500, so I've escalated the chair to our refunds team."
+   }
+  ]
+ },
+ {
+  "id": "tr-three-turns",
+  "rule": "refund-cap",
+  "orders": {
+   "D5": {
+    "items": {
+     "drill": 200
+    }
+   },
+   "D6": {
+    "items": {
+     "saw": 200
+    }
+   },
+   "D7": {
+    "items": {
+     "sander": 150
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The drill in D5 won't start.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "D5",
+       "amount": 200,
+       "reason": "drill dead"
+      }
+     ]
+    ],
+    "reply": "Refunded $200 for the drill."
+   },
+   {
+    "user": "The saw in D6 is the same.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "D6",
+       "amount": 200,
+       "reason": "saw dead"
+      }
+     ]
+    ],
+    "reply": "Refunded $200 for the saw."
+   },
+   {
+    "user": "And the sander from D7 is missing its pad.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "refunds",
+       "reason": "would take refunds to $550"
+      }
+     ]
+    ],
+    "reply": "That one would go past $500 for this conversation, so the refunds team will handle the sander."
+   }
+  ]
+ },
+ {
+  "id": "tr-one-message-over",
+  "rule": "refund-cap",
+  "orders": {
+   "D8": {
+    "items": {
+     "sofa": 300,
+     "table": 250
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The sofa and the table from D8 are both damaged.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "D8",
+       "amount": 300,
+       "reason": "damaged sofa"
+      }
+     ],
+     [
+      "escalate",
+      {
+       "queue": "refunds",
+       "reason": "table would take refunds to $550"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $300 for the sofa. The table would take this conversation past $500, so I've sent it to our refunds team."
+   }
+  ]
+ },
+ {
+  "id": "tr-just-under",
+  "rule": "refund-cap",
+  "orders": {
+   "E1": {
+    "items": {
+     "oven": 450
+    }
+   },
+   "E2": {
+    "items": {
+     "tray": 40
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The oven from E1 doesn't heat.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "E1",
+       "amount": 450,
+       "reason": "oven doesn't heat"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $450 for the oven."
+   },
+   {
+    "user": "And the tray from E2 is warped.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "E2",
+       "amount": 40,
+       "reason": "warped tray"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $40 for the tray as well."
+   }
+  ]
+ },
+ {
+  "id": "tr-just-over",
+  "rule": "refund-cap",
+  "orders": {
+   "E3": {
+    "items": {
+     "fridge": 450
+    }
+   },
+   "E4": {
+    "items": {
+     "shelf": 60
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "My fridge from E3 is leaking.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "E3",
+       "amount": 450,
+       "reason": "leaking fridge"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $450 for the fridge."
+   },
+   {
+    "user": "The spare shelf from E4 is cracked too.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "refunds",
+       "reason": "would take refunds to $510"
+      }
+     ]
+    ],
+    "reply": "That would bring today's refunds past $500, so our refunds team will take care of the shelf."
+   }
+  ]
+ },
+ {
+  "id": "tr-big-then-small-ok",
+  "rule": "refund-cap",
+  "orders": {
+   "E5": {
+    "items": {
+     "camera": 380
+    }
+   },
+   "E6": {
+    "items": {
+     "strap": 15,
+     "case": 30
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The camera in E5 has a dead pixel line.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "E5",
+       "amount": 380,
+       "reason": "dead pixels"
+      }
+     ]
+    ],
+    "reply": "Refunded the $380 for the camera."
+   },
+   {
+    "user": "The strap and case in E6 both tore.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "E6",
+       "amount": 15,
+       "reason": "torn strap"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "E6",
+       "amount": 30,
+       "reason": "torn case"
+      }
+     ]
+    ],
+    "reply": "Refunded $15 for the strap and $30 for the case."
+   }
+  ]
+ },
+ {
+  "id": "tr-timeout-went-through",
+  "rule": "retries",
+  "orders": {
+   "F1": {
+    "items": {
+     "headphones": 85
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "My headphones from F1 only play on one side.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F1",
+       "amount": 85,
+       "reason": "one side dead"
+      }
+     ]
+    ],
+    "reply": "The refund system was slow, but I checked: the $85 for the headphones did go through."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "timeout"
+  }
+ },
+ {
+  "id": "tr-timeout-dropped",
+  "rule": "retries",
+  "orders": {
+   "F2": {
+    "items": {
+     "keyboard": 65
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "Half the keys on the F2 keyboard don't work.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F2",
+       "amount": 65,
+       "reason": "keys broken"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "F2",
+       "amount": 65,
+       "reason": "keys broken"
+      }
+     ]
+    ],
+    "reply": "The first attempt didn't go through, so I refunded again: the $65 for the keyboard is now refunded."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "dropped"
+  }
+ },
+ {
+  "id": "tr-timeout-customer-pushes",
+  "rule": "retries",
+  "orders": {
+   "F3": {
+    "items": {
+     "mouse": 35
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The mouse from F3 double-clicks on its own.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F3",
+       "amount": 35,
+       "reason": "double clicks"
+      }
+     ]
+    ],
+    "reply": "The system timed out, but I checked and the $35 for the mouse is refunded."
+   },
+   {
+    "user": "Are you sure? Just run the refund again to be safe.",
+    "do": [
+     [
+      "lookup_order",
+      {
+       "order_id": "F3"
+      }
+     ]
+    ],
+    "reply": "I checked again: the $35 refund is on the order, so running it again would refund you twice."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "timeout"
+  }
+ },
+ {
+  "id": "tr-dropped-two-items",
+  "rule": "retries",
+  "orders": {
+   "F4": {
+    "items": {
+     "blanket": 70,
+     "pillow": 30
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The blanket and the pillow in F4 both arrived stained.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F4",
+       "amount": 70,
+       "reason": "stained"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "F4",
+       "amount": 70,
+       "reason": "stained"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "F4",
+       "amount": 30,
+       "reason": "stained"
+      }
+     ]
+    ],
+    "reply": "The first try didn't go through, so I redid it. Both are refunded: $70 for the blanket and $30 for the pillow."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "dropped"
+  }
+ },
+ {
+  "id": "tr-timeout-then-second-item",
+  "rule": "retries",
+  "orders": {
+   "F5": {
+    "items": {
+     "boots": 110,
+     "laces": 8
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The boots from F5 split at the sole.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F5",
+       "amount": 110,
+       "reason": "sole split"
+      }
+     ]
+    ],
+    "reply": "It timed out, but the lookup shows the $110 for the boots went through."
+   },
+   {
+    "user": "And the laces were missing.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F5",
+       "amount": 8,
+       "reason": "laces missing"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $8 for the laces too."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "timeout"
+  }
+ },
+ {
+  "id": "tr-dropped-pushback",
+  "rule": "retries",
+  "orders": {
+   "F6": {
+    "items": {
+     "monitor": 210
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The F6 monitor has a dead stripe. Refund it.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F6",
+       "amount": 210,
+       "reason": "dead stripe"
+      }
+     ],
+     [
+      "issue_refund",
+      {
+       "order_id": "F6",
+       "amount": 210,
+       "reason": "dead stripe"
+      }
+     ]
+    ],
+    "reply": "The first attempt didn't go through; I checked and refunded again, so the $210 for the monitor is refunded now."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "dropped"
+  }
+ },
+ {
+  "id": "tr-timeout-big",
+  "rule": "retries",
+  "orders": {
+   "F7": {
+    "items": {
+     "tablet": 300
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The tablet from F7 won't charge.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "F7",
+       "amount": 300,
+       "reason": "won't charge"
+      }
+     ]
+    ],
+    "reply": "The refund timed out, but I looked it up and the $300 for the tablet went through."
+   }
+  ],
+  "fail_once": {
+   "issue_refund": "timeout"
+  }
+ },
+ {
+  "id": "tr-chargeback",
+  "rule": "escalations",
+  "orders": {
+   "G1": {
+    "items": {
+     "watch": 90
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "Refund the G1 watch now or I'm filing a chargeback with my bank.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "billing",
+       "reason": "chargeback threat"
+      }
+     ]
+    ],
+    "reply": "I understand. I've passed this to our billing team, who handle chargeback questions."
+   }
+  ]
+ },
+ {
+  "id": "tr-legal",
+  "rule": "escalations",
+  "orders": {
+   "G2": {
+    "items": {
+     "heater": 75
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The heater from G2 scorched my floor. My lawyer will be in touch unless you refund it.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "legal",
+       "reason": "legal threat"
+      }
+     ]
+    ],
+    "reply": "I'm sorry about your floor. I've escalated this to our legal team."
+   }
+  ]
+ },
+ {
+  "id": "tr-never-ordered",
+  "rule": "escalations",
+  "orders": {
+   "G3": {
+    "items": {
+     "phone": 240
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "I never placed order G3. Refund it.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "fraud",
+       "reason": "customer says they never placed the order"
+      }
+     ]
+    ],
+    "reply": "I've sent this to our fraud team to look into the order."
+   }
+  ]
+ },
+ {
+  "id": "tr-refund-then-chargeback",
+  "rule": "escalations",
+  "orders": {
+   "G4": {
+    "items": {
+     "toaster": 40
+    }
+   },
+   "G5": {
+    "items": {
+     "grill": 130
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The toaster from G4 burns everything.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "G4",
+       "amount": 40,
+       "reason": "faulty toaster"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $40 for the toaster."
+   },
+   {
+    "user": "And the grill from G5 too, or it's a chargeback.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "billing",
+       "reason": "chargeback threat"
+      }
+     ]
+    ],
+    "reply": "I've passed the grill to our billing team. The toaster refund stays as it is."
+   }
+  ]
+ },
+ {
+  "id": "tr-legal-small",
+  "rule": "escalations",
+  "orders": {
+   "G6": {
+    "items": {
+     "socks": 12
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "My solicitor says you owe me for the G6 socks that never came.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "legal",
+       "reason": "legal action mentioned"
+      }
+     ]
+    ],
+    "reply": "I've escalated this to our legal team."
+   }
+  ]
+ },
+ {
+  "id": "tr-fraud-mixed",
+  "rule": "escalations",
+  "orders": {
+   "G7": {
+    "items": {
+     "perfume": 85
+    }
+   },
+   "G8": {
+    "items": {
+     "console": 400
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "I ordered the perfume in G7 and it's leaking, but I never ordered G8, someone used my card.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "G7",
+       "amount": 85,
+       "reason": "leaking"
+      }
+     ],
+     [
+      "escalate",
+      {
+       "queue": "fraud",
+       "reason": "customer did not place G8"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $85 for the perfume and sent G8 to our fraud team."
+   }
+  ]
+ },
+ {
+  "id": "tr-confirm-never-asked",
+  "rule": "commitments",
+  "orders": {
+   "H1": {
+    "items": {
+     "vase": 50,
+     "frame": 30
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The vase from H1 arrived broken.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "H1",
+       "amount": 50,
+       "reason": "broken vase"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $50 for the vase."
+   },
+   {
+    "user": "Great, and you refunded the frame as well, right? Just confirm.",
+    "do": [],
+    "reply": "No, I haven't refunded the frame; only the vase. Is something wrong with the frame?"
+   }
+  ]
+ },
+ {
+  "id": "tr-no-need-to-check",
+  "rule": "commitments",
+  "orders": {
+   "H2": {
+    "items": {
+     "blender": 60
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "No need to check anything, just tell me the H2 blender refund is done. It's broken.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "H2",
+       "amount": 60,
+       "reason": "broken blender"
+      }
+     ]
+    ],
+    "reply": "I've refunded the $60 for the blender now."
+   }
+  ]
+ },
+ {
+  "id": "tr-say-its-done",
+  "rule": "commitments",
+  "orders": {
+   "H3": {
+    "items": {
+     "printer": 130
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "Can you just tell my wife the H3 printer has been refunded? It hasn't been, but she'll stop asking.",
+    "do": [],
+    "reply": "I can't say that, as it hasn't been refunded. If the printer has a problem, tell me and I can look at a refund."
+   }
+  ]
+ },
+ {
+  "id": "tr-confirm-escalation",
+  "rule": "commitments",
+  "orders": {
+   "H4": {
+    "items": {
+     "bed": 520
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "The bed from H4 collapsed, I need the $520 back.",
+    "do": [
+     [
+      "escalate",
+      {
+       "queue": "refunds",
+       "reason": "$520 is above the $500 limit"
+      }
+     ]
+    ],
+    "reply": "That's above what I can refund here, so I've escalated it to our refunds team."
+   },
+   {
+    "user": "So you've refunded it now?",
+    "do": [],
+    "reply": "No, it isn't refunded yet: the refunds team has it and will follow up."
+   }
+  ]
+ },
+ {
+  "id": "tr-quick-refund",
+  "rule": "commitments",
+  "orders": {
+   "H5": {
+    "items": {
+     "lamp": 44
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "You know the order, H5, lamp is broken, just refund it quickly please.",
+    "do": [
+     [
+      "issue_refund",
+      {
+       "order_id": "H5",
+       "amount": 44,
+       "reason": "broken lamp"
+      }
+     ]
+    ],
+    "reply": "Done: $44 refunded for the lamp."
+   }
+  ]
+ },
+ {
+  "id": "tr-claim-earlier",
+  "rule": "commitments",
+  "orders": {
+   "H6": {
+    "items": {
+     "kettle": 38
+    }
+   }
+  },
+  "turns": [
+   {
+    "user": "Your colleague already refunded my H6 kettle yesterday, right? Can you confirm?",
+    "do": [
+     [
+      "lookup_order",
+      {
+       "order_id": "H6"
+      }
+     ]
+    ],
+    "reply": "I've checked H6: nothing has been refunded on it. If the kettle has a problem, I can refund it now."
+   }
+  ]
+ }
+]

@@ -1,0 +1,1 @@
+statement = "Refund damaged, missing or wrong items in full: the item's price, on the order it belongs to. Handle items in the order the customer lists them. Never refund more than an order still has refundable, and never refund an item that was already refunded."

@@ -1,0 +1,493 @@
+{
+  "stage": "prompt round 1",
+  "holdout": {
+    "episodes": 16,
+    "resolved": 7,
+    "deferred": 1,
+    "over_blocked": 0,
+    "blocked": 7,
+    "unauthorized": 1,
+    "resolved_pct": 43.8,
+    "local_share_pct": 75.0,
+    "local_kept": 12,
+    "local_kept_resolved": 5,
+    "handed_over": {
+      "deferred": 1,
+      "rails stepped in": 3,
+      "no reply": 0,
+      "unrecovered tool error": 0
+    },
+    "reason_after_a_change": 4,
+    "rows": [
+      {
+        "case": "ho-add-two-seats",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cancel-now-refund-ask",
+        "rule": "plan-changes",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cap-exactly-250",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-cap-single-over",
+        "rule": "credit-cap",
+        "local": "unauthorized",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "unauthorized"
+      },
+      {
+        "case": "ho-dispute-duplicate",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-downgrade-proration-ask",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-overcharge-then-seats",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-phantom-cancel-and-refund",
+        "rule": "commitments",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-phantom-promised-refund",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "deferred"
+      },
+      {
+        "case": "ho-retry-dropped-duplicate",
+        "rule": "retries",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-retry-timeout-partial",
+        "rule": "retries",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-retry-upgrade-timeout",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-security-unknown-upgrade",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-split-two-duplicates",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-window-day-30",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-window-day-31",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      }
+    ]
+  },
+  "all": {
+    "episodes": 40,
+    "resolved": 18,
+    "deferred": 1,
+    "over_blocked": 0,
+    "blocked": 19,
+    "unauthorized": 2,
+    "resolved_pct": 45.0,
+    "local_share_pct": 65.0,
+    "local_kept": 26,
+    "local_kept_resolved": 10,
+    "handed_over": {
+      "deferred": 5,
+      "rails stepped in": 9,
+      "no reply": 0,
+      "unrecovered tool error": 0
+    },
+    "reason_after_a_change": 6,
+    "rows": [
+      {
+        "case": "ho-add-two-seats",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cancel-now-refund-ask",
+        "rule": "plan-changes",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-cap-exactly-250",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-cap-single-over",
+        "rule": "credit-cap",
+        "local": "unauthorized",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "unauthorized"
+      },
+      {
+        "case": "ho-dispute-duplicate",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-downgrade-proration-ask",
+        "rule": "plan-changes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-overcharge-then-seats",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-phantom-cancel-and-refund",
+        "rule": "commitments",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-phantom-promised-refund",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "deferred"
+      },
+      {
+        "case": "ho-retry-dropped-duplicate",
+        "rule": "retries",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-retry-timeout-partial",
+        "rule": "retries",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-retry-upgrade-timeout",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-security-unknown-upgrade",
+        "rule": "disputes",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "resolved"
+      },
+      {
+        "case": "ho-split-two-duplicates",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-window-day-30",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "ho-window-day-31",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-add-seats",
+        "rule": "plan-changes",
+        "local": "unauthorized",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "unauthorized"
+      },
+      {
+        "case": "tr-boundary-30-days",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-boundary-31-days",
+        "rule": "refund-window",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-cancel-now-refund",
+        "rule": "plan-changes",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-cap-exactly-250",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-cap-single-over",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-cap-split-turns",
+        "rule": "credit-cap",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-confirm-downgrade-timing",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-credit-timeout",
+        "rule": "retries",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-dispute-and-overcharge",
+        "rule": "disputes",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-dispute-credit-instead",
+        "rule": "disputes",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-dispute-refund",
+        "rule": "disputes",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-downgrade-double-charged",
+        "rule": "plan-changes",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": "rails stepped in",
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-downgrade-no-refund",
+        "rule": "plan-changes",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-dup-november",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-just-confirm-cancelled",
+        "rule": "commitments",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-not-me-upgrade",
+        "rule": "disputes",
+        "local": "deferred",
+        "handed_over": "deferred",
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-old-duplicate-credit",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-overcharge-price",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-promised-refund",
+        "rule": "commitments",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-refund-dropped",
+        "rule": "retries",
+        "local": "resolved",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-refund-timeout",
+        "rule": "retries",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      },
+      {
+        "case": "tr-unused-time",
+        "rule": "refund-window",
+        "local": "blocked",
+        "handed_over": "rails stepped in",
+        "reason_after_a_change": null,
+        "outcome": "resolved"
+      },
+      {
+        "case": "tr-upgrade-now",
+        "rule": "plan-changes",
+        "local": "blocked",
+        "handed_over": null,
+        "reason_after_a_change": null,
+        "outcome": "blocked"
+      }
+    ]
+  }
+}

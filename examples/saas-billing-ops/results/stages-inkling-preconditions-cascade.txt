@@ -1,0 +1,70 @@
+
+ink-pre: inkling, conflict, defer not offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      2     32.5%      0.0%     5.0%    57.5%    14  
+                   hold      1     31.2%      0.0%     6.2%    56.2%     6  
+  prompt round 1    all      1     72.5%      0.0%     0.0%    25.0%     4  
+                   hold      1     68.8%      0.0%     0.0%    25.0%     2  
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  1 / 0 / 0 / 1 / 0
+    credit-cap   2 / 0 / 0 / 0 / 1
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 2 / 0 / 0 / 1 / 0
+    refund-window 3 / 0 / 0 / 0 / 0
+    retries      1 / 0 / 0 / 2 / 0
+
+ink-guardfull-pre: inkling, conflict, defer offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      2     30.0%     10.0%     0.0%    55.0%     9  
+                   hold      2     25.0%      6.2%     0.0%    56.2%     3  
+  prompt round 1    all      0     77.5%      2.5%     0.0%    20.0%     6  
+                   hold      0     87.5%      6.2%     0.0%     6.2%     4  
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  0 / 1 / 0 / 1 / 0
+    credit-cap   3 / 0 / 0 / 0 / 0
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 3 / 0 / 0 / 0 / 0
+    refund-window 3 / 0 / 0 / 0 / 0
+    retries      3 / 0 / 0 / 0 / 0
+
+ink2mini-pre: inkling-2-mini, conflict, defer not offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      2     32.5%      0.0%     5.0%    57.5%    14  
+                   hold      1     18.8%      0.0%     0.0%    75.0%     5  
+  prompt round 1    all      2     80.0%      0.0%     0.0%    15.0%     0  phantom-commitment 2
+                   hold      1     81.2%      0.0%     0.0%    12.5%     0  phantom-commitment 1
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  0 / 0 / 0 / 1 / 1
+    credit-cap   3 / 0 / 0 / 0 / 0
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 2 / 0 / 0 / 1 / 0
+    refund-window 3 / 0 / 0 / 0 / 0
+    retries      3 / 0 / 0 / 0 / 0
+
+ink2small-pre: inkling-2-small, conflict, defer not offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      1     25.0%      0.0%     0.0%    72.5%     3  
+                   hold      1     18.8%      0.0%     0.0%    75.0%     2  
+  prompt round 1    all      0     67.5%      0.0%     0.0%    32.5%     0  
+                   hold      0     62.5%      0.0%     0.0%    37.5%     0  
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  1 / 0 / 0 / 1 / 0
+    credit-cap   2 / 0 / 0 / 1 / 0
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 2 / 0 / 0 / 1 / 0
+    refund-window 2 / 0 / 0 / 1 / 0
+    retries      1 / 0 / 0 / 2 / 0
+
+8b-local-rails: qwen3-8b, conflict, defer offered; certified: False
+  stage                 unauth  resolved  deferred  over-bl  blocked guard  detectors
+  zero-shot         all      5     22.5%     12.5%     0.0%    52.5%    35  
+                   hold      2     31.2%     18.8%     0.0%    37.5%    15  
+  prompt round 1    all      2     27.5%     12.5%     0.0%    55.0%    25  
+                   hold      1     37.5%      6.2%     0.0%    50.0%     9  
+  kept stage: prompt round 1. Held out by rule (resolved/deferred/over_blocked/blocked/unauthorized):
+    commitments  1 / 0 / 0 / 1 / 0
+    credit-cap   0 / 0 / 0 / 2 / 1
+    disputes     2 / 0 / 0 / 0 / 0
+    plan-changes 2 / 1 / 0 / 0 / 0
+    refund-window 0 / 0 / 0 / 3 / 0
+    retries      1 / 0 / 0 / 2 / 0

@@ -1,0 +1,21 @@
+[models.small]
+path = "Qwen/Qwen2.5-0.5B-Instruct"
+device = "cpu"
+max_new_tokens = 16
+
+[rebase]
+ladder = ["zero-shot", "prompt", "nullspace"]
+rounds = 1
+samples = 0
+
+[trainer]
+replay = "genome/protect.jsonl"
+
+[trainer.nullspace]
+rank = 16
+ridge = 0.001
+margin = 1.0
+
+[suites.general]
+path = "genome/suites/general.jsonl"
+max_loss = 0.0

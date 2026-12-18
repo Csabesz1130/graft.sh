@@ -15,16 +15,36 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 from graft import verifiers
+from graft.extras import install_hint
 from graft.genome import Unit
 
 
 class RunnerError(Exception):
     pass
+
+
+def split_credentials(url: str) -> tuple[str, str | None]:
+    """The URL without a user:password@ part, and that part (None without one). Credentials in an endpoint URL are
+    sent as an HTTP Basic header instead, and never written into a fingerprint, a certificate or an error."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url, None
+    if "@" not in parts.netloc:
+        return url, None
+    userinfo, _, host = parts.netloc.rpartition("@")
+    return urllib.parse.urlunsplit(parts._replace(netloc=host)), urllib.parse.unquote(userinfo)
+
+
+def public_url(url: str) -> str:
+    """An endpoint URL as it may be shown or recorded: without user:password@."""
+    return split_credentials(url)[0]
 
 
 def render_reply(reply: dict[str, Any]) -> str:
@@ -66,7 +86,8 @@ class Runner:
     concurrency = 1
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
         raise NotImplementedError
 
     def reply(self, unit: Unit, graft: dict[str, Any] | None = None,
@@ -99,6 +120,7 @@ class OpenAI(Runner):
     def __init__(self, name: str, endpoint: str, model: str, api_key: str | None = None,
                  params: dict[str, Any] | None = None, timeout: float = 300.0, concurrency: int = 8,
                  retries: int = 4, template_args: dict[str, Any] | None = None):
+        endpoint, self._userinfo = split_credentials(endpoint)
         self.name, self.endpoint, self.model = name, endpoint.rstrip("/"), model
         self.api_key, self.params, self.timeout = api_key, params or {}, timeout
         self.concurrency, self.retries = concurrency, retries
@@ -108,6 +130,9 @@ class OpenAI(Runner):
         headers = {"Content-Type": "application/json", "User-Agent": "graft"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        elif self._userinfo:
+            import base64
+            headers["Authorization"] = "Basic " + base64.b64encode(self._userinfo.encode("utf-8")).decode("ascii")
         data = json.dumps(body).encode() if body is not None else None
         last = "no attempt made"
         for attempt in range(self.retries + 1):
@@ -127,7 +152,8 @@ class OpenAI(Runner):
         raise RunnerError(last)
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {**self.params, "model": self.model, "messages": messages,
                                 "temperature": temperature, "stream": False}
         if tools:
@@ -136,7 +162,14 @@ class OpenAI(Runner):
             body["seed"] = seed
         if self.template_args:   # vLLM and SGLang pass these to the chat template
             body["chat_template_kwargs"] = {**(body.get("chat_template_kwargs") or {}), **self.template_args}
-        answer = self._request("/chat/completions", body)
+        if tools and tool_choice:
+            # not every backend takes tool_choice: ask with it, and without it if that is refused
+            try:
+                answer = self._request("/chat/completions", {**body, "tool_choice": tool_choice})
+            except RunnerError:
+                answer = self._request("/chat/completions", body)
+        else:
+            answer = self._request("/chat/completions", body)
         try:
             choice = answer["choices"][0]
             reply = verifiers.normalize(choice["message"])
@@ -165,8 +198,10 @@ class Command(Runner):
         self.name, self.argv, self.cwd, self.timeout, self.concurrency = name, argv, cwd, timeout, concurrency
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
-        request = {"messages": messages, "tools": tools, "temperature": temperature, "seed": seed}
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
+        request = {"messages": messages, "tools": tools, "temperature": temperature, "seed": seed,
+                   **({"tool_choice": tool_choice} if tool_choice else {})}
         try:
             done = subprocess.run(self.argv, input=json.dumps(request), text=True, capture_output=True,
                                   timeout=self.timeout, cwd=self.cwd, check=False)
@@ -189,6 +224,7 @@ TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 def parse_generated(text: str) -> dict[str, Any]:
     """Generated text as a reply: <tool_call>{"name", "arguments"}</tool_call> blocks become tool calls."""
     calls = []
+    text = verifiers.THINK.sub("", text)     # a tool call the model only considered in its reasoning is not made
     for block in TOOL_CALL.findall(text):
         try:
             call = json.loads(block)
@@ -200,7 +236,7 @@ def parse_generated(text: str) -> dict[str, Any]:
 
 
 class HF(Runner):
-    """Weights loaded in this process. Needs `pip install 'graft-sh[train]'`."""
+    """Weights loaded in this process. Needs the `train` extra (graft.extras.install_hint)."""
 
     def __init__(self, name: str, path: str, adapter: str | None = None, max_new_tokens: int = 512,
                  device: str | None = None, template_args: dict[str, Any] | None = None):
@@ -217,7 +253,7 @@ class HF(Runner):
                 from transformers import AutoModelForCausalLM, AutoTokenizer
             except ImportError as err:
                 raise RunnerError("the hf runner needs torch and transformers: "
-                                  "pip install 'graft-sh[train]'") from err
+                                  + install_hint("train")) from err
             tokenizer = AutoTokenizer.from_pretrained(self.path)
             device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
             dtype = {dtype_argument(): torch.bfloat16 if device == "cuda" else torch.float32}
@@ -233,7 +269,8 @@ class HF(Runner):
         return self._loaded
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
-                 temperature: float = 0.0, seed: int | None = None) -> dict[str, Any]:
+                 temperature: float = 0.0, seed: int | None = None,
+                 tool_choice: str | None = None) -> dict[str, Any]:
         with self._lock:
             torch, tokenizer, model = self._load()
             if seed is not None:

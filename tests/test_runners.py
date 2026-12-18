@@ -2,11 +2,14 @@ import json
 import sys
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from graft import runners
 from graft.genome import Unit
+from tests.support import mock_module
+
+Server = mock_module().Server   # an HTTP server that skips the slow host-name lookup on macOS
 
 
 class Scripted(BaseHTTPRequestHandler):
@@ -35,7 +38,7 @@ def completion(message):
 class OpenAIRunner(unittest.TestCase):
     def setUp(self):
         Scripted.queue, Scripted.seen = [], []
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Scripted)
+        self.server = Server(("127.0.0.1", 0), Scripted)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -67,6 +70,21 @@ class OpenAIRunner(unittest.TestCase):
                                      "template_args": {"enable_thinking": False}}, Path.cwd())
         runner.complete([{"role": "user", "content": "hi"}])
         self.assertEqual(Scripted.seen[1][2]["chat_template_kwargs"], {"enable_thinking": False})
+
+    def test_credentials_in_the_endpoint_url_stay_out_of_fingerprints_and_errors(self):
+        # a fake user and password, sent as a Basic header and never recorded
+        endpoint = self.endpoint.replace("http://", "http://fakeuser:fake-pass-123@")
+        Scripted.queue = [(200, completion({"content": "ok"})), (404, {"error": "no such model"})]
+        runner = runners.OpenAI("m", endpoint, "org/model", retries=0)
+        self.assertEqual(runner.complete([{"role": "user", "content": "hi"}])["content"], "ok")
+        self.assertEqual(Scripted.seen[0][1]["Authorization"], "Basic ZmFrZXVzZXI6ZmFrZS1wYXNzLTEyMw==")
+        self.assertNotIn("fake-pass-123", json.dumps(runner.fingerprint()))
+        with self.assertRaises(runners.RunnerError) as caught:
+            runner.complete([{"role": "user", "content": "hi"}])
+        self.assertNotIn("fake-pass-123", str(caught.exception))
+        self.assertIn("127.0.0.1", str(caught.exception))
+        self.assertEqual(runners.public_url("https://u:p@host.example/v1"), "https://host.example/v1")
+        self.assertEqual(runners.public_url("https://host.example/v1"), "https://host.example/v1")
 
     def test_retries_server_errors_but_not_client_errors(self):
         Scripted.queue = [(503, {"error": "busy"}), (200, completion({"content": "ok"}))]

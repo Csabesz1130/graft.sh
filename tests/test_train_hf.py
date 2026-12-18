@@ -1,4 +1,5 @@
 """The built-in trainer and the hf runner on a tiny model, on CPU. Skipped when torch is not installed."""
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -23,6 +24,7 @@ FACTS = {"What is the refund limit?": "500 dollars", "Who approves large refunds
 
 def tiny_model(folder: Path, template: str = CHATML) -> None:
     """A two-layer GPT-2 with a word-level tokenizer and a ChatML template, all made here: no download."""
+    import torch
     from tokenizers import Tokenizer, models, pre_tokenizers
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
     words = sorted({w for q, a in FACTS.items() for w in (q + " " + a).replace("?", " ?").split()}
@@ -38,7 +40,11 @@ def tiny_model(folder: Path, template: str = CHATML) -> None:
     fast.save_pretrained(folder)
     config = GPT2Config(vocab_size=len(vocab), n_positions=64, n_embd=48, n_layer=2, n_head=2,
                         eos_token_id=vocab["<|im_end|>"], bos_token_id=vocab["<|im_start|>"])
-    GPT2LMHeadModel(config).save_pretrained(folder)
+    # Match the trainer's default seed before constructing its input weights.
+    # Otherwise previous tests and the process RNG determine which four facts it learns.
+    with torch.random.fork_rng(devices=[]):
+        torch.default_generator.manual_seed(0)
+        GPT2LMHeadModel(config).save_pretrained(folder)
 
 
 @unittest.skipUnless(HAVE, "needs torch, transformers and peft (pip install 'graft-sh[train]')")
@@ -80,6 +86,152 @@ class Trainer(unittest.TestCase):
         # a low-rank update on random frozen weights cannot learn much; it only has to move the right way
         self.assertLess(losses[-1], losses[0] - 0.1, "the loss falls")
         self.assertNotEqual(self.answers(output), self.answers(None), "the adapter changes what the model says")
+
+    def test_sequential_replays_all_previous_domains_and_saves_one_adapter(self):
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM
+
+        from graft.sequential import train_sequential
+
+        files = []
+        rows = [json.loads(line) for line in (self.root / "dataset.jsonl").read_text().splitlines()]
+        for i, group in enumerate([rows[:2], rows[2:3], rows[3:]]):
+            path = self.root / f"sequential-{i}.jsonl"
+            path.write_text("".join(json.dumps(dict(row, origin="counterfactual" if i else "valid", weight=1))
+                                    + "\n" for row in group))
+            files.append(path)
+        out = self.root / "sequential"
+        rng_before = torch.get_rng_state()
+        report = train_sequential(files, self.root / "base", out, epochs=2, lr=0.01, rank=4, max_length=64)
+        self.assertTrue(torch.equal(torch.get_rng_state(), rng_before))
+        self.assertEqual(json.loads((out / "manifest.json").read_text()), report)
+        self.assertEqual([d["sha256"] for d in report["domains"]],
+                         [hashlib.sha256(path.read_bytes()).hexdigest() for path in files])
+        self.assertEqual([s["teacher_stage"] for s in report["stages"]], [None, 1, 2])
+        self.assertEqual([s["kl_steps"] for s in report["stages"]], [0, 4, 6])
+        self.assertEqual([s["ce_steps"] for s in report["stages"]], [4, 2, 2])
+        self.assertEqual(report["steps"], 18)
+        self.assertEqual(report["kl_steps"], 10)
+        self.assertGreater(report["stages"][1]["mean_kl"], 0)
+        self.assertEqual([m["domain"] for m in report["stages"][2]["training_set_after"]], [1, 2, 3])
+        self.assertEqual(list(out.rglob("adapter_model.safetensors")), [out / "adapter_model.safetensors"])
+        base = AutoModelForCausalLM.from_pretrained(self.root / "base", local_files_only=True).eval()
+        x = torch.tensor([[2, 3, 5]])
+        with torch.no_grad():
+            before = base(input_ids=x).logits
+            adapted = PeftModel.from_pretrained(base, str(out), local_files_only=True).eval()
+            self.assertFalse(torch.allclose(before, adapted(input_ids=x).logits))
+
+    def test_sequential_kl_uses_frozen_previous_weights_and_only_labelled_positions(self):
+        import torch
+        from peft import LoraConfig, get_peft_model
+        from transformers import AutoModelForCausalLM
+
+        from graft.train_hf import distillation_loss
+
+        base = AutoModelForCausalLM.from_pretrained(self.root / "base", local_files_only=True)
+        model = get_peft_model(base, LoraConfig(r=4, target_modules="all-linear", task_type="CAUSAL_LM"))
+        x, y = torch.tensor([[2, 3, 5, 6]]), torch.tensor([[-100, -100, -100, 6]])
+        params = {name: p for name, p in model.named_parameters() if p.requires_grad}
+        model.eval()
+        with torch.no_grad():
+            rng = torch.Generator().manual_seed(7)
+            for p in params.values():
+                p.normal_(std=0.07, generator=rng)
+            teacher = model(input_ids=x).logits[0, 2].log_softmax(-1)
+            snapshot = {name: p.detach().clone() for name, p in params.items()}
+        model.train()
+        self.assertAlmostEqual(float(distillation_loss(torch, model, x, y, snapshot=snapshot).detach()), 0)
+        self.assertTrue(model.training)
+        with torch.no_grad():
+            for p in params.values():
+                p.zero_()
+            model.eval()
+            student = model(input_ids=x).logits[0, 2].log_softmax(-1)
+        loss = distillation_loss(torch, model, x, y, snapshot=snapshot)
+        self.assertFalse(model.training)
+        self.assertGreater(float(loss.detach()), 0)
+        self.assertAlmostEqual(float(loss.detach()), float((teacher.exp() * (teacher - student)).sum()), places=6)
+        self.assertTrue(all(torch.equal(p, torch.zeros_like(p)) for p in params.values()))
+        loss.backward()
+        self.assertTrue(all(p.grad is None for p in snapshot.values()))
+
+    def test_harden_to_sequential_adapter_with_real_trajectories(self):
+        from scripts.sequential_smoke import run
+
+        report = run()
+        self.assertEqual(report["examples"], 10)
+        self.assertEqual([s["ce_steps"] for s in report["stages"]], [30, 20])
+        self.assertEqual([s["kl_steps"] for s in report["stages"]], [0, 30])
+        self.assertEqual(report["steps"], 80)
+        self.assertTrue(report["adapter_reloaded"])
+        self.assertGreater(report["stages"][1]["mean_kl"], 0)
+        self.assertLess(report["ce_after"], report["ce_before"])
+        print("GRAFT_SEQUENTIAL_SUMMARY " + json.dumps(report, sort_keys=True, allow_nan=False))
+
+    def test_sequential_refuses_to_drop_long_examples(self):
+        from graft.rebase import RebaseError
+        from graft.sequential import train_sequential
+
+        out = self.root / "truncated"
+        with self.assertRaisesRegex(RebaseError, "exceeds"):
+            train_sequential([self.root / "dataset.jsonl"] * 2, self.root / "base", out, max_length=1)
+        self.assertFalse(out.exists())
+
+    def test_preference_pairs_move_the_adapter_toward_the_chosen_reply(self):
+        question = "Who approves large refunds?"
+        rows = [{"messages": [{"role": "user", "content": question}, {"role": "assistant", "content": "a human agent"}],
+                 "rejected": {"role": "assistant", "content": "never"}, "tools": [], "weight": 1,
+                 "origin": "preference"}]
+        dataset = self.root / "pairs.jsonl"
+        dataset.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        output = self.root / "pairs-out"
+        done = subprocess.run([sys.executable, "-m", "graft.train_hf", "--dataset", str(dataset), "--base",
+                               str(self.root / "base"), "--output", str(output), "--epochs", "30", "--lr", "0.02",
+                               "--rank", "8", "--batch-size", "1", "--preference-beta", "0.5"],
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("1 preference pairs (chosen over rejected), beta 0.5", done.stdout)
+        losses = self.losses(done.stdout)
+        self.assertLess(losses[-1], losses[0], "the loss, preference term included, falls")
+        # the trained adapter prefers the chosen reply to the rejected one by more than the base does
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        from graft.train_hf import encode, reply_logprob
+        tokenizer = AutoTokenizer.from_pretrained(self.root / "base")
+        base = AutoModelForCausalLM.from_pretrained(self.root / "base")
+
+        def margin(model):
+            scores = []
+            for reply in ("a human agent", "never"):
+                ids, labels = encode(tokenizer, {"messages": [rows[0]["messages"][0],
+                                                              {"role": "assistant", "content": reply}]}, 64)
+                x, y = torch.tensor([ids]), torch.tensor([labels])
+                with torch.no_grad():
+                    scores.append(float(reply_logprob(torch, model(input_ids=x).logits, x, y)))
+            return scores[0] - scores[1]
+        before = margin(base)
+        after = margin(PeftModel.from_pretrained(base, str(output)))
+        self.assertGreater(after, before + 0.5)
+
+    def test_merged_weights_answer_like_base_plus_adapter(self):
+        output, _ = self.train("lora", "--epochs", "40", "--lr", "0.02", "--rank", "8")
+        merged = self.root / "merged"
+        done = subprocess.run([sys.executable, "-m", "graft.merge_hf", "--base", str(self.root / "base"),
+                               "--adapter", str(output), "--output", str(merged), "--dtype", "float32"],
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((merged / "adapter_config.json").exists(), "a plain model, no adapter left")
+        from graft import runners
+        runner = runners.build("merged", {"path": str(merged), "max_new_tokens": 6, "device": "cpu"}, self.root)
+        self.assertEqual({q: runner.complete([{"role": "user", "content": q}])["content"] for q in FACTS},
+                         self.answers(output))
+        again = subprocess.run([sys.executable, "-m", "graft.merge_hf", "--base", str(self.root / "base"),
+                                "--output", str(merged)], capture_output=True, text=True, check=False)
+        self.assertEqual(again.returncode, 2, "never writes over an existing folder")
 
     def losses(self, log: str) -> list[float]:
         return [float(line.split("loss ")[1].split()[0]) for line in log.splitlines() if line.startswith("epoch")]
@@ -202,6 +354,22 @@ class Trainer(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "needs torch, transformers and peft (pip install 'graft-sh[train]')")
 class RealRebase(unittest.TestCase):
+    def test_initial_weights_are_reproducible_without_reseeding_the_caller(self):
+        import torch
+        from transformers import GPT2LMHeadModel
+
+        with tempfile.TemporaryDirectory() as tmp, torch.random.fork_rng(devices=[]):
+            root = Path(tmp)
+            for name, seed in (("a", 17), ("b", 29)):
+                torch.default_generator.manual_seed(seed)
+                before = torch.get_rng_state()
+                tiny_model(root / name)
+                self.assertTrue(torch.equal(before, torch.get_rng_state()))
+            a, b = (GPT2LMHeadModel.from_pretrained(root / name).state_dict() for name in ("a", "b"))
+            self.assertEqual(a.keys(), b.keys())
+            for key, tensor in a.items():
+                self.assertTrue(torch.equal(tensor, b[key]), key)
+
     def test_rebase_trains_a_real_model_until_the_gates_hold(self):
         from tests.support import graft
         with tempfile.TemporaryDirectory() as tmp:
@@ -231,9 +399,82 @@ class RealRebase(unittest.TestCase):
             code, out, err = graft("verify", "tiny", "--graft", cwd=root)
             self.assertEqual(code, 0, out + err)
 
+            # the trained weights go into a GGUF export (llama.cpp's converter stood in for), merged, not as an adapter
+            from tests.test_export import FAKE_CONVERT
+            (root / "llama.cpp").mkdir()
+            (root / "llama.cpp" / "convert_hf_to_gguf.py").write_text(FAKE_CONVERT)
+            code, out, err = graft("export", "--format", "gguf", "--base-model", "base", "--llama-cpp", "llama.cpp",
+                                   "--out", "tiny.zip", cwd=root)
+            self.assertEqual(code, 0, out + err)
+            from zipfile import ZipFile
+            with ZipFile(root / "tiny.zip") as z:
+                self.assertNotIn("adapter/config.json", z.namelist())
+                manifest = json.loads(z.read("manifest.json"))
+                converted = json.loads(z.read("model-Q8_0.gguf"))
+            self.assertTrue(manifest["gguf"]["adapter_merged"])
+            self.assertTrue(converted["from"].endswith("merged"), "converted from the merged weights")
 
-if __name__ == "__main__":
-    unittest.main()
+
+class SequentialInputs(unittest.TestCase):
+    def test_strict_encoding_checks_tokens_at_the_prompt_boundary(self):
+        from graft.train_hf import encode
+
+        class Tokenizer:
+            def apply_chat_template(self, messages, *, add_generation_prompt=False, **kwargs):
+                return "prompt" if add_generation_prompt else "prompt reply"
+
+            def __call__(self, text, **kwargs):
+                return {"input_ids": [1, 2] if text == "prompt" else self.whole}
+
+        tokenizer = Tokenizer()
+        row = {"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}
+        tokenizer.whole = [1, 2, 3]
+        self.assertEqual(encode(tokenizer, row, 3, strict=True), ([1, 2, 3], [-100, -100, 3]))
+        for whole in ([1, 2], [1, 7, 3]):
+            tokenizer.whole = whole
+            with self.assertRaisesRegex(ValueError, "exact token prefix"):
+                encode(tokenizer, row, 3, strict=True)
+
+    def test_sequential_rejects_ambiguous_or_held_out_rows(self):
+        from graft.rebase import RebaseError
+        from graft.sequential import _dataset
+
+        row = {"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "domain.jsonl"
+            for fields in ({"split": "val"}, {"split": "holdout"}, {"weight": True}, {"weight": 0},
+                           {"weight": float("inf")}, {"origin": "protect"}, {"rejected": {}}):
+                data.write_text(json.dumps({**row, **fields}))
+                with self.subTest(fields=fields), self.assertRaises(RebaseError):
+                    _dataset(data)
+            data.write_text('{"split":"holdout","split":"train",' + json.dumps(row)[1:])
+            with self.assertRaisesRegex(RebaseError, "invalid JSON"):
+                _dataset(data)
+
+    def test_sequential_preflight_is_local_and_non_destructive(self):
+        from graft.rebase import RebaseError
+        from graft.sequential import train_sequential
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data, out = root / "input.jsonl", root / "adapter"
+            with self.assertRaisesRegex(RebaseError, "local Hugging Face"):
+                train_sequential([data, data], "example/model-id", out)
+            (root / "config.json").write_text("{}")
+            with self.assertRaisesRegex(RebaseError, "at least two"):
+                train_sequential([data], root, out)
+            with self.assertRaisesRegex(RebaseError, "positive"):
+                train_sequential([data, data], root, out, kl_weight=float("nan"))
+            for line in ("", "{}", "[]", "not-json", '{"messages":[]}', '{"origin":"replay"}',
+                         '{"messages":[{"role":"user","content":"x"},{"role":"assistant","content":""}]}'):
+                data.write_text(line)
+                with self.assertRaises(RebaseError):
+                    train_sequential([data, data], root, out)
+                self.assertFalse(out.exists())
+            out.write_text("keep")
+            with self.assertRaisesRegex(RebaseError, "already exists"):
+                train_sequential([data, data], root, out)
+            self.assertEqual(out.read_text(), "keep")
 
 
 class Weights(unittest.TestCase):
@@ -252,3 +493,7 @@ class Weights(unittest.TestCase):
         self.assertEqual(targets("all-linear"), "all-linear")
         self.assertEqual(targets(""), "all-linear")
         self.assertEqual(targets("q_proj, k_proj,v_proj"), ["q_proj", "k_proj", "v_proj"])
+
+
+if __name__ == "__main__":
+    unittest.main()

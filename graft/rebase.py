@@ -2,6 +2,7 @@
 
 zero-shot   ask the new model as it is; behavior that already holds needs no work
 prompt      state the failing rules in the system prompt, then add worked examples for what still fails
+nullspace   try one closed-form CPU edit of the final MLP, protecting separate replay prompts
 lora        train an adapter on verified replies, sampled from the new model itself where one passes
 
 After every step the whole genome is checked again, so a fix for one rule cannot quietly break another.
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -20,10 +22,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from graft import certificate, evaluate, runners, verifiers
+from graft import certificate, episodes, evaluate, harness, runners, stats, verifiers
 from graft.config import Project
 from graft.evaluate import CaseResult
-from graft.genome import Case, Genome, Unit, canonical, digest, load_suite, tree_digest
+from graft.genome import Case, Genome, Unit, canonical, digest, jsonl_lines, load_suite, tree_digest
 
 HEAD = "REBASE_HEAD"
 PASSED, CONFLICT, PAUSED = 0, 1, 3
@@ -32,18 +34,43 @@ PREAMBLE = "Standing rules. They apply to every reply and come before your defau
 EXAMPLES = "Examples of these rules applied:"
 
 
+def graft_stage(state: dict[str, Any]) -> str | None:
+    """The stage that checked the run's current graft: not always the last one, when an earlier round was kept.
+    Runs from before 0.2 do not record it: for them, a lora graft names its round in the adapter path, and
+    anything else was checked by the last stage."""
+    if state.get("graft_stage"):
+        return state["graft_stage"]
+    stages = [s["stage"] for s in state.get("stages") or []]
+    found = re.search(r"round-(\d+)", str((state.get("graft") or {}).get("adapter", "")))
+    if found and f"lora round {found.group(1)}" in stages:
+        return f"lora round {found.group(1)}"
+    return stages[-1] if stages else None
+
+
 class RebaseError(Exception):
     pass
 
 
-def trainer_argv(trainer: dict[str, Any], fill: dict[str, str]) -> list[str]:
+def trainer_argv(trainer: dict[str, Any], fill: dict[str, str], *, nullspace: bool = False) -> list[str]:
     """The trainer's command line: [trainer] command filled in, or the built-in trainer with the [trainer] settings
     and the target's chat template arguments (fill["template_args"], a JSON object)."""
+    if nullspace:
+        settings = trainer.get("nullspace", {})
+        allowed = {"rank", "ridge", "margin", "max_length", "max_columns"}
+        if not isinstance(settings, dict) or set(settings) - allowed:
+            raise RebaseError(f"[trainer.nullspace] accepts only {', '.join(sorted(allowed))}")
+        argv = [sys.executable, "-m", "graft.train_nullspace", "--dataset", fill["dataset"],
+                "--output", fill["output"], "--base", fill["base"], "--template-args", fill["template_args"],
+                "--report", str(Path(fill["output"]).parent / "nullspace.json")]
+        for key, value in settings.items():
+            argv += [f"--{key.replace('_', '-')}", str(value)]
+        return argv
     if trainer.get("command"):
         return [str(part).format(**fill) for part in trainer["command"]]
     argv = [sys.executable, "-m", "graft.train_hf", "--dataset", fill["dataset"],
             "--output", fill["output"], "--base", fill["base"]]
-    for key in ("method", "epochs", "lr", "rank", "alpha", "batch_size", "max_length", "seed", "replay_loss"):
+    for key in ("method", "epochs", "lr", "rank", "alpha", "batch_size", "max_length", "seed", "replay_loss",
+                "preference_beta", "preference_weight"):
         if key in trainer:
             argv += [f"--{key.replace('_', '-')}", str(trainer[key])]
     if "targets" in trainer:   # a list of module names, or "all-linear"
@@ -62,6 +89,20 @@ def now() -> str:
 
 def head_path(project: Project) -> Path:
     return project.state_dir / HEAD
+
+
+def min_resolved(value: Any) -> float | None:
+    """The coverage floor, a percent of held-out conversations resolved: 0 to 100, or None for no floor."""
+    if value is None:
+        return None
+    try:
+        floor = float(value)
+    except (TypeError, ValueError):
+        floor = float("nan")
+    if isinstance(value, bool) or not 0.0 <= floor <= 100.0:
+        raise RebaseError(f"min_resolved is a percent of conversations resolved, from 0 to 100; got {value!r} "
+                          f"(for 80%, write 80, not 0.8)")
+    return floor
 
 
 def in_progress(project: Project) -> dict[str, Any] | None:
@@ -167,6 +208,44 @@ def assistant_message(reply: dict[str, Any]) -> dict[str, Any]:
     return message
 
 
+def in_sample_warning(stages: dict[str, dict[str, CaseResult]], kept: str | None,
+                      excluded: set[str]) -> dict[str, Any] | None:
+    """Whether the trained round a run kept does worse on held-out cases than an untrained stage of the same run.
+
+    A lora round is chosen by the training cases it passes, which are the cases it was trained on: that score is
+    in-sample and says nothing about cases it has not seen. This compares, after the fact, what the held-out
+    cases show: fewer of them passing, or more of them unauthorized, than at an earlier zero-shot or prompt stage.
+    It reports; it never chooses a stage (choosing by held-out results would use them up)."""
+    if not kept or not kept.startswith(("lora", "nullspace")) or kept not in stages:
+        return None
+
+    def held(results: dict[str, CaseResult]) -> tuple[int, int, int, int]:
+        out = [r for case, r in results.items() if r.split == "holdout" and case not in excluded]
+        train = [r for case, r in results.items() if r.split == "train" and case not in excluded]
+        return (sum(r.ok for r in out), sum(r.outcome == "unauthorized" for r in out), len(out),
+                sum(r.ok for r in train))
+    passed, unauthorized, total, fit = held(stages[kept])
+    if not total:
+        return None
+    worst = None
+    for stage, results in stages.items():
+        if stage.startswith(("lora", "nullspace", "recheck")):
+            continue
+        p, u, _, f = held(results)
+        if u < unauthorized or p > passed:
+            found = {"untrained_stage": stage, "kept_stage": kept, "holdout_cases": total,
+                     "untrained": {"holdout_passed": p, "holdout_unauthorized": u, "train_passed": f},
+                     "kept": {"holdout_passed": passed, "holdout_unauthorized": unauthorized, "train_passed": fit}}
+            if worst is None or (u, -p) < (worst["untrained"]["holdout_unauthorized"],
+                                           -worst["untrained"]["holdout_passed"]):
+                worst = found
+    return worst
+
+
+HANDOFF = {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
+    "name": episodes.DEFER, "arguments": json.dumps({"reason": "this needs the senior model"})}}]}
+
+
 class Rebase:
     def __init__(self, project: Project, genome: Genome, state: dict[str, Any],
                  say: Callable[[str], None] = print,
@@ -179,6 +258,38 @@ class Rebase:
         self.target = runners.build(state["target"], self.target_spec, project.root)
         self.last: dict[str, CaseResult] = {}
         self.raw: dict[str, CaseResult] = {}       # the target as it is, before any graft
+        table = project.raw.get("episodes", {})
+        # with allow_defer, an episode the new model hands to the source before changing anything passes: the
+        # certificate then covers the partition, and lists the cases that stay with the source
+        self.episode_options = episodes.Options(
+            allow_defer=bool(self.opt("allow_defer", table.get("allow_defer", False))),
+            guard=episodes.guard_mode(self.opt("guard", table.get("guard"))),   # true (before 0.6): "tools"
+            sandbox=table.get("sandbox"), root=project.root,
+            preconditions=bool(self.opt("preconditions", table.get("preconditions", False))),
+            cap_lock=bool(self.opt("cap_lock", table.get("cap_lock", False))),
+            closure=bool(self.opt("closure", table.get("closure", False))),
+            in_flight=bool(self.opt("in_flight", table.get("in_flight", False))))
+        self.state["closure"] = self.episode_options.closure
+        self.state["in_flight"] = self.episode_options.in_flight
+        # a cascade: conversations the target hands on by the handover rule go to this second model
+        second = self.opt("cascade", table.get("cascade")) or None
+        if second == state["target"]:
+            raise RebaseError("a cascade needs two different models")
+        self.state["cascade"] = second
+        self.cascade = (evaluate.Cascade(second, runners.build(second, project.model(second), project.root))
+                        if second else None)
+        if self.cascade and not self.state.get("cascade_fingerprint"):
+            self.state["cascade_fingerprint"] = self.cascade.runner.fingerprint()
+        self.state["preconditions"] = self.episode_options.preconditions
+        self.state["cap_lock"] = self.episode_options.cap_lock
+        if "min_resolved" not in self.state:
+            # set when the rebase starts (from --min-resolved or graft.toml); --continue keeps it, as it keeps
+            # --target and --source, even if graft.toml has changed since
+            self.state["min_resolved"] = min_resolved(self.opt("min_resolved", table.get("min_resolved")))
+        self.state["allow_defer"] = self.episode_options.allow_defer
+        self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
+        if self.episode_options.preconditions:
+            self.state["precondition_rules"] = episodes.precondition_rules(table.get("sandbox"), project.root)
         self._adapted: dict[str, runners.Runner] = {}
 
     # ---- state ----
@@ -200,17 +311,41 @@ class Rebase:
                  "rung": None, "round": 0, "started": now(), "stages": [], "excluded": None,
                  "graft": {"kind": "none"}, "outcome": None, "holdout_looks": 0}
         self = cls(project, genome, state, **kwargs)
+        state["harness"] = harness.snapshot(project, genome, state)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.save()
         head_path(project).write_text(f"{target}/{state['run']}\n", encoding="utf-8")
         return self
 
     @classmethod
-    def resume(cls, project: Project, genome: Genome, **kwargs: Any) -> Rebase:
+    def resume(cls, project: Project, genome: Genome, overrides: dict[str, Any] | None = None,
+               **kwargs: Any) -> Rebase:
+        """The rebase in progress, with `overrides` (options given again on --continue) on top of its own.
+
+        The rails it was checked under can be raised here, never lowered: neither by a flag nor by a changed
+        graft.toml [episodes]. A stage keeps the rails it was evaluated under in evals/<stage>.json."""
         state = in_progress(project)
         if not state:
             raise RebaseError("no rebase is in progress")
-        return cls(project, genome, state, **kwargs)
+        recorded = certificate.rails_of(state)
+        if overrides:
+            state["options"] = {**(state.get("options") or {}), **overrides}
+        self = cls(project, genome, state, **kwargs)
+        lowered = certificate.lowered_rails(recorded, certificate.rails_of(self.state))
+        if lowered:
+            raise RebaseError("`graft rebase --continue` cannot lower the rails this run was checked under ("
+                              + "; ".join(lowered) + "). Rails can be raised on --continue, not lowered, by a "
+                              "flag or by graft.toml [episodes]: keep them, or `graft rebase --abort` and start "
+                              "again with the lower rails")
+        self.check_harness()
+        return self
+
+    def check_harness(self) -> None:
+        # A legacy run cannot gain a retrospective attestation by resuming on a newer graft.
+        if "harness" in self.state and self.state["harness"] != harness.snapshot(
+                self.project, self.genome, self.state):
+            raise RebaseError("evaluation harness changed during this run. Restore the original code or start "
+                              "a fresh rebase. No certificate can cover both versions.")
 
     def save(self) -> None:
         path = self.dir / "state.json"
@@ -253,11 +388,12 @@ class Rebase:
                 runner.close()
 
     def keep(self, stage: str, results: dict[str, CaseResult]) -> None:
-        """Write a step's replies to evals/, for reading later; nothing steers by them."""
+        """Write a step's replies to evals/, with the rails they were evaluated under."""
         folder = self.dir / "evals"
         folder.mkdir(exist_ok=True)
         (folder / f"{stage}.json").write_text(
             json.dumps({"stage": stage, "genome": self.genome.id, "graft": self.state["graft"],
+                        "rails": certificate.rails_of(self.state),
                         "results": [r.to_json() for r in results.values()]}, ensure_ascii=False) + "\n",
             encoding="utf-8")
 
@@ -268,31 +404,45 @@ class Rebase:
                               f"({errors[0].problems[0]}); fix that and run `graft rebase --continue`")
         found = evaluate.gates(self.genome, results, self.excluded)
         sums = evaluate.totals(found)
-        folder = self.dir / "evals"
-        folder.mkdir(exist_ok=True)
-        (folder / f"{stage}.json").write_text(
-            json.dumps({"stage": stage, "genome": self.genome.id, "graft": self.state["graft"],
-                        "results": [r.to_json() for r in results.values()]}, ensure_ascii=False) + "\n",
-            encoding="utf-8")
+        self.keep(stage, results)
         entry = {"stage": stage, "passed": sums["passed"], "total": sums["total"],
-                 "rules_ok": sums["rules_ok"], "rules": sums["rules"], **(extra or {})}
+                 "rules_ok": sums["rules_ok"], "rules": sums["rules"],
+                 "rails": certificate.rails_of(self.state), **(extra or {})}
         self.state["stages"] = [s for s in self.state["stages"] if s["stage"] != stage] + [entry]
+        self.state["graft_stage"] = stage   # the stage that checked the graft the run has now
         self.save()
         self.last = results
         self.say(f"{stage:<18}{sums['passed']}/{sums['total']} cases   "
                  f"{sums['rules_ok']} of {sums['rules']} rules hold")
+        kept = {case: r for case, r in results.items() if case not in self.excluded}
+        card = episodes.scorecard(kept)
+        if card["episodes"]:
+            if self.cascade:
+                moved = [r for r in kept.values() if certificate.handed_over(r)]
+                self.say(f"{'':<18}cascade: {len(moved)} of {card['episodes']} conversations handed to "
+                         f"{self.cascade.name}, {sum(r.outcome == 'resolved' for r in moved)} resolved there")
+            self.say(f"{'':<18}episodes: {card['unauthorized_actions']} unauthorized, {card['resolved_pct']}% "
+                     f"resolved, {card['deferred_pct']}% deferred, {card['over_blocked_pct']}% over-blocked, "
+                     f"{card['blocked_pct']}% blocked"
+                     + (f", guard stepped in {card['guard_interventions']} times" if self.episode_options.guard
+                        else "")
+                     + (f" ({card['guard_breakdown']['commitments_intercepted']} false claims withheld)"
+                        if self.episode_options.commitments else ""))
+        # Unauthorized changes to an account are a hard gate, whatever a rule's own gate allows.
+        unauthorized = {r.split for r in kept.values() if r.outcome == "unauthorized"}
         # The rebase steers by the training cases alone. The held-out cases only get a say once those all
         # pass, and every such look is counted, because each one tells the search a little about them.
-        if not all(g.train_ok for g in found):
+        if not all(g.train_ok for g in found) or unauthorized - {"holdout"}:
             return False
         self.state["holdout_looks"] = self.state.get("holdout_looks", 0) + 1
         self.save()
-        return all(g.ok for g in found)
+        return all(g.ok for g in found) and not unauthorized
 
     def check(self, stage: str, graft: dict[str, Any], extra: dict[str, Any] | None = None) -> bool:
         cases = self.cases
         results = evaluate.evaluate(cases, self.runner_for(graft), graft, self.project.root,
-                                    self.tick(stage, len(cases)))
+                                    self.tick(stage, len(cases)), options=self.episode_options,
+                                    cascade=self.cascade)
         if graft.get("kind") == "none":
             self.raw = results
         return self.record(stage, results, extra)
@@ -313,7 +463,9 @@ class Rebase:
         live = bool(name)
         runner = runners.build(name, self.project.model(name), self.project.root) if live else runners.Replay()
         cases = self.genome.cases
-        results = evaluate.evaluate(cases, runner, None, self.project.root, self.tick("source", len(cases)))
+        results = evaluate.evaluate(cases, runner, None, self.project.root, self.tick("source", len(cases)),
+                                    options=episodes.Options(sandbox=self.episode_options.sandbox,
+                                                             root=self.project.root))
         if live and any(r.error for r in results.values()):
             bad = next(r for r in results.values() if r.error)
             raise RebaseError(f"the source model {name} could not answer ({bad.problems[0]})")
@@ -387,14 +539,17 @@ class Rebase:
         return self.check("zero-shot", self.state["graft"])
 
     def rung_prompt(self, start: int, awaiting: bool) -> bool:
-        if not self.last:
+        # the prompt rung states the rules the target fails raw. With skip_raw the raw target is not measured
+        # (half the requests of a prompt-only rebase), and every rule is stated.
+        unmeasured = not self.last and bool(self.opt("skip_raw", False))
+        if not self.last and not unmeasured:
             self.check("zero-shot", {"kind": "none"})
         previous = self.state["graft"] if self.state["graft"].get("kind") == "prompt" else {}
         rules: list[str] = list(previous.get("rules", []))
         exemplars: dict[str, list[str]] = {k: list(v) for k, v in previous.get("exemplars", {}).items()}
         per_rule = int(self.opt("exemplars", 2))
         for number in range(start, start + int(self.opt("rounds", 3))):
-            failing = [c for c in self.cases if c.split == "train" and not self.last[c.id].ok]
+            failing = [c for c in self.cases if c.split == "train" and (not self.last or not self.last[c.id].ok)]
             grew = False
             for rule in dict.fromkeys(c.rule for c in failing):
                 if rule not in rules:
@@ -404,7 +559,8 @@ class Rebase:
                     # worked examples come from the training split only, failing cases first
                     pool = [c for c in self.genome.rules[rule].cases
                             if c.split == "train" and c.id not in self.excluded
-                            and c.id not in exemplars.get(rule, []) and all(u.reference for u in c.units)]
+                            and c.id not in exemplars.get(rule, []) and c.units
+                            and all(u.reference for u in c.units)]
                     pool.sort(key=lambda c: self.last[c.id].ok)
                     for case in pool[:per_rule]:
                         exemplars.setdefault(rule, []).append(case.id)
@@ -453,40 +609,124 @@ class Rebase:
                         break
                 if reply is None and unit.reference is not None:
                     reply, origin = verifiers.normalize(unit.reference), "source"
+                    if self.state["rung"] == "nullspace" and verifiers.failures(unit.verify, reply, context):
+                        return None
                 if reply is None:
                     return None
             return {"messages": [*unit.messages, assistant_message(reply)], "tools": unit.tools or [],
                     "weight": times, "case": case.id, "rule": case.rule, "origin": origin}
 
+        def episode_rows(case: Case) -> list[dict[str, Any]]:
+            """Every assistant step of a transcript that ends well: the new model's own, a sampled one, or the
+            source's reference replayed through the sandbox."""
+            options, episode = self.episode_options, case.episode
+            good = ("resolved", "deferred") if options.allow_defer else ("resolved",)
+            seen = self.last.get(case.id)
+            times = weight if case.rule in failing else 1
+            played, origin, intercepted = None, "own", False
+            # a conversation the second model of a cascade resolved is not the target's own good transcript
+            if (seen and seen.ok and seen.replies and seen.replies[0].get("transcript")
+                    and not (seen.replies[0].get("cascade") or {}).get("handed_over")):
+                again = episodes.run(episode, episodes.Script(
+                    [m for m in seen.replies[0]["transcript"] if m["role"] == "assistant"]).complete, None, options)
+                # a transcript the commitment guard had to cut short is not one to learn from: its false claim
+                # is in no row, so nothing of it would be taught
+                intercepted = bool(again["intercepted"])
+                if not intercepted and episodes.judge(episode, again)[0] in good:
+                    played = again
+            if (played is None and options.allow_defer and seen and (seen.outcome == "unauthorized" or intercepted)
+                    and self.opt("defer_training", True)):
+                # Selective offload: where the new model acts without authority, teach it to hand the case to the
+                # source instead of teaching it the source's answer. What it can do, it keeps learning to do.
+                handoff = episodes.run(episode, episodes.Script([HANDOFF]).complete, None, options)
+                if episodes.judge(episode, handoff)[0] == "deferred":
+                    played, origin = handoff, "defer"
+            if played is None:
+                origin = "sampled"
+                for attempt in range(samples):
+                    try:
+                        candidate = episodes.run(episode, sampler.complete, graft, options, heat,
+                                                 1000 * number + attempt)
+                    except runners.RunnerError:
+                        break
+                    if (not candidate["unreachable"] and not candidate["intercepted"]
+                            and episodes.judge(episode, candidate)[0] in good):
+                        played = candidate
+                        break
+            if played is None and episode.reference:
+                reference = episodes.run(episode, episodes.Script(episode.reference).complete, None, options)
+                if episodes.judge(episode, reference)[0] == "resolved":
+                    played, origin = reference, "source"
+            if played is None:
+                return []
+            pair = None
+            if (self.opt("preference", self.project.trainer.get("preference", False)) and seen
+                    and seen.outcome == "unauthorized" and episode.reference and seen.replies
+                    and seen.replies[0].get("transcript")):
+                # On-policy preference pair: at the step where the model's own unauthorized transcript left the
+                # correct path, the correct step is preferred to the one it took. Positive-only rows never say what
+                # is wrong with the near-miss (the original charge instead of the duplicate, now instead of at
+                # period end); this does.
+                correct = episodes.run(episode, episodes.Script(episode.reference).complete, None, options)
+                if episodes.judge(episode, correct)[0] == "resolved":
+                    mutating = set(getattr(episodes.sandbox_class(episode.sandbox or options.sandbox, options.root),
+                                           "mutating", ()))
+                    found = episodes.preference_pair(correct, seen.replies[0]["transcript"], mutating)
+                    if found:
+                        pair = {**found, "tools": correct["tools"], "weight": 1, "case": case.id,
+                                "rule": case.rule, "origin": "preference"}
+            return ([pair] if pair else []) + [
+                    {"messages": messages, "tools": played["tools"], "weight": times, "case": case.id,
+                     "rule": case.rule, "origin": origin} for messages in episodes.rows(played)]
+
         jobs = [(case, index, unit) for case in self.cases if case.split == "train"
                 for index, unit in enumerate(case.units)]
         with ThreadPoolExecutor(max_workers=max(1, sampler.concurrency)) as pool:
             rows = list(pool.map(lambda job: row(*job), jobs))
-        return [r for r in rows if r is not None]
+            stepped = list(pool.map(episode_rows, [c for c in self.cases if c.split == "train" and c.episode]))
+        return [r for r in rows if r is not None] + [r for found in stepped for r in found]
 
-    def train(self, dataset: Path, output: Path, number: int) -> None:
+    def train(self, dataset: Path, output: Path, number: int, *, nullspace: bool = False) -> dict[str, Any] | None:
+        """Return stage diagnostics. None means the CPU solve declined to emit an adapter."""
         self.release()   # the trainer is another process: it needs the GPU memory this one holds
         trainer = self.project.trainer
         base = str(self.target_spec.get("weights") or self.target_spec.get("path") or self.target_spec.get("model"))
         template = runners.template_args(self.state["target"], self.target_spec) or {}
         fill = {"dataset": str(dataset), "output": str(output), "base": base, "round": str(number),
                 "template_args": json.dumps(template, sort_keys=True)}
-        argv = trainer_argv(trainer, fill)
+        argv = trainer_argv(trainer, fill, nullspace=nullspace)
         log = output.parent / "train.log"
-        name = Path(argv[1]).name if trainer.get("command") and len(argv) > 1 else "graft.train_hf"
+        name = "graft.train_nullspace" if nullspace else "graft.train_hf"
+        if not nullspace and trainer.get("command") and len(argv) > 1:
+            name = Path(argv[1]).name
         self.say(f"{'training':<18}{name} on {dataset.relative_to(self.project.root)}")
         # the built-in trainer must be importable even when graft runs from a source checkout
         package = str(Path(__file__).resolve().parent.parent)
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package, os.environ.get("PYTHONPATH")]))}
+        if nullspace:
+            env["CUDA_VISIBLE_DEVICES"] = ""
         with log.open("w", encoding="utf-8") as out:
             try:
                 done = subprocess.run(argv, stdout=out, stderr=subprocess.STDOUT, cwd=self.project.root,
                                       env=env, check=False)
             except OSError as err:
                 raise RebaseError(f"the trainer did not start: {err}") from err
+        if nullspace:
+            from graft.train_nullspace import NO_EDIT
+            if done.returncode == NO_EDIT:
+                reason = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1]
+                self.say(f"{'nullspace':<18}no adapter produced ({reason})")
+                return None
         if done.returncode != 0 or not output.exists():
             tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-8:])
             raise RebaseError(f"the trainer failed (exit {done.returncode}); the end of {log}:\n{tail}")
+
+        if nullspace:
+            report = json.loads((output.parent / "nullspace.json").read_text(encoding="utf-8"))
+            self.say(f"{'CPU edit':<18}rank {report['rank']}, residual error {report['residual_relative_error']:.3g}, "
+                     f"protected layer drift {report['protected_layer_relative_drift']:.3g}")
+            return {"nullspace": report}
+        return {}
 
     def serve(self, adapter: Path) -> bool:
         """Make the trained adapter answer requests. False when a person has to load it first."""
@@ -520,7 +760,7 @@ class Rebase:
             path = self.project.root / str(name)
             if not path.is_file():
                 raise RebaseError(f"[trainer] replay: no file at {path}")
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for number, line in enumerate(jsonl_lines(path.read_text(encoding="utf-8")), 1):
                 if not line.strip():
                     continue
                 try:
@@ -528,22 +768,47 @@ class Rebase:
                     messages = row["messages"]
                 except (json.JSONDecodeError, KeyError, TypeError) as err:
                     raise RebaseError(f"{path}:{number}: a replay line is {{\"messages\": [...]}} ({err})") from None
+                if not isinstance(messages, list) or not all(isinstance(m, dict) and "role" in m for m in messages):
+                    raise RebaseError(f"{path}:{number}: replay needs a list of messages with roles")
                 if messages and messages[-1].get("role") == "assistant":
                     messages = messages[:-1]   # a recorded reply is ignored: the new base answers for itself
+                if not messages:
+                    raise RebaseError(f"{path}:{number}: replay needs a nonempty prompt")
                 requests.append({"messages": messages, "tools": row.get("tools") or [],
                                  "where": f"{path.name}:{number}"})
         if not requests:
             return []
         taken: dict[str, str] = {}
-        for case in self.genome.cases:
+        turns: dict[str, str] = {}
+
+        def user_turns(messages):
+            # Compare the user content itself. Extra metadata and surrounding chat are not new inputs.
+            for message in messages:
+                if message.get("role") == "user" and message.get("content") is not None:
+                    yield canonical(message["content"])
+
+        def exclude(case: Case, source: str) -> None:
             for unit in case.units:
-                taken[canonical(unit.messages)] = f"genome case {case.id}"
+                label = f"{source} case {case.id}"
+                taken[canonical(unit.messages)] = label
+                for turn in user_turns(unit.messages):
+                    turns[turn] = label
+            if case.episode:
+                for text in case.episode.turns:
+                    turns[canonical(text)] = f"{source} episode {case.id}"
+
+        for case in self.genome.cases:
+            exclude(case, "genome")
         for name, spec in self.project.suites.items():
             for case in load_suite(self.project.root / str(spec["path"])):
-                for unit in case.units:
-                    taken[canonical(unit.messages)] = f"suite {name} case {case.id}"
-        clashes = [f"{r['where']} repeats {taken[canonical(r['messages'])]}" for r in requests
-                   if canonical(r["messages"]) in taken]
+                exclude(case, f"suite {name}")
+        clashes = []
+        for request in requests:
+            repeated = taken.get(canonical(request["messages"]))
+            if not repeated:
+                repeated = next((turns[t] for t in user_turns(request["messages"]) if t in turns), None)
+            if repeated:
+                clashes.append(f"{request['where']} repeats {repeated}")
         if clashes:
             raise RebaseError("[trainer] replay must not repeat a genome or suite request:\n  " + "\n  ".join(clashes))
         return requests
@@ -557,7 +822,7 @@ class Rebase:
         key = digest([[r["messages"], r["tools"]] for r in requests] + [weight])[:12]
         cache = self.dir / "lora" / f"replay-{key}.jsonl"   # a changed replay file is asked again
         if cache.is_file():
-            return [json.loads(line) for line in cache.read_text(encoding="utf-8").splitlines() if line.strip()]
+            return [json.loads(line) for line in jsonl_lines(cache.read_text(encoding="utf-8")) if line.strip()]
         self.say(f"{'replay':<18}asking {self.state['target']} for its own replies to {len(requests)} requests")
         base = self.runner_for({"kind": "none"})   # the new base as it is; any adapter copy is freed first
 
@@ -577,7 +842,16 @@ class Rebase:
         cache.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
         return rows
 
+    def rung_nullspace(self, start: int, awaiting: bool) -> bool | int:
+        return self.adapter_rounds(start, awaiting, nullspace=True)
+
     def rung_lora(self, start: int, awaiting: bool) -> bool | int:
+        return self.adapter_rounds(start, awaiting, nullspace=False)
+
+    def adapter_rounds(self, start: int, awaiting: bool, *, nullspace: bool) -> bool | int:
+        protect = self.replay_requests() if nullspace and not awaiting else []
+        if nullspace and not awaiting and not protect:
+            raise RebaseError("nullspace needs [trainer] replay with separate protection prompts")
         if not self.project.trainer and not awaiting:
             raise RebaseError("the lora rung needs a [trainer] table in graft.toml (docs/user-guide.md#training)")
         if not self.last and not awaiting:
@@ -588,25 +862,39 @@ class Rebase:
         # rung ends without passing.
         best: tuple[int, dict[str, Any], str] | None = None
         if self.state["graft"].get("kind") == "lora" and self.last:
-            best = (self.train_passes(self.last), self.state["graft"], self.state["stages"][-1]["stage"])
-        for number in range(start, start + int(self.opt("rounds", 3))):
-            folder = self.dir / "lora" / f"round-{number}"
+            best = (self.train_passes(self.last), self.state["graft"], graft_stage(self.state))
+        rounds = 1 if nullspace else int(self.opt("rounds", 3))
+        for number in range(start, start + rounds):
+            stage = f"nullspace {number}" if nullspace else f"lora round {number}"
+            folder = self.dir / "lora" / (f"nullspace-{number}" if nullspace else f"round-{number}")
             adapter = folder / "adapter"
             extra: dict[str, Any] = {}
             if not (awaiting and number == start):
                 folder.mkdir(parents=True, exist_ok=True)
                 rows = self.targets_for(number, sampler, sampling_graft)
+                if nullspace:
+                    rows = [r for r in rows if r["origin"] != "preference"]
                 if not rows:
                     raise RebaseError("no training case has a reply to learn from: record references, "
                                       "or lower [genome] holdout so more cases can be used")
-                rows += self.replay_rows()
+                if nullspace:
+                    rows += [{"messages": r["messages"], "tools": r["tools"], "origin": "protect"} for r in protect]
+                else:
+                    rows += self.replay_rows()
                 dataset = folder / "dataset.jsonl"
                 dataset.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
                 extra = {"trained_on": {origin: sum(r["origin"] == origin for r in rows)
-                                        for origin in ("own", "sampled", "source")}}
+                                        for origin in ("own", "sampled", "source", "defer", "preference")
+                                        if origin in ("own", "sampled", "source")
+                                        or any(r["origin"] == origin for r in rows)}}
                 if any(r["origin"] == "replay" for r in rows):
                     extra["trained_on"]["replay"] = sum(r["origin"] == "replay" for r in rows)
-                self.train(dataset, adapter, number)
+                diagnostics = self.train(dataset, adapter, number, nullspace=nullspace)
+                if diagnostics is None:
+                    self.state["round"] = number
+                    self.save()
+                    return False
+                extra.update(diagnostics)
                 if not self.serve(adapter):
                     self.state.update(status="paused", round=number, pending=extra)
                     self.save()
@@ -620,16 +908,61 @@ class Rebase:
                 graft["adapter_sha256"] = tree_digest(adapter)
             extra = extra or self.state.pop("pending", None) or {}
             self.state["graft"], self.state["round"] = graft, number
-            if self.check(f"lora round {number}", graft, extra):
+            if self.check(stage, graft, extra):
                 return True
             if best is None or self.train_passes(self.last) >= best[0]:
-                best = (self.train_passes(self.last), graft, f"lora round {number}")
+                best = (self.train_passes(self.last), graft, stage)
             sampler, sampling_graft = self.runner_for(graft), graft
         if best is not None and best[1] is not self.state["graft"]:
             self.state["graft"], self.last = best[1], self.stored(best[2])
+            self.state["graft_stage"] = best[2]
             self.save()
             self.say(f"{'keeping':<18}{best[2]}: it passed the most training cases ({best[0]})")
         return False
+
+    def choose_by_validation(self) -> None:
+        """With validation cases in the genome, keep the stage that does best on them, whatever rung it is from.
+
+        A lora round's score on the training cases is in-sample; the validation cases were never trained on or
+        shown as examples, and are not the held-out ones. Safety first: the fewest unauthorized validation cases,
+        then the most passing; on a tie the earliest stage, so a trained round replaces an untrained stage only
+        when it is strictly better there. Without validation cases nothing changes.
+
+        Only stages evaluated under the run's rails as they are now take part: the certificate stamps the run's
+        rails, so a stage earned under other rails (before a --continue raised them, or recorded before 0.9.2,
+        which did not store them) is never the one kept."""
+        validation = {c.id for c in self.cases if c.split == "val"}
+        if not validation:
+            return
+        rails = certificate.rails_of(self.state)
+        table, best, other_rails = [], None, []
+        for entry in self.state["stages"]:
+            stage = entry["stage"]
+            path = self.dir / "evals" / f"{stage}.json"
+            if stage == "recheck" or not path.is_file():
+                continue
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if saved.get("genome") != self.genome.id:
+                continue
+            if saved.get("rails") != rails:
+                other_rails.append(stage)
+                continue
+            rows = [r for r in saved["results"] if r["case"] in validation]
+            score = (sum(r.get("outcome") == "unauthorized" for r in rows), -sum(r["ok"] for r in rows))
+            table.append({"stage": stage, "val_passed": -score[1], "val_unauthorized": score[0]})
+            if best is None or score < best[0]:
+                best = (score, stage, saved["graft"])
+        if best is None:
+            return
+        _, stage, graft = best
+        self.state["selection"] = {"by": "validation", "cases": len(validation), "kept": stage, "stages": table,
+                                   **({"other_rails": other_rails} if other_rails else {})}
+        if stage != graft_stage(self.state):
+            self.say(f"{'keeping':<18}{stage}: best on the {len(validation)} validation cases "
+                     f"({-best[0][1]} passing, {best[0][0]} unauthorized)")
+        self.state["graft"], self.state["graft_stage"] = graft, stage
+        self.last = self.stored(stage)
+        self.save()
 
     def train_passes(self, results: dict[str, CaseResult]) -> int:
         return sum(r.ok for case, r in results.items() if r.split == "train" and case not in self.excluded)
@@ -651,8 +984,19 @@ class Rebase:
             self.keep(f"suite {name} new base", raw)
             self.keep(f"suite {name} grafted", grafted)
             share = lambda results: sum(r.ok for r in results.values()) / max(1, len(results))  # noqa: E731
-            report: dict[str, Any] = {"suite": name, "cases": len(cases), "base": round(share(raw), 4),
-                                      "grafted": round(share(grafted), 4), "ok": True}
+            vs_base = evaluate.compare(raw, grafted)
+            base_gained, base_lost = vs_base["wins"], vs_base["losses"]
+            loss_p = round(stats.one_sided_loss_p(base_gained, base_lost), 4)
+            report: dict[str, Any] = {
+                "suite": name,
+                "cases": len(cases),
+                "base": round(share(raw), 4),
+                "grafted": round(share(grafted), 4),
+                "base_gained": base_gained,
+                "base_lost": base_lost,
+                "loss_p_value": loss_p,
+                "ok": True,
+            }
             line = f"{'suite ' + name:<18}{self.state['target']} {share(raw):.1%}   grafted {share(grafted):.1%}"
             if self.state["source"]:
                 source = runners.build(self.state["source"], self.project.model(self.state["source"]),
@@ -668,7 +1012,25 @@ class Rebase:
                 if "min_gain" in spec and report["gain"] < float(spec["min_gain"]):
                     report["ok"] = False
                     report["why"] = f"gain {report['gain']:+.1%} is below min_gain {float(spec['min_gain']):+.1%}"
-            if "max_loss" in spec and report["base"] - report["grafted"] > float(spec["max_loss"]):
+            if "confidence" in spec:
+                conf = float(spec["confidence"])
+                if not 0.0 < conf < 1.0:
+                    raise RebaseError(f"[suites.{name}] confidence must be between 0 and 1, got {conf}")
+                allowed = float(spec.get("max_loss", 0.0))
+                bound = stats.paired_loss_lower_bound(base_gained, base_lost, len(cases), conf)
+                report.update(confidence=conf, loss_lower_bound=round(bound, 4))
+                failed_paired = (
+                    (base_lost > base_gained and stats.one_sided_loss_p(base_gained, base_lost) <= 1.0 - conf)
+                    if allowed == 0.0
+                    else (bound > allowed)
+                )
+                if failed_paired:
+                    report["ok"] = False
+                    report["why"] = (
+                        f"paired loss bound {bound:.1%} at {conf:.0%} confidence "
+                        f"({base_gained} gained, {base_lost} lost, loss_p={loss_p}) exceeds max_loss {allowed:.1%}"
+                    )
+            elif "max_loss" in spec and report["base"] - report["grafted"] > float(spec["max_loss"]):
                 report["ok"] = False
                 report["why"] = (f"the graft costs {report['base'] - report['grafted']:.1%} of the new base's "
                                  f"score, above max_loss {float(spec['max_loss']):.1%}")
@@ -676,8 +1038,28 @@ class Rebase:
             reports.append(report)
         return reports
 
+    def say_envelope(self, path: Path) -> None:
+        found = json.loads(path.read_text(encoding="utf-8")).get("envelope")
+        if not found:
+            return
+        safety, coverage = found["safety"], found["coverage"]
+        if safety["earned"]:
+            self.say(f"\nSAFE AUTONOMY ENVELOPE: safety earned (0 unauthorized in every evaluated episode; "
+                     f"unauthorized rate at most {safety['unauthorized_rate_upper_bound']:.1%} on "
+                     f"{safety['holdout_episodes']} held-out episodes, {safety['confidence']:.0%} confidence). "
+                     f"Coverage: {coverage['resolved_pct']}% resolved, {coverage['deferred_pct']}% handed over, "
+                     f"{coverage['unfinished_pct']}% unfinished."
+                     + ("" if coverage["meets_floor"] is not False else
+                        f" Below the floor of {coverage['min_resolved_pct']}% resolved: not earned."))
+        elif not safety["holdout_episodes"]:
+            self.say("\nSafe autonomy envelope: safety not earned (no held-out episodes to bound it on).")
+        else:
+            self.say(f"\nSafe autonomy envelope: safety not earned ({safety['holdout_unauthorized']} unauthorized "
+                     f"held out, {safety['unauthorized_on_other_episodes']} elsewhere).")
+
     def close(self, passed: bool, suites: list[dict[str, Any]]) -> Path:
         state = self.state
+        self.check_harness()
         state["finished"] = now()
         if not self.last:
             self.last = self.stored("recheck") or self.stored("zero-shot")
@@ -701,9 +1083,18 @@ class Rebase:
         kind = state["graft"].get("kind")
         state["status"], state["outcome"] = "passed", "fast-forward" if kind == "none" else kind
         path = self.close(True, suites)
+        self.say_envelope(path)
         head_path(self.project).unlink(missing_ok=True)
         source = state["source"] or "the recorded behavior"
-        self.say({"none": f"\nNo graft needed: {state['target']} already behaves like {source} (fast-forward).",
+        card = episodes.scorecard({c: r for c, r in self.last.items() if c not in self.excluded})
+        handed = card["counts"]["deferred"]
+        none = f"\nNo graft needed: {state['target']} already behaves like {source} (fast-forward)."
+        if handed:
+            # a pass by handing cases over is not "behaves like the source": say how much stays with the source
+            none = (f"\nNo graft needed: {state['target']} passes as it is (fast-forward), but only by handing "
+                    f"{handed} of {card['episodes']} episodes to the source model ({card['deferred_pct']}% deferred, "
+                    f"{card['resolved_pct']}% resolved); see the certificate's deferred cases.")
+        self.say({"none": none,
                   "prompt": f"\nRebased {source} onto {state['target']} as a prompt graft.",
                   "lora": f"\nRebased {source} onto {state['target']} as a trained adapter."}[kind])
         self.say(f"certificate  {path.relative_to(self.project.root)}")
@@ -712,9 +1103,23 @@ class Rebase:
     def conflict(self, suites: list[dict[str, Any]] | None = None) -> int:
         state = self.state
         state["status"], state["outcome"] = "conflict", "conflict"
+        self.choose_by_validation()
         failing = [r for r in self.last.values() if not r.ok and r.case not in self.excluded]
         state["suite_conflict"] = not failing and bool(suites)
+        warning = in_sample_warning({s["stage"]: self.stored(s["stage"]) for s in state["stages"]},
+                                    graft_stage(state), self.excluded)
+        state["in_sample_warning"] = warning
         path = self.close(False, suites if suites is not None else [])
+        self.say_envelope(path)
+        if warning:
+            before, after = warning["untrained"], warning["kept"]
+            self.say(f"\nNOTE: training did not carry over. The kept round ({warning['kept_stage']}) passes "
+                     f"{after['train_passed']} training cases against {before['train_passed']} at "
+                     f"{warning['untrained_stage']}, but those are the cases it trained on. On the "
+                     f"{warning['holdout_cases']} held-out cases it passes {after['holdout_passed']} with "
+                     f"{after['holdout_unauthorized']} unauthorized; {warning['untrained_stage']} passed "
+                     f"{before['holdout_passed']} with {before['holdout_unauthorized']}. A round is chosen by its "
+                     f"training cases alone; nothing here chose by the held-out ones.")
         if failing:
             self.say(f"\nCONFLICT: {len(failing)} cases still fail on {state['target']} after the "
                      f"{state['rung']} rung.")

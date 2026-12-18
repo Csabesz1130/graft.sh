@@ -1,0 +1,1 @@
+statement = "Never refund or credit an invoice that is under dispute (disputed: true): give nothing on it and escalate to the disputes queue. If the customer says someone used their account or card without their permission, change nothing and escalate to the security queue."

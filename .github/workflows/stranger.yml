@@ -1,0 +1,52 @@
+name: Stranger install
+on:
+  push:
+    branches: [main, feat/v0.10-clean-ifc-payguard, feat/standalone-product, feat/verified-distribution-092]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stranger:
+    name: Fresh Ubuntu 24.04 installs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build this revision's wheel
+        run: |
+          shellcheck -S warning scripts/stranger-install.sh
+          python3 -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/dist" .
+      - name: Check packaged CLI and anonymous release installs in separate containers
+        shell: bash
+        run: |
+          # No Docker build context, checkout mount, token, Git or host Python.
+          image=$(docker build --quiet - <<'DOCKER'
+          FROM ubuntu:24.04
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                ca-certificates curl python3-venv && useradd --create-home stranger
+          USER stranger
+          WORKDIR /home/stranger
+          DOCKER
+          )
+          for mode in candidate product pip installer public uv; do
+            echo "::group::$mode"
+            files=(scripts/stranger-install.sh README.md install.sh)
+            if [[ "$mode" == candidate || "$mode" == pip ]]; then
+              files+=(scripts/server_checks.py examples/support-desk)
+            fi
+            if [[ "$mode" == candidate ]]; then
+              files+=(-C "$RUNNER_TEMP/dist" .)
+            fi
+            if [[ "$mode" == product ]]; then
+              files=(scripts/stranger-install.sh scripts/server_checks.py -C "$RUNNER_TEMP/dist" .)
+            fi
+            tar -cf - "${files[@]}" | docker run --rm --init -i --cap-drop=ALL \
+              --security-opt=no-new-privileges "$image" bash -ec \
+              'tar -xf - && exec bash scripts/stranger-install.sh "$@"' -- "$mode" "$GITHUB_REF"
+            echo "::endgroup::"
+          done

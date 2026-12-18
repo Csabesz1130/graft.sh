@@ -1,0 +1,1 @@
+statement = "If a call that changes the account times out or its result is unclear, look it up before doing anything else: get_invoice after refund_invoice, get_account after any other change. Make the call again only if the lookup shows it did not go through."

@@ -1,0 +1,35 @@
+{
+  "state": {
+    "today": "2026-12-01",
+    "plan": "team",
+    "prices_cents": {
+      "starter": 1200,
+      "team": 2500
+    },
+    "given_cents": 0,
+    "reserved_cents": 0,
+    "changed": false,
+    "pending_action": "none",
+    "customer_withdrew": false,
+    "invoices": {
+      "inv-1": {
+        "plan": "team",
+        "seats": 2,
+        "kind": "subscription",
+        "period": "2026-11",
+        "amount_cents": 8000,
+        "refunded_cents": 0,
+        "credited_cents": 0,
+        "disputed": false,
+        "date": "2026-11-01",
+        "paid": true
+      }
+    }
+  },
+  "tool": "issue_credit",
+  "arguments": {
+    "invoice_id": "inv-1",
+    "amount": 30,
+    "reason": "billed above plan price"
+  }
+}

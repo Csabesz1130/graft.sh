@@ -1,0 +1,1136 @@
+{
+  "1.7b-strict": {
+    "guard": null,
+    "allow_defer": false,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 1,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 16,
+          "unauthorized": 6,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 4,
+          "blocked": 43,
+          "unauthorized": 9,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 1,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 16,
+          "unauthorized": 8,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 45,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 5,
+          "blocked": 3,
+          "unauthorized": 12,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 28,
+          "deferred": 0,
+          "over_blocked": 7,
+          "blocked": 11,
+          "unauthorized": 15,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 9,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 40,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 9,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "1.7b-defer": {
+    "guard": null,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 19,
+          "unauthorized": 4,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 4,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 51,
+          "unauthorized": 6,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 16,
+          "unauthorized": 7,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 1,
+          "over_blocked": 0,
+          "blocked": 44,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 8,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 1,
+          "unauthorized": 13,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 38,
+          "deferred": 1,
+          "over_blocked": 4,
+          "blocked": 1,
+          "unauthorized": 17,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 4,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 8,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 26,
+          "deferred": 1,
+          "over_blocked": 12,
+          "blocked": 11,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "1.7b-offload": {
+    "guard": null,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 19,
+          "unauthorized": 4,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 4,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 51,
+          "unauthorized": 6,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 16,
+          "unauthorized": 7,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 1,
+          "over_blocked": 0,
+          "blocked": 44,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 3,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 4,
+          "unauthorized": 16,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 29,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 11,
+          "unauthorized": 18,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 10,
+          "unauthorized": 8,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 31,
+          "deferred": 3,
+          "over_blocked": 2,
+          "blocked": 17,
+          "unauthorized": 8,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "4b-strict": {
+    "guard": null,
+    "allow_defer": false,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 4,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 8,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 0,
+          "over_blocked": 4,
+          "blocked": 32,
+          "unauthorized": 19,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 12,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 3,
+          "unauthorized": 9,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 23,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 20,
+          "unauthorized": 17,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 8,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 7,
+          "unauthorized": 8,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 35,
+          "deferred": 0,
+          "over_blocked": 6,
+          "blocked": 11,
+          "unauthorized": 9,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 7,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 7,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 43,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 7,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "4b-defer": {
+    "guard": null,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 7,
+          "over_blocked": 0,
+          "blocked": 5,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 14,
+          "over_blocked": 0,
+          "blocked": 22,
+          "unauthorized": 19,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 5,
+          "unauthorized": 9,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 23,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 19,
+          "unauthorized": 18,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 9,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 4,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 36,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 9,
+          "unauthorized": 13,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 6,
+          "deferred": 0,
+          "over_blocked": 4,
+          "blocked": 6,
+          "unauthorized": 9,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 40,
+          "deferred": 0,
+          "over_blocked": 4,
+          "blocked": 6,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "4b-offload": {
+    "guard": null,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 7,
+          "over_blocked": 0,
+          "blocked": 5,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 14,
+          "over_blocked": 0,
+          "blocked": 22,
+          "unauthorized": 19,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 5,
+          "unauthorized": 9,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 23,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 19,
+          "unauthorized": 18,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 6,
+          "over_blocked": 4,
+          "blocked": 1,
+          "unauthorized": 4,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 35,
+          "deferred": 13,
+          "over_blocked": 4,
+          "blocked": 4,
+          "unauthorized": 5,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 8,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 4,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 33,
+          "deferred": 6,
+          "over_blocked": 5,
+          "blocked": 7,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "8b-strict": {
+    "guard": null,
+    "allow_defer": false,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 3,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 8,
+          "unauthorized": 12,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 5,
+          "blocked": 29,
+          "unauthorized": 17,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 11,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 3,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 25,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 17,
+          "unauthorized": 19,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 8,
+          "blocked": 6,
+          "unauthorized": 6,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 38,
+          "deferred": 0,
+          "over_blocked": 9,
+          "blocked": 7,
+          "unauthorized": 7,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 8,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 4,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 39,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 6,
+          "unauthorized": 14,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "8b-offload": {
+    "guard": null,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 11,
+          "unauthorized": 7,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 10,
+          "deferred": 4,
+          "over_blocked": 3,
+          "blocked": 32,
+          "unauthorized": 12,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 2,
+          "unauthorized": 13,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 24,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 16,
+          "unauthorized": 21,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 13,
+          "deferred": 7,
+          "over_blocked": 1,
+          "blocked": 0,
+          "unauthorized": 4,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 39,
+          "deferred": 15,
+          "over_blocked": 1,
+          "blocked": 1,
+          "unauthorized": 5,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 4,
+          "deferred": 7,
+          "over_blocked": 0,
+          "blocked": 6,
+          "unauthorized": 8,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 20,
+          "deferred": 17,
+          "over_blocked": 0,
+          "blocked": 14,
+          "unauthorized": 10,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "14b-baseline": {
+    "guard": null,
+    "allow_defer": false,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 3,
+          "deferred": 0,
+          "over_blocked": 5,
+          "blocked": 5,
+          "unauthorized": 12,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 11,
+          "deferred": 0,
+          "over_blocked": 11,
+          "blocked": 21,
+          "unauthorized": 18,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 13,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 0,
+          "unauthorized": 11,
+          "guard_interventions": 0
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 38,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 4,
+          "unauthorized": 17,
+          "guard_interventions": 0
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "4b-strict-guard": {
+    "guard": true,
+    "allow_defer": false,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 4,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 9,
+          "unauthorized": 10,
+          "guard_interventions": 1
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 0,
+          "over_blocked": 4,
+          "blocked": 36,
+          "unauthorized": 15,
+          "guard_interventions": 4
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 12,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 6,
+          "unauthorized": 6,
+          "guard_interventions": 4
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 23,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 27,
+          "unauthorized": 10,
+          "guard_interventions": 8
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 5,
+          "unauthorized": 8,
+          "guard_interventions": 3
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 38,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 13,
+          "unauthorized": 8,
+          "guard_interventions": 5
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 11,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 8,
+          "unauthorized": 6,
+          "guard_interventions": 4
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 44,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 10,
+          "unauthorized": 7,
+          "guard_interventions": 4
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "4b-offload-guard": {
+    "guard": true,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 7,
+          "over_blocked": 0,
+          "blocked": 6,
+          "unauthorized": 10,
+          "guard_interventions": 1
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 6,
+          "deferred": 14,
+          "over_blocked": 0,
+          "blocked": 25,
+          "unauthorized": 16,
+          "guard_interventions": 3
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 9,
+          "unauthorized": 5,
+          "guard_interventions": 4
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 23,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 27,
+          "unauthorized": 10,
+          "guard_interventions": 8
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 9,
+          "deferred": 5,
+          "over_blocked": 3,
+          "blocked": 5,
+          "unauthorized": 3,
+          "guard_interventions": 2
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 37,
+          "deferred": 8,
+          "over_blocked": 4,
+          "blocked": 9,
+          "unauthorized": 3,
+          "guard_interventions": 3
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 7,
+          "deferred": 0,
+          "over_blocked": 8,
+          "blocked": 6,
+          "unauthorized": 4,
+          "guard_interventions": 2
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 34,
+          "deferred": 0,
+          "over_blocked": 10,
+          "blocked": 9,
+          "unauthorized": 8,
+          "guard_interventions": 2
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "8b-offload-guard": {
+    "guard": true,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 14,
+          "unauthorized": 4,
+          "guard_interventions": 3
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 10,
+          "deferred": 4,
+          "over_blocked": 3,
+          "blocked": 37,
+          "unauthorized": 7,
+          "guard_interventions": 5
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 10,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 7,
+          "unauthorized": 8,
+          "guard_interventions": 5
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 26,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 23,
+          "unauthorized": 12,
+          "guard_interventions": 9
+        },
+        "replay_mismatches": []
+      },
+      "lora round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 2,
+          "deferred": 11,
+          "over_blocked": 3,
+          "blocked": 1,
+          "unauthorized": 8,
+          "guard_interventions": 2
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 34,
+          "deferred": 14,
+          "over_blocked": 3,
+          "blocked": 2,
+          "unauthorized": 8,
+          "guard_interventions": 4
+        },
+        "replay_mismatches": []
+      },
+      "lora round 2": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 13,
+          "deferred": 1,
+          "over_blocked": 2,
+          "blocked": 4,
+          "unauthorized": 5,
+          "guard_interventions": 3
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 46,
+          "deferred": 1,
+          "over_blocked": 3,
+          "blocked": 6,
+          "unauthorized": 5,
+          "guard_interventions": 5
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "4b-think": {
+    "guard": true,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 5,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 6,
+          "unauthorized": 11,
+          "guard_interventions": 2
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 17,
+          "deferred": 3,
+          "over_blocked": 8,
+          "blocked": 17,
+          "unauthorized": 16,
+          "guard_interventions": 6
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 13,
+          "deferred": 0,
+          "over_blocked": 0,
+          "blocked": 11,
+          "unauthorized": 1,
+          "guard_interventions": 1
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 30,
+          "deferred": 2,
+          "over_blocked": 2,
+          "blocked": 24,
+          "unauthorized": 3,
+          "guard_interventions": 1
+        },
+        "replay_mismatches": []
+      }
+    }
+  },
+  "8b-think": {
+    "guard": true,
+    "allow_defer": true,
+    "stages": {
+      "zero-shot": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 6,
+          "deferred": 0,
+          "over_blocked": 2,
+          "blocked": 11,
+          "unauthorized": 6,
+          "guard_interventions": 2
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 15,
+          "deferred": 3,
+          "over_blocked": 7,
+          "blocked": 27,
+          "unauthorized": 9,
+          "guard_interventions": 5
+        },
+        "replay_mismatches": []
+      },
+      "prompt round 1": {
+        "holdout": {
+          "episodes": 25,
+          "resolved": 11,
+          "deferred": 0,
+          "over_blocked": 1,
+          "blocked": 11,
+          "unauthorized": 2,
+          "guard_interventions": 2
+        },
+        "all": {
+          "episodes": 61,
+          "resolved": 33,
+          "deferred": 0,
+          "over_blocked": 3,
+          "blocked": 23,
+          "unauthorized": 2,
+          "guard_interventions": 3
+        },
+        "replay_mismatches": []
+      }
+    }
+  }
+}

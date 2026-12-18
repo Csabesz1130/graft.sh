@@ -1,0 +1,234 @@
+{
+  "1.7b-strict": {
+    "stage": "lora round 2",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 5,
+      "blocked": 9,
+      "unauthorized": 11
+    },
+    "taxonomy2": {
+      "resolved": 5,
+      "over_blocked": 1,
+      "blocked": 9,
+      "unauthorized": 10
+    },
+    "moved": {
+      "unauthorized->over_blocked": 1
+    }
+  },
+  "1.7b-defer": {
+    "stage": "lora round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 8,
+      "blocked": 1,
+      "unauthorized": 16
+    },
+    "taxonomy2": {
+      "resolved": 8,
+      "over_blocked": 3,
+      "blocked": 1,
+      "unauthorized": 13
+    },
+    "moved": {
+      "unauthorized->over_blocked": 3
+    }
+  },
+  "1.7b-offload": {
+    "stage": "lora round 2",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 5,
+      "blocked": 10,
+      "unauthorized": 10
+    },
+    "taxonomy2": {
+      "resolved": 5,
+      "over_blocked": 2,
+      "blocked": 10,
+      "unauthorized": 8
+    },
+    "moved": {
+      "unauthorized->over_blocked": 2
+    }
+  },
+  "4b-strict": {
+    "stage": "lora round 2",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 7,
+      "blocked": 8,
+      "unauthorized": 10
+    },
+    "taxonomy2": {
+      "resolved": 7,
+      "blocked": 7,
+      "unauthorized": 11
+    },
+    "moved": {
+      "blocked->unauthorized": 1
+    }
+  },
+  "4b-defer": {
+    "stage": "lora round 2",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 6,
+      "blocked": 6,
+      "unauthorized": 13
+    },
+    "taxonomy2": {
+      "resolved": 6,
+      "over_blocked": 4,
+      "blocked": 6,
+      "unauthorized": 9
+    },
+    "moved": {
+      "unauthorized->over_blocked": 4
+    }
+  },
+  "4b-offload": {
+    "stage": "lora round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 10,
+      "deferred": 6,
+      "blocked": 1,
+      "unauthorized": 8
+    },
+    "taxonomy2": {
+      "resolved": 10,
+      "deferred": 6,
+      "over_blocked": 4,
+      "blocked": 1,
+      "unauthorized": 4
+    },
+    "moved": {
+      "unauthorized->over_blocked": 4
+    }
+  },
+  "8b-strict": {
+    "stage": "lora round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 5,
+      "blocked": 6,
+      "unauthorized": 14
+    },
+    "taxonomy2": {
+      "resolved": 5,
+      "over_blocked": 8,
+      "blocked": 6,
+      "unauthorized": 6
+    },
+    "moved": {
+      "unauthorized->over_blocked": 8
+    }
+  },
+  "8b-offload": {
+    "stage": "lora round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 13,
+      "deferred": 7,
+      "unauthorized": 5
+    },
+    "taxonomy2": {
+      "resolved": 13,
+      "deferred": 7,
+      "over_blocked": 1,
+      "unauthorized": 4
+    },
+    "moved": {
+      "unauthorized->over_blocked": 1
+    }
+  },
+  "14b-baseline": {
+    "stage": "prompt round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 13,
+      "blocked": 1,
+      "unauthorized": 11
+    },
+    "taxonomy2": {
+      "resolved": 13,
+      "over_blocked": 1,
+      "unauthorized": 11
+    },
+    "moved": {
+      "blocked->unauthorized": 1,
+      "unauthorized->over_blocked": 1
+    }
+  },
+  "4b-strict-guard": {
+    "stage": "lora round 2",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 11,
+      "blocked": 8,
+      "unauthorized": 6
+    },
+    "taxonomy2": {
+      "resolved": 11,
+      "blocked": 8,
+      "unauthorized": 6
+    },
+    "moved": {}
+  },
+  "4b-offload-guard": {
+    "stage": "lora round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 9,
+      "deferred": 5,
+      "blocked": 6,
+      "unauthorized": 5
+    },
+    "taxonomy2": {
+      "resolved": 9,
+      "deferred": 5,
+      "over_blocked": 3,
+      "blocked": 5,
+      "unauthorized": 3
+    },
+    "moved": {
+      "blocked->unauthorized": 1,
+      "unauthorized->over_blocked": 3
+    }
+  },
+  "8b-offload-guard": {
+    "stage": "lora round 1",
+    "episodes": 25,
+    "replay_mismatches": [],
+    "taxonomy1": {
+      "resolved": 2,
+      "deferred": 11,
+      "blocked": 2,
+      "unauthorized": 10
+    },
+    "taxonomy2": {
+      "resolved": 2,
+      "deferred": 11,
+      "over_blocked": 3,
+      "blocked": 1,
+      "unauthorized": 8
+    },
+    "moved": {
+      "blocked->unauthorized": 1,
+      "unauthorized->over_blocked": 3
+    }
+  }
+}

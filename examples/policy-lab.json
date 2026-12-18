@@ -1,0 +1,45 @@
+{
+  "format": "graft-policy/1",
+  "id": "policy-lab",
+  "version": 1,
+  "unit": "USD.cent",
+  "limit": 25000,
+  "window_seconds": 30,
+  "rules": {
+    "refund": {
+      "role": "support",
+      "minimum": 100,
+      "maximum": 10000,
+      "approval_above": 6000,
+      "cumulative_approval_above": 15000,
+      "max_age": 120,
+      "facts": {
+        "paid": true,
+        "verified": true,
+        "disputed": false,
+        "fraud": false,
+        "final_sale": false
+      },
+      "prohibited": [
+        "disputed",
+        "investigation",
+        "locked",
+        "review"
+      ],
+      "requires": [
+        "intake",
+        "eligible"
+      ],
+      "fulfills": "owed",
+      "postconditions": {
+        "delivered": true,
+        "settled": true
+      }
+    },
+    "manual": {
+      "role": "lead",
+      "maximum": 12000,
+      "review": true
+    }
+  }
+}

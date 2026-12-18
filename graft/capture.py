@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from graft import verifiers
-from graft.genome import digest
+from graft.genome import digest, jsonl_lines
 
 
 class CaptureError(Exception):
@@ -112,7 +112,7 @@ def case_from(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None
 def from_jsonl(path: Path, every_turn: bool = False, checks: str = "structured",
                loosened: list[int] | None = None) -> list[dict[str, Any]]:
     cases = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(jsonl_lines(path.read_text(encoding="utf-8")), 1):
         if not line.strip():
             continue
         try:

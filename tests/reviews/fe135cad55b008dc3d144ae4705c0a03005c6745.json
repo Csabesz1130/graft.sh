@@ -1,0 +1,11 @@
+{
+  "implementation": "fe135ca bound external suites, their command verifiers and their settings to the evaluation record.",
+  "integration": "Run 50347126823 found that placing thresholds in the immutable code digest broke the existing suite conflict retry. Keep each invocation's settings in the configuration history.",
+  "breakers": [
+    "The single-look review found that a failed stage can expose the holdout. Continue to require one command and one recorded target stage even if a suite conflicts.",
+    "The suite review found that external cases or verifier code could drift. Keep suite paths, bytes and nested command wrappers fixed across a retry.",
+    "The CLI review found an extra live-source pass and flag discrepancies. A configuration change or continuation remains ineligible for a preregistered single-look result."
+  ],
+  "skeptic": "The original suite retry test failed on fe135ca. A separate minimal reproduction changes max_loss alone and requires a different configuration digest and successful resume. A second case changes the suite bytes and must still fail closed.",
+  "test": "tests/test_suite_resume.py"
+}
