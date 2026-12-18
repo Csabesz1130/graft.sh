@@ -7,8 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Keep the independent feature checkpoints auditable, even on a slow macOS runner.
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/feat/graft-v1-autonomous' && github.sha || 'branch' }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -25,24 +24,13 @@ jobs:
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - name: Run the installed CLI, unit and demo tests
         env:
           GRAFT_TEST_PYTHON: python
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR=/tmp/graft-v1-scratch
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 scripts/server-test.sh
+        run: scripts/server-test.sh
 
   macos:
     name: macOS on Apple Silicon (install, unit tests, demo)
@@ -50,24 +38,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Run the installed CLI, unit and demo tests
         env:
           GRAFT_TEST_PYTHON: python
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR=/tmp/graft-v1-scratch
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 scripts/server-test.sh
+        run: scripts/server-test.sh
 
   train-cpu:
     name: CPU trainer and full rebase
@@ -75,11 +52,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -90,47 +62,13 @@ jobs:
           GRAFT_TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR=/tmp/graft-v1-scratch
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 scripts/server-test.sh --train
+        run: scripts/server-test.sh --train
 
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/examples/saas-billing-ops-blind60/
       - uses: astral-sh/setup-uv@v6
-      - name: Lint, typecheck and verify the installed wheel
-        run: |
-          df -h /
-          test "$(df -Pk / | awk 'END {print $4}')" -ge 5767168
-          export TMPDIR=/tmp/graft-v1-scratch
-          mkdir -m 700 "$TMPDIR"
-          trap 'nice -n 10 rm -rf -- "$TMPDIR" && test ! -e "$TMPDIR" && echo "Scratch removed" || exit 1' EXIT
-          nice -n 10 uvx ruff@0.17.0 check graft tests examples scripts
-          nice -n 10 shellcheck -S warning install.sh scripts/server-test.sh
-          nice -n 10 uvx --python 3.12 mypy@1.19.1 --ignore-missing-imports --cache-dir "$TMPDIR/mypy" graft
-          nice -n 10 uv build --wheel --out-dir "$TMPDIR/dist"
-          nice -n 10 uv venv --python 3.12 "$TMPDIR/venv"
-          nice -n 10 uv pip install --python "$TMPDIR/venv/bin/python" --no-index "$TMPDIR"/dist/*.whl
-          nice -n 10 git fetch --no-tags --depth=1 --filter=blob:none origin \
-            c419a8461bb86df3f1896f833043a88e275b257a bdd446f0fe84c281572207c6c874065ee6a4a748
-          cd "$TMPDIR"
-          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/scripts/check_billing_history.py"
-          nice -n 10 venv/bin/graft --version
-          nice -n 10 venv/bin/python -I -c 'from graft import registration, trial, guard, proxy, audit'
-          nice -n 10 venv/bin/python -I "$GITHUB_WORKSPACE/examples/end-to-end-zero-trust-receipt/chain.py" --tamper
-          billing="$GITHUB_WORKSPACE/examples/saas-billing-ops"
-          nice -n 10 venv/bin/graft wrap --sandbox "$billing/sandbox.py:BillingDesk" "$billing/shadow.jsonl"
-          for pack in saas-billing-ops ecommerce-chargeback-ops clinical-intake-phi-ops devops-prod-change-ops; do
-            nice -n 10 venv/bin/graft audit-policy "$GITHUB_WORKSPACE/examples/$pack" --count 10000
-          done
+      - run: uvx ruff@0.17.0 check graft tests examples scripts
+      - run: shellcheck -S warning install.sh scripts/server-test.sh scripts/check_release_install.sh

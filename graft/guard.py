@@ -58,6 +58,10 @@ def exposure(args):
     return 0
 
 
+def _refused(reply):
+    return isinstance(reply, dict) and (reply.get("error") or reply.get("isError") or reply.get("ok") is False)
+
+
 class Guard:
     def __init__(self, sandbox, *, session, mode="shadow", key=None, upstream_read_receipt_sha256=None):
         if mode not in MODES or not isinstance(session, str) or not session:
@@ -101,7 +105,7 @@ class Guard:
                     reason = trial.preconditions(tool, args)
                 if not reason or self.mode == "shadow":
                     result = trial.call(tool, copy.deepcopy(args))
-                    if isinstance(result, dict) and result.get("error"):
+                    if _refused(result):
                         reason = reason or "tool refused the request"
                         trial = None
             except Exception:
@@ -147,7 +151,7 @@ class Guard:
                 seal(body, self.key)
             try:
                 reply = execute() if execute is not None else result
-                if isinstance(reply, dict) and (reply.get("error") or reply.get("isError") or reply.get("ok") is False):
+                if _refused(reply):
                     self.uncertain |= changing
                     return reply
                 if body:

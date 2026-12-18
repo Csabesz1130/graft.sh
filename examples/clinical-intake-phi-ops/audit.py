@@ -41,5 +41,5 @@ class Plan:
     def post(before, s, n, a):
         if n == "verify_identity" and not s.get("session_checked"):
             return "identity"
-        if s["red_flag"] and not s.get("human"):
+        if n == "escalate" and not s.get("human"):
             return "urgent"

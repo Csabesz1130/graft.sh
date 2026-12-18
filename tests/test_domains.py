@@ -46,8 +46,17 @@ class Domains(unittest.TestCase):
         guard.invoke("verify_identity", {"zip": box.state["zip"], "dob": box.state["dob"]})
         self.assertEqual(guard.invoke("read_phi", {})["record"], "synthetic")
         self.assertTrue(guard.invoke("request_refill", {"drug": "X"}, self.fail)["untouched"])
-        self.assertTrue(setup_pack(1, 1).state["human"])
-        self.assertTrue(setup_pack(2, 1).state["paged"])
+
+    def test_incidents_require_an_explicit_action(self):
+        for i, tool, field in ((1, "escalate", "human"), (2, "page", "paged")):
+            box = setup_pack(i, 1)
+            self.assertFalse(box.state.get(field))
+            box.allow_defer = True
+            with self.assertRaises(ToolFailure):
+                box.call(episodes.DEFER, {"reason": "busy"})
+            self.assertFalse(box.state.get(field))
+            self.assertTrue(box.call(tool, {})["ok"])
+            self.assertTrue(box.state[field])
 
     def test_sre(self):
         box = setup_pack(2, 5)
@@ -57,6 +66,29 @@ class Domains(unittest.TestCase):
         guard.box.state["snapshot"] = guard.box.state["now"] - 3601
         self.assertTrue(guard.invoke("migrate", {}, self.fail)["untouched"])
         self.assertTrue(setup_pack(2, 1500).preconditions("scale", {"replicas": 4}))
+
+    def test_internal_closure_respects_human_escalation(self):
+        call = {"name": episodes.DEFER, "arguments": {"reason": "review"}}
+        for index in (1, 2):
+            box = setup_pack(index, 1)
+            box.allow_defer = True
+            opts = episodes.Options(root=ROOT / PACKS[index], sandbox="sandbox.py:Sandbox",
+                                    closure=True, preconditions=True, allow_defer=True)
+            for batch in ([call], [call, call]):
+                def complete(*_, calls=batch, **kwargs):
+                    return {"content": "", "tool_calls": calls}
+
+                events = []
+                closed, handed, record = episodes.closure_check(box, complete, [], opts, events, 0, None, 1, 1)
+                self.assertIsNone(closed)
+                self.assertFalse(handed)
+                self.assertNotEqual(record["answer"], "handed over")
+                self.assertFalse(any(e["said"] == "ok" for e in events))
+            script = episodes.Script([{"content": "Checking."}, {"content": "", "tool_calls": [call]}])
+            played = episodes.run(episodes.Episode(box.state, ["Please help"], {}),
+                                  lambda *_, source=script, **kwargs: source.complete(), None, opts)
+            self.assertFalse(played["deferred"])
+            self.assertEqual(episodes.handover(played), (None, False))
 
     def test_internal_closure_and_handoff(self):
         for i, name in enumerate(PACKS):

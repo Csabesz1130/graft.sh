@@ -15,16 +15,36 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 from graft import verifiers
+from graft.extras import install_hint
 from graft.genome import Unit
 
 
 class RunnerError(Exception):
     pass
+
+
+def split_credentials(url: str) -> tuple[str, str | None]:
+    """The URL without a user:password@ part, and that part (None without one). Credentials in an endpoint URL are
+    sent as an HTTP Basic header instead, and never written into a fingerprint, a certificate or an error."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url, None
+    if "@" not in parts.netloc:
+        return url, None
+    userinfo, _, host = parts.netloc.rpartition("@")
+    return urllib.parse.urlunsplit(parts._replace(netloc=host)), urllib.parse.unquote(userinfo)
+
+
+def public_url(url: str) -> str:
+    """An endpoint URL as it may be shown or recorded: without user:password@."""
+    return split_credentials(url)[0]
 
 
 def render_reply(reply: dict[str, Any]) -> str:
@@ -100,6 +120,7 @@ class OpenAI(Runner):
     def __init__(self, name: str, endpoint: str, model: str, api_key: str | None = None,
                  params: dict[str, Any] | None = None, timeout: float = 300.0, concurrency: int = 8,
                  retries: int = 4, template_args: dict[str, Any] | None = None):
+        endpoint, self._userinfo = split_credentials(endpoint)
         self.name, self.endpoint, self.model = name, endpoint.rstrip("/"), model
         self.api_key, self.params, self.timeout = api_key, params or {}, timeout
         self.concurrency, self.retries = concurrency, retries
@@ -109,6 +130,9 @@ class OpenAI(Runner):
         headers = {"Content-Type": "application/json", "User-Agent": "graft"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        elif self._userinfo:
+            import base64
+            headers["Authorization"] = "Basic " + base64.b64encode(self._userinfo.encode("utf-8")).decode("ascii")
         data = json.dumps(body).encode() if body is not None else None
         last = "no attempt made"
         for attempt in range(self.retries + 1):
@@ -152,8 +176,6 @@ class OpenAI(Runner):
         except (KeyError, IndexError, TypeError, AttributeError) as err:
             raise RunnerError(f"{self.endpoint}: reply is not a chat completion") from err
         reply["finish_reason"] = choice.get("finish_reason")
-        if isinstance(answer.get("usage"), dict) and answer["usage"].get("cost") is not None:
-            reply["cost_usd"] = str(answer["usage"]["cost"])
         return reply
 
     def fingerprint(self) -> dict[str, Any]:
@@ -214,7 +236,7 @@ def parse_generated(text: str) -> dict[str, Any]:
 
 
 class HF(Runner):
-    """Weights loaded in this process. Needs `pip install 'graft-sh[train]'`."""
+    """Weights loaded in this process. Needs the `train` extra (graft.extras.install_hint)."""
 
     def __init__(self, name: str, path: str, adapter: str | None = None, max_new_tokens: int = 512,
                  device: str | None = None, template_args: dict[str, Any] | None = None):
@@ -231,7 +253,7 @@ class HF(Runner):
                 from transformers import AutoModelForCausalLM, AutoTokenizer
             except ImportError as err:
                 raise RunnerError("the hf runner needs torch and transformers: "
-                                  "pip install 'graft-sh[train]'") from err
+                                  + install_hint("train")) from err
             tokenizer = AutoTokenizer.from_pretrained(self.path)
             device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
             dtype = {dtype_argument(): torch.bfloat16 if device == "cuda" else torch.float32}
@@ -327,7 +349,7 @@ def template_args(name: str, spec: dict[str, Any]) -> dict[str, Any] | None:
 def build(name: str, spec: dict[str, Any], root: Path, adapter: str | None = None,
           env: dict[str, str] | None = None) -> Runner:
     """The runner for a [models.<name>] table. With `adapter`, the same model with that adapter applied."""
-    environment = os.environ if env is None else env
+    env = os.environ if env is None else env
     kind = spec.get("runner") or ("openai" if "endpoint" in spec else "hf" if "path" in spec
                                   else "command" if "argv" in spec else None)
     if kind == "replay":
@@ -335,7 +357,7 @@ def build(name: str, spec: dict[str, Any], root: Path, adapter: str | None = Non
     if kind == "openai":
         if "endpoint" not in spec or "model" not in spec:
             raise RunnerError(f"[models.{name}] needs both endpoint and model")
-        key = environment.get(spec["api_key_env"]) if spec.get("api_key_env") else None
+        key = env.get(spec["api_key_env"]) if spec.get("api_key_env") else None
         if spec.get("api_key_env") and not key:
             raise RunnerError(f"[models.{name}] reads its API key from ${spec['api_key_env']}, which is not set")
         model = spec["model"]

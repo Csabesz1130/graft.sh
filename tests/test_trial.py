@@ -20,6 +20,26 @@ class Trial(unittest.TestCase):
         ]
         self.assertEqual(summary(rows)["single"]["false_closure"], 1)
 
+    def test_atomic_limits_under_low_precision(self):
+        from decimal import localcontext
+
+        with tempfile.TemporaryDirectory() as d, localcontext() as context:
+            context.prec = 2
+            meter = Ledger(Path(d) / "ledger")
+            with self.assertRaises(RuntimeError):
+                meter.invoke("a", "blind", "0.001", self.fail)
+            meter.start("campaign")
+            with self.assertRaises(ValueError):
+                meter.record("campaign", -1, "bogus", {})
+            with self.assertRaises(RuntimeError):
+                meter.record("other", 0, "single", {})
+            with self.assertRaises(RuntimeError):
+                meter.invoke("a", "blind", "1.84", self.fail)
+            with self.assertRaises(RuntimeError):
+                meter.invoke("b", "blind", "0.0000000001", lambda: {"cost_usd": "0.0000000009"})
+            with self.assertRaises(RuntimeError):
+                meter.invoke("c", "blind", "0.001", self.fail)
+
     def test_budget(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "ledger"

@@ -129,13 +129,23 @@ class Rule:
     review: bool
     postconditions: tuple
     cumulative_approval_above: int
+    rolling_60: int | None
+    lifetime: int | None
+    taint_step_up: bool
 
     def acknowledges(self, facts):
         return type(facts) is dict and all(facts.get(k) is v for k, v in self.postconditions)
 
-    def evaluate(self, *, amount, identity, record, now, fulfilled, used):
+    def evaluate(self, *, amount, identity, record, now, fulfilled, used, minute_used=None, lifetime_used=None,
+                 ifc_checked=False):
         integer(amount)
         integer(used, 0)
+        if self.taint_step_up and ifc_checked is not True:
+            return "verified_read_required"
+        if self.rolling_60 is not None and (minute_used is None or integer(minute_used, 0) + amount > self.rolling_60):
+            return "rolling_limit"
+        if self.lifetime is not None and (lifetime_used is None or integer(lifetime_used, 0) + amount > self.lifetime):
+            return "lifetime_limit"
         if identity.role != self.role:
             return "role_required"
         if not self.minimum <= amount <= self.maximum:
@@ -179,6 +189,9 @@ class Policy:
             f"Required facts {dict(r.facts)}. Verified prerequisites {list(r.requires)}. "
             f"Blocked states {list(r.prohibited)}. Postconditions {dict(r.postconditions)}. "
             f"Obligation {r.fulfills or 'none'}."
+            + (f" 60-second account cap {r.rolling_60}." if r.rolling_60 else "")
+            + (f" Lifetime account cap {r.lifetime}." if r.lifetime else "")
+            + (" Require a verified receipt and post-taint approval." if r.taint_step_up else "")
             for name, r in self.rules.items()
         ]
 
@@ -200,6 +213,9 @@ def compile_policy(data):
             spec,
             ("role", "maximum"),
             (
+                "rolling_60",
+                "lifetime",
+                "taint_step_up",
                 "minimum",
                 "approval_above",
                 "cumulative_approval_above",
@@ -225,6 +241,8 @@ def compile_policy(data):
         post = spec.get("postconditions", {})
         if type(post) is not dict or any(type(v) is not bool for v in post.values()):
             raise ValueError("expected boolean postconditions")
+        if type(spec.get("taint_step_up", False)) is not bool:
+            raise ValueError("taint_step_up must be boolean")
         required = _names(spec.get("requires", []))
         effect = identifier(spec["fulfills"]) if "fulfills" in spec else None
         if effect in required:
@@ -242,6 +260,9 @@ def compile_policy(data):
             review,
             tuple(sorted((identifier(k), v) for k, v in post.items())),
             aggregate,
+            integer(spec["rolling_60"]) if "rolling_60" in spec else None,
+            integer(spec["lifetime"]) if "lifetime" in spec else None,
+            spec.get("taint_step_up", False),
         )
     # Resolve prerequisites produced in this policy. Dependencies supplied by a trusted
     # external reviewer are treated as initially available. Alternative producers are allowed.
@@ -256,7 +277,14 @@ def compile_policy(data):
 
 def replay_decision(policy, tool, example):
     """Re-evaluate the concrete candidate using the runtime rule evaluator, independent of the formula."""
-    _keys(example, ("amount", "used", "role", "state", "age", "facts", "approved", "fulfilled", "eligible", "provider"))
+    _keys(example, ("amount", "used", "role", "state", "age", "facts", "approved", "fulfilled", "eligible", "provider"),
+          ("minute_used", "lifetime_used", "untrusted", "step_up", "read_verified"))
+    for name in ("untrusted", "step_up", "read_verified"):
+        if name in example and type(example[name]) is not bool:
+            raise ValueError("invalid simulated IFC status")
+    for name in ("minute_used", "lifetime_used"):
+        if name in example:
+            integer(example[name], 0)
     if type(example["approved"]) is not bool:
         raise ValueError("approval must be boolean")
     for field in ("facts", "provider"):
@@ -275,7 +303,10 @@ def replay_decision(policy, tool, example):
                           approver="reviewer" if example["approved"] else None)
     record = {"created": 0, "state": example["state"], "facts": example["facts"]}
     reason = rule.evaluate(amount=example["amount"], identity=who, record=record, now=example["age"],
-                           fulfilled=example["fulfilled"], used=example["used"])
+                           fulfilled=example["fulfilled"], used=example["used"],
+                           minute_used=example.get("minute_used"), lifetime_used=example.get("lifetime_used"),
+                           ifc_checked=example.get("read_verified", False)
+                           and (not example.get("untrusted", True) or example.get("step_up", False)))
     if reason:
         return reason
     if example["amount"] + example["used"] > policy.limit:
@@ -326,6 +357,14 @@ def counterexample(policy, tool, *, reference=None, mutant=None, solver="integer
         raise ValueError("incomparable policies")
     if mutant not in (None, "per_call", "early_expiry", "race", "session_reset"):
         raise ValueError("unknown mutant")
+    if any(r.rolling_60 or r.lifetime for r in (rule, ref.rules[tool])):
+        if solver == "z3":
+            from graft import smt
+
+            return smt.split(policy, tool, reference=ref, max_calls=2, mutant=mutant)
+        if solver != "integer":
+            raise ValueError("unsupported solver")
+        return _two_call_caps(policy, tool, ref, mutant)
     # Earliest second call where the candidate resets but the reference still holds.
     boundary = policy.window
     if mutant == "early_expiry" and boundary:
@@ -368,6 +407,40 @@ def counterexample(policy, tool, *, reference=None, mutant=None, solver="integer
     }
 
 
+def _two_call_caps(policy, tool, ref, mutant):
+    """Enumerate the only points at which exposure changes in the two-call integer fragment."""
+    def caps(p):
+        r = p.rules[tool]
+        return [(w, c) for w, c in ((p.window, p.limit), (60, r.rolling_60), (0, r.lifetime)) if c is not None]
+
+    rule = policy.rules[tool]
+    limits = caps(policy)
+    high = min(rule.maximum, *(c for w, c in limits))
+    low = rule.minimum
+    early = int(mutant == "early_expiry")
+    choices = []
+    for delay in {0, *(w - early for w, _ in limits if w)}:
+        counted = [c for w, c in caps(ref) if not w or delay < w]
+        if not counted:
+            continue
+        ceiling = min(counted)
+        target = max(2 * low, ceiling + 1)
+        available = 2 * high
+        if mutant not in ("per_call", "race", "session_reset"):
+            for window, cap in limits:
+                if not window or delay < window - early:
+                    available = min(available, cap)
+        if target <= available:
+            choices.append((target, delay, max(low, target - high), ceiling))
+    total, delay, first, ceiling = min(choices) if choices else (0, 0, 0, ref.limit)
+    return {
+        "result": "sat" if choices else "unsat", "solver": "integer", "tool": tool, "mutant": mutant,
+        "amounts": [first, total - first] if choices else [], "delay_seconds": delay,
+        "reference_limit": ceiling, "excess": max(0, total - ceiling),
+        "scope": "two successful calls against all reference account limits, other guards satisfied",
+    }
+
+
 def analyze(data, *, reference=None, solver="integer"):
     policy = compile_policy(data)
     ref = compile_policy(reference) if reference is not None else policy
@@ -396,6 +469,9 @@ def analyze(data, *, reference=None, solver="integer"):
             or set(old.prohibited) - set(rule.prohibited)
             or set(old.requires) - set(rule.requires)
             or (old.review and not rule.review)
+            or (old.taint_step_up and not rule.taint_step_up)
+            or (old.rolling_60 is not None and (rule.rolling_60 is None or rule.rolling_60 > old.rolling_60))
+            or (old.lifetime is not None and (rule.lifetime is None or rule.lifetime > old.lifetime))
             or rule.approval_above > old.approval_above
             or rule.cumulative_approval_above > old.cumulative_approval_above
             or (old.max_age is not None and (rule.max_age is None or rule.max_age > old.max_age))

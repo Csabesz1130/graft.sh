@@ -134,17 +134,29 @@ class Database:
             from psycopg.rows import dict_row
 
             return psycopg.connect(self.target, row_factory=dict_row, connect_timeout=5)
+        return self.sqlite_connection()
+
+    def sqlite_connection(self, *, read_only=False) -> sqlite3.Connection:
+        """Open the pinned file for transactions or as a read-only source for SQLite online backup."""
         path = Path(self.target)
-        if self._file is None or path.is_symlink() or not os.path.samestat(path.stat(), self._file):
-            raise Conflict("database identity changed")
-        # Never silently create a fresh, empty ledger on a reconnect.
-        db = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, isolation_level=None, timeout=10)
+
+        def check_identity():
+            if self._file is None or not os.path.samestat(path.stat(follow_symlinks=False), self._file):
+                raise Conflict("database identity changed")
+
+        check_identity()
+        # Neither mode can create a new ledger on reconnect. Check again before reading the opened database.
+        mode = "ro" if read_only else "rw"
+        db = sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, isolation_level=None, timeout=10)
         try:
+            check_identity()
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
+            if read_only:
+                return db
             if db.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower() != "wal":
                 raise Conflict("SQLite WAL unavailable")
             db.execute("PRAGMA synchronous=FULL")
-            db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA temp_store=MEMORY")
             db.execute("PRAGMA foreign_keys=ON")
             return db
@@ -384,6 +396,7 @@ class Ledger:
                 or type(proof.get("amount")) is not int
                 or proof.get("amount") != row["amount"]
                 or proof.get("outcome") != outcome
+                or (status == "FAILED" and proof.get("authoritative") is not True)
                 or not isinstance(proof.get("reference"), str)
                 or not proof["reference"].strip()
             ):

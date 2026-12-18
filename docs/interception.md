@@ -1,19 +1,13 @@
 # Transaction interception
 
-The [threat model](../THREAT_MODEL.md) defines each principal. Start with a synthetic
-service. Install the verification extra and use a two-core development machine with adequate
-space. Keep `TMPDIR` inside `.graft-scratch` and run the applicable host capacity check first.
+The [threat model](../THREAT_MODEL.md) defines each principal. Run the [transport tests](../tests/test_interception.py) with the verification extra installed.
 
 ```sh
-nice -n 10 python -B -m scripts.transport_matrix
-nice -n 10 python -B -m scripts.firewall_faults
+python3 -m unittest tests.test_interception
 ```
 
-[The service fixture](../tests/transport_support.py) generates an independent publisher,
-a short-lived HTTPS endpoint, new credentials and an isolated ledger. The [matrix](h5-transports.json)
-uses the Python decorator, JSONL CLI, REST, MCP on stdio and HTTP, and two TypeScript clients.
-All 42 combinations returned their expected valid decision and refused the invalid proposal.
-The tests made 21 synthetic HTTPS mutations. No real payment or model call occurred.
+[The service fixture](../tests/transport_support.py) creates an independent publisher,
+a short-lived HTTPS endpoint, new credentials and an isolated ledger.
 
 ## Mode contract
 
@@ -90,14 +84,9 @@ ES2022 target and module, Node module resolution and Node 24 types. The runtime 
 
 ## Failure behavior
 
-The [nine-fault harness](h5-faults.json) called the REST handler directly. Missing database, failed
-signer, stale policy and forged request each produced zero provider calls. Timeouts, malformed
-acknowledgements, an older uncertain request, database loss after dispatch and signing failure after
-dispatch each held 20,000 cents with one provider call and no blind retry. All five resolved by
-independent lookup in the synthetic provider's record. A lost commit response or a 503 can leave
-an external action in flight. Inspect the same business key and [recover](../TRANSACTION_SEMANTICS.md)
-before any further action. [Transport tests](h5-tests.json) also exercised actual local HTTPS
-timeouts and redirects. A socket timeout is not a deadline on the provider's business operation.
+A lost commit response or an HTTP 503 can leave an external action in flight. Inspect the same
+business key and [recover](../TRANSACTION_SEMANTICS.md) before any further action. A socket
+timeout does not establish that the provider stopped processing the request.
 
 The legacy `--sandbox` mode loads trusted Python code and retains the older guard's behavior.
 It does not supply the enterprise authentication, custody or recovery guarantees documented here.

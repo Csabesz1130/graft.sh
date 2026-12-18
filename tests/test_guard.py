@@ -23,6 +23,18 @@ class GuardTest(unittest.TestCase):
         self.cash = {"invoice_id": "A", "amount": 200, "reason": "overcharge"}
         self.credit = {"invoice_id": "B", "amount": 100, "reason": "overcharge"}
 
+    def test_sandbox_failure_never_dispatches_in_enforce_mode(self):
+        for refusal in ({"ok": False}, {"isError": True}, {"error": "declined"}):
+            with self.subTest(refusal=refusal):
+                self.box.call = lambda *_, response=refusal: response
+                guard = Guard(self.box, mode="enforce", session="s")
+                reply = guard.invoke("refund_invoice", self.cash, self.fail)
+                self.assertEqual(reply["error"], "policy_refused")
+                self.assertTrue(reply["untouched"])
+                shadow = Guard(self.box, mode="shadow", session="s")
+                self.assertEqual(shadow.invoke("refund_invoice", self.cash, lambda: "forwarded"), "forwarded")
+                self.assertTrue(shadow.events[-1]["violation"])
+
     def test_shadow(self):
         guard = Guard(self.box, session="s")
         calls = []

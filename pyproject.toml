@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "graft-sh"
-description = "Rebase a model's verified behavior onto a new base model."
+description = "Verify agent actions and rebase tested behavior onto a new model."
 readme = "README.md"
 license = "FSL-1.1-ALv2"
 license-files = ["LICENSE", "NOTICE", "TRADEMARKS.md"]
@@ -14,16 +14,30 @@ dynamic = ["version"]
 dependencies = []          # the core is standard library only
 
 [project.optional-dependencies]
+ifc = ["cryptography>=47"]
+payguard = ["cryptography>=42", "z3-solver>=4.12", "httpx>=0.27"]
+studio = ["cryptography>=47", "z3-solver>=4.12"]
 postgres = ["psycopg[binary]>=3.1"]
 smt = ["z3-solver>=4.12"]
 policy = ["PyYAML>=6.0.2"]
 verification = [
-    "hypothesis>=6.130", "psycopg[binary]>=3.1", "cryptography>=42",
+    "hypothesis>=6.130", "psycopg[binary]>=3.1", "cryptography>=47", "httpx>=0.27",
     "PyYAML>=6.0.2", "types-PyYAML", "z3-solver>=4.12", "jsonschema>=4.20",
 ]
+nullspace = ["numpy>=1.24", "safetensors>=0.4"]
 modal = ["modal>=1.0"]
 sign = ["cryptography>=42"]
-train = ["torch>=2.2", "transformers>=4.45", "peft>=0.12", "accelerate>=0.30"]
+train = ["numpy>=1.24", "safetensors>=0.4", "torch>=2.2", "transformers>=4.45", "peft>=0.12", "accelerate>=0.30"]
+
+product = [
+    "cryptography>=47", "z3-solver>=4.12", "httpx>=0.27", "psycopg[binary]>=3.1",
+    "PyYAML>=6.0.2", "numpy>=1.24", "safetensors>=0.4",
+]
+all = [
+    "cryptography>=47", "z3-solver>=4.12", "httpx>=0.27", "psycopg[binary]>=3.1",
+    "PyYAML>=6.0.2", "numpy>=1.24", "safetensors>=0.4", "torch>=2.2",
+    "transformers>=4.45", "peft>=0.12", "accelerate>=0.30", "modal>=1.0",
+]
 
 [project.scripts]
 graft = "graft.cli:main"
@@ -32,10 +46,24 @@ graft = "graft.cli:main"
 Repository = "https://github.com/csabesz1130/graft.sh"
 
 [tool.setuptools]
-packages = ["graft"]
+packages = ["graft", "graft.ifc", "graft.payguard", "graft.symgrad", "graft_samples"]
+package-dir = {graft_samples = "examples"}
+include-package-data = false
 
 [tool.setuptools.dynamic]
 version = { attr = "graft.__version__" }
 
 [tool.setuptools.package-data]
 graft = ["web/*.html", "web/*.css", "web/*.js"]
+graft_samples = [
+    "refund-policy.json", "refund-policy.yaml", "policy-lab.json",
+    "refund-review/*.json", "refund-review/review.jsonl", "symgrad/*.jsonl",
+    "rails/*.json", "rails/policy.md", "billing-policy/sandbox.py", "billing-policy/shadow.jsonl",
+    "saas-billing-ops/sandbox.py", "billing-policy/audit.py",
+    "clinical-intake-phi-ops/sandbox.py", "clinical-intake-phi-ops/audit.py",
+    "devops-prod-change-ops/sandbox.py", "devops-prod-change-ops/audit.py",
+    "ecommerce-chargeback-ops/sandbox.py", "ecommerce-chargeback-ops/audit.py",
+    "support-desk/*.py", "support-desk/graft.toml", "support-desk/genome/cases/*.jsonl",
+    "support-desk/genome/rules/*.toml", "support-desk/genome/suites/*.jsonl",
+    "support-desk/genome/verifiers/*.py",
+]

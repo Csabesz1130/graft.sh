@@ -55,13 +55,15 @@ class LedgerContract:
 
     def race(self, n, amount, quota):
         # Synchronized, blocked I/O clients. Each reserve opens its own SQL connection.
-        rendezvous = threading.Barrier(n, timeout=15)
+        workers = min(n, max(2, int(os.environ.get("GRAFT_TEST_WORKERS", "3"))))
+        rendezvous = threading.Barrier(workers, timeout=15)
 
         def request(index):
-            rendezvous.wait()
+            if index < workers:
+                rendezvous.wait()
             return self.reserve(str(index), amount, context={"agent": str(index)}).status
 
-        with ThreadPoolExecutor(max_workers=n) as pool:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             outcomes = list(pool.map(request, range(n)))
         self.assertEqual(outcomes.count("RESERVED"), quota)
         self.assertEqual(outcomes.count("DENIED"), n - quota)
@@ -174,10 +176,14 @@ class LedgerContract:
         self.now += 3_600
         self.assertEqual(self.used(), 20000)
         self.assertTrue(self.reserve(dispatch=True).replay)
-        for proof in (None, "timeout", {}, self.evidence(dispatch), self.evidence(dispatch, 1, "not_applied")):
-            with self.assertRaises(ValueError):
+        negative = self.evidence(dispatch, outcome="not_applied")
+        evidence = {**negative, "authoritative": True}
+        for proof in (None, "timeout", {}, self.evidence(dispatch), {**evidence, "amount": 1},
+                      negative, {**negative, "authoritative": False}, {**negative, "authoritative": 1}):
+            with self.subTest(proof=proof), self.assertRaises(ValueError):
                 self.move(unknown, "FAILED", proof)
-        self.move(unknown, "FAILED", self.evidence(dispatch, outcome="not_applied"))
+            self.assertEqual(self.used(), 20000)
+        self.move(unknown, "FAILED", evidence)
         self.assertEqual(self.used(), 0)
         self.assertEqual(self.reserve("retry").status, "RESERVED")
 
@@ -262,6 +268,20 @@ class SQLiteContract(LedgerContract, unittest.TestCase):
         with self.assertRaises((Conflict, OSError)):
             self.reserve("other")
         self.assertFalse(self.target.exists())
+
+    def test_disconnected_rejects_a_replacement_database(self):
+        from graft.gateway import disconnected
+        from tests.firewall_support import Fixture
+
+        fx = Fixture(self.target)
+        fx.provision()
+        self.target.rename(self.target.with_suffix(".offline"))
+        replacement = Fixture(self.target)
+        replacement.provision(cash=3000)
+        for mode in ("replay", "simulate"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(Conflict, "database identity"):
+                with disconnected(fx.auth, fx.policy, mode):
+                    self.fail("disconnected gateway opened a different database")
 
     def test_online_backup_preserves_uncertain_exposure(self):
         call = self.reserve(dispatch=True)

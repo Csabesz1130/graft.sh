@@ -34,7 +34,10 @@ def guarded(gateway, tool):
 
             local = gateway
             if gateway.mode not in ("shadow", *OFFLINE):
-                local = Gateway(gateway.auth, gateway.policy, provider, mode=gateway.mode, upstream=gateway.upstream)
+                local = Gateway(
+                    gateway.auth, gateway.policy, provider, mode=gateway.mode,
+                    upstream=gateway.upstream, ifc=gateway.ifc,
+                )
             return local.call(request, key, {"tool": tool, "arguments": arguments})
 
         return wrapper
@@ -217,7 +220,7 @@ def _registry(config):
 
 
 @contextmanager
-def configured(path, mode, *, publisher, key=None, execution_key=None, endpoint=None, upstream=None):
+def configured(path, mode, *, publisher, key=None, execution_key=None, endpoint=None, upstream=None, ifc=None):
     """Only trusted operators supply a service file, a separate publisher pin and a provider endpoint."""
     if not publisher or path.is_symlink() or path.stat().st_size > MAX_REQUEST:
         raise ValueError("missing publisher pin or invalid configuration")
@@ -262,7 +265,7 @@ def configured(path, mode, *, publisher, key=None, execution_key=None, endpoint=
     ledger = Ledger(db, signer=signer, initialize=False)
     auth = Authority(ledger, config["audience"], credentials, grants=grants)
     if mode in OFFLINE:
-        with disconnected(auth, policy, mode, upstream=upstream) as gateway:
+        with disconnected(auth, policy, mode, upstream=upstream, ifc=ifc) as gateway:
             yield gateway
     else:
-        yield Gateway(auth, policy, provider, mode=mode, upstream=upstream)
+        yield Gateway(auth, policy, provider, mode=mode, upstream=upstream, ifc=ifc)

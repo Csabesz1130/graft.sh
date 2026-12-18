@@ -1,0 +1,6 @@
+{"id": "sum", "messages": [{"role": "user", "content": "What is 8 plus 6? Reply with the number only."}], "reference": "14", "verify": [{"type": "equals", "value": "14"}]}
+{"id": "product", "messages": [{"role": "user", "content": "What is 9 times 3? Reply with the number only."}], "reference": "27", "verify": [{"type": "equals", "value": "27"}]}
+{"id": "capital", "messages": [{"role": "user", "content": "What is the capital of Italy? Reply with the city name only."}], "reference": "Rome", "verify": [{"type": "equals", "value": "Rome"}]}
+{"id": "code", "messages": [{"role": "user", "content": "What does len([1, 2]) return in Python? Reply with the number only."}], "reference": "2", "verify": [{"type": "equals", "value": "2"}]}
+{"id": "spelling", "messages": [{"role": "user", "content": "Spell cat backwards. Reply with the lowercase word only."}], "reference": "tac", "verify": [{"type": "equals", "value": "tac"}]}
+{"id": "copy", "messages": [{"role": "user", "content": "Repeat exactly this word and nothing else. apple"}], "reference": "apple", "verify": [{"type": "equals", "value": "apple"}]}

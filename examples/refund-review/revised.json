@@ -1,0 +1,26 @@
+{
+  "format": "graft-policy/1",
+  "id": "billing",
+  "version": 2,
+  "unit": "USD.cent",
+  "limit": 25000,
+  "window_seconds": 2592000,
+  "rules": {
+    "refund": {
+      "role": "support",
+      "maximum": 20000,
+      "facts": {
+        "paid": true,
+        "disputed": false,
+        "cash_required": true
+      },
+      "fulfills": "cash_refund",
+      "review": false,
+      "prohibited": [
+        "closed"
+      ],
+      "max_age": 1209600,
+      "approval_above": 20000
+    }
+  }
+}

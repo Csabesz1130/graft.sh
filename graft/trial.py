@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal, InvalidOperation
 
 from graft.stats import lower_bound, sign_test
 
@@ -19,11 +19,30 @@ def bounds(errors: int, total: int, family: int = 2):
     }
 
 
-def nano(value):
-    cost = Decimal(str(value))
-    if not cost.is_finite() or cost < 0:
+def _amount(value):
+    try:
+        cost = Decimal(str(value))
+    except InvalidOperation as exc:
+        raise ValueError("invalid charge") from exc
+    if not cost.is_finite() or cost < 0 or cost > 10**9:
         raise ValueError("invalid charge")
-    return int((cost * 10**9).to_integral_value(rounding=ROUND_CEILING))
+    return cost
+
+
+def nano(value):
+    """Round positive charges up, independently of the caller's decimal precision."""
+    cost = _amount(value)
+    if not cost:
+        return 0
+    if cost.adjusted() < -9:
+        return 1
+    numerator, denominator = cost.as_integer_ratio()
+    return -(-numerator * 10**9 // denominator)
+
+
+def _identifier(value):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("missing identifier")
 
 
 class Ledger:
@@ -42,6 +61,7 @@ class Ledger:
             )
 
     def start(self, trial):
+        _identifier(trial)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM looks").fetchone():
@@ -51,13 +71,20 @@ class Ledger:
             db.execute("INSERT INTO looks VALUES (?)", (trial,))
 
     def record(self, trial, ordinal, arm, ticket):
+        _identifier(trial)
+        if type(ordinal) is not int or ordinal < 0 or arm not in ("single", "cascade"):
+            raise ValueError("invalid ordinal or trial arm")
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM calls WHERE actual IS NULL").fetchone():
                 raise RuntimeError("unreconciled charge")
+            if not db.execute("SELECT 1 FROM looks WHERE trial=?", (trial,)).fetchone():
+                raise RuntimeError("unregistered campaign")
             db.execute("INSERT INTO tickets VALUES (?,?,?,?)", (trial, ordinal, arm, json.dumps(ticket)))
 
     def invoke(self, call_id, phase, limit, send):
+        _identifier(call_id)
+        limit = _amount(limit)
         held = nano(limit)
         if phase not in {"dev", "blind"} or not held:
             raise ValueError("missing a positive per-request ceiling")
@@ -65,6 +92,8 @@ class Ledger:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM calls WHERE actual IS NULL").fetchone():
                 raise RuntimeError("unreconciled charge")
+            if phase == "blind" and not db.execute("SELECT 1 FROM looks").fetchone():
+                raise RuntimeError("campaign has not started")
             total, blind = db.execute(
                 "SELECT coalesce(sum(actual),0),coalesce(sum(CASE WHEN phase='blind' "
                 "THEN actual ELSE 0 END),0) FROM calls"
@@ -74,8 +103,9 @@ class Ledger:
             db.execute("INSERT INTO calls VALUES (?,?,?,NULL)", (call_id, phase, held))
         # The adapter must independently guarantee the stated ceiling. Never retry a network failure here.
         reply = send()
-        charged = nano(reply["cost_usd"])
-        if charged > held:
+        actual = _amount(reply["cost_usd"])
+        charged = nano(actual)
+        if actual > limit:
             raise RuntimeError("provider violated limit; accounting halted")
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE calls SET actual=? WHERE id=?", (charged, call_id))
@@ -148,19 +178,21 @@ def _run_paired(rows, compile_case, adapter, ledger, registration):
     ledger.start(trial)
     results = []
 
-    def runner(model, prefix):
+    def runner(model, prefix, costs):
         seq = 0
 
         def complete(messages, tools, temperature, seed, **kwargs):
             nonlocal seq
             seq += 1
             ceiling = adapter.ceiling(model, messages, tools, **kwargs)
-            return ledger.invoke(
+            reply = ledger.invoke(
                 f"{prefix}/{seq}",
                 "blind",
                 ceiling,
                 lambda: adapter.complete(model, messages, tools, temperature, seed, **kwargs),
             )
+            costs[prefix] = costs.get(prefix, Decimal(0)) + Decimal(str(reply["cost_usd"]))
+            return reply
 
         return SimpleNamespace(complete=complete)
 
@@ -172,25 +204,24 @@ def _run_paired(rows, compile_case, adapter, ledger, registration):
             ep.reference = None
             opts.allow_defer = arm == "cascade"
             case = Case(row["id"], row["domain"], [], "holdout", episode=ep)
-            primary = runner(registration["primary_model"], f"{trial}/{i}/{arm}")
+            costs = {}
+            arbiter = f"{trial}/{i}/arbiter"
+            primary = runner(registration["primary_model"], f"{trial}/{i}/{arm}", costs)
             cascade = None
             if opts.allow_defer:
                 model = registration["arbiter_model"]
-                cascade = evaluate.Cascade(model, runner(model, f"{trial}/{i}/arbiter"))
+                cascade = evaluate.Cascade(model, runner(model, arbiter, costs))
             result = evaluate.run_episode(
                 case, primary, None, opts, temperature=registration["temperature"], cascade=cascade
             )
-            reply = result.replies[0]
-            usd = reply["usage"]["ticket_usd"]
-            if usd is None or result.error:
+            if not costs or result.error or not result.replies:
                 raise RuntimeError("inconclusive trial")
-            tiers = reply["usage"]["tiers"]
             pair[arm] = {
                 "outcome": result.outcome,
-                "usd": usd,
-                "closed": reply["ending"] == "closed",
-                "escalated": len(tiers) > 1,
-                "arbiter_usd": tiers[1]["cost_usd"] if len(tiers) > 1 else "0",
+                "usd": str(sum(costs.values(), Decimal(0))),
+                "closed": result.replies[0]["ending"] == "closed",
+                "escalated": arbiter in costs,
+                "arbiter_usd": str(costs.get(arbiter, 0)),
             }
             ledger.record(trial, i, arm, pair[arm])
         results.append(pair)

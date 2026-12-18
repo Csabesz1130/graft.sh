@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from graft import policy
+from graft import policy, review
 from graft.preflight import THRESHOLDS, preflight
 
 COMMANDS = ("doctor", "policy", "explain")
@@ -17,7 +17,7 @@ def configure(sub):
     p.add_argument("--job", choices=THRESHOLDS, default="inspect")
     p = sub.add_parser("policy", help="compile and compare declarative policies")
     commands = p.add_subparsers(dest="action", required=True)
-    for action in ("validate", "diff", "migrate", "witness", "verify"):
+    for action in ("validate", "diff", "migrate", "witness", "verify", "replay"):
         operation = commands.add_parser(action)
         operation.add_argument("file", type=Path)
         if action in ("migrate", "diff"):
@@ -25,6 +25,10 @@ def configure(sub):
         if action in ("witness", "verify"):
             operation.add_argument("--reference", type=Path)
             operation.add_argument("--max-calls", type=int)
+        if action == "replay":
+            operation.add_argument("trace", type=Path, help="saved cumulative Z3 witness")
+            operation.add_argument("--reference", type=Path, required=True)
+            operation.add_argument("--summary", action="store_true")
         if action == "verify":
             operation.add_argument("--tool")
         if action == "witness":
@@ -66,6 +70,11 @@ def _policy(args):
     if args.action == "migrate":
         return policy.migrate(data, policy.read_policy(args.other)), 0
     reference = _reference(args.reference)
+    if args.action == "replay":
+        from graft import policy_replay
+
+        report = policy_replay.replay(compiled, reference, policy.read_policy(args.trace))
+        return policy_replay.summary(report) if args.summary else report, int(not report["breach_reproduced"])
     if args.action == "verify":
         from graft import smt
 
@@ -103,7 +112,16 @@ def command(args):
                 baseline = policy.compile_policy(reference) if reference else None
                 report["bounded"] = smt.verify(policy.compile_policy(data), reference=baseline)
                 problem = problem or _problem(report["bounded"])
-            print(json.dumps(report, sort_keys=True))
+            if args.review_sample:
+                report["sample"] = review.compare(args.review_sample, policy.compile_policy(data),
+                                                  policy.compile_policy(reference) if reference else None)
+                problem = problem or bool(report["sample"]["first_mismatch_lines"])
+            if args.summary:
+                from graft.simulation import audit_summary
+
+                print(audit_summary(data, report, problem, args.reference is not None))
+            else:
+                print(json.dumps(report, sort_keys=True))
             return int(problem)
         result, status = _policy(args)
         print(result if isinstance(result, str) else json.dumps(result, sort_keys=True))

@@ -1,0 +1,44 @@
+name: Benchmark integrity
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  # Extra independent check where allowed by the repository's event policy. The default
+  # branch supplies the workflow and verifier. Never check out or execute PR code here.
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ github.event_name == 'pull_request_target' && 'Frozen benchmarks (trusted)' || 'Frozen benchmarks' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Fetch PR objects without switching the trusted checkout
+        if: github.event_name == 'pull_request_target'
+        env:
+          NUMBER: ${{ github.event.number }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/pull/$NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          git diff --no-ext-diff --no-textconv --exit-code HEAD "$CANDIDATE" -- \
+            .github/CODEOWNERS .github/workflows/benchmark-seal.yml \
+            scripts/check_benchmark_seal.py tests/test_benchmark_seal.py
+      - name: Check frozen paths, types, permissions, manifest and SHA-256 digests
+        env:
+          CANDIDATE: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # A coordinated edit of a fixture, its manifest and the verifier must still fail.
+          sha256sum --strict -c - <<'CHECKS'
+          7fc6bf02b48ac2a7a0dacef58d40f40b971f67b7221be0a739984e256631c807  scripts/check_benchmark_seal.py
+          2413012eb911af4b6c49d5058f1eea2bdfe17b78817873e0baad7e0a49d070a5  tests/test_benchmark_seal.py
+          CHECKS
+          python3 -I scripts/check_benchmark_seal.py "$CANDIDATE"
+          sha256sum --strict -c BENCHMARK_SEAL.sha256
