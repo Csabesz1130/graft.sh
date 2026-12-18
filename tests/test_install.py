@@ -83,15 +83,43 @@ esac""")
     def calls(self) -> list[str]:
         return self.log.read_text(encoding="utf-8").splitlines()
 
-    def test_default_is_the_pinned_wheel_even_with_git(self):
-        # Before 0.9.2 the default was git+...@main whenever Git was on PATH.
-        version, sha = release()
-        self.stub("git")
+    def uv_tools(self, checker="sha256sum", valid=True):
         self.stub("uv")
-        done = self.run_installer()
+        self.stub("curl", "echo input-bytes")
+        for tool in ("rm", "mktemp"):
+            (self.bin / tool).symlink_to(shutil.which(tool))
+        if checker:
+            sha = release()[1] if valid else "0" * 64
+            self.stub(checker, f'read -r input && [ "$input" = input-bytes ] || exit 1\necho "{sha}  -"')
+
+    def test_default_is_the_pinned_wheel_even_with_git(self):
+        version, _ = release()
+        self.stub("git")
+        self.uv_tools()
+        done = self.run_installer(TMPDIR=str(self.tmp))
         self.assertEqual(done.returncode, 0, done.stderr)
-        uv = [c for c in self.calls() if c.startswith("uv ")]
-        self.assertEqual(uv, [f"uv tool install --force --python >=3.11 graft-sh @ {wheel(version, sha)}"])
+        curl, checksum, uv = self.calls()
+        self.assertEqual(curl, f"curl -q -fsSL --proto =https {wheel(version)}")
+        self.assertEqual(checksum.strip(), "sha256sum")
+        self.assertTrue(uv.startswith("uv tool install --force --python >=3.11 graft-sh @ file://"), uv)
+        local = Path(uv.split("file://", 1)[1])
+        self.assertEqual(local.name, wheel(version).split("/")[-1])
+        self.assertFalse(local.parent.exists(), "must remove the temporary directory")
+
+    def test_wrong_hash_never_reaches_uv(self):
+        self.uv_tools(valid=False)
+        done = self.run_installer(TMPDIR=str(self.tmp))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("SHA-256 mismatch", done.stderr)
+        self.assertFalse(any(c.startswith("uv ") for c in self.calls()))
+        self.assertEqual(sorted(self.tmp.iterdir()), [self.bin, self.log, self.home])
+
+    def test_no_checker_never_reaches_uv(self):
+        self.uv_tools(checker=None)
+        done = self.run_installer()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("sha256sum or shasum", done.stderr)
+        self.assertFalse(any(c.startswith("uv ") for c in self.calls()))
 
     def test_main_is_an_explicit_opt_in_and_needs_git(self):
         self.stub("uv")
@@ -106,12 +134,13 @@ esac""")
                       "graft-sh @ git+https://github.com/Csabesz1130/graft.sh@main", self.calls())
 
     def test_extras_go_into_the_requirement(self):
-        version, sha = release()
-        self.stub("uv")
+        self.uv_tools(checker="shasum")
         done = self.run_installer(GRAFT_EXTRAS="train,sign")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn(f"uv tool install --force --python >=3.11 graft-sh[train,sign] @ {wheel(version, sha)}",
-                      self.calls())
+        self.assertEqual(self.calls()[1], "shasum -a 256")
+        uv = self.calls()[2]
+        self.assertTrue(uv.startswith("uv tool install --force --python >=3.11 graft-sh[train,sign] @ file://"), uv)
+        self.assertTrue(uv.endswith("/" + wheel(release()[0]).split("/")[-1]), uv)
         self.assertEqual(self.run_installer(GRAFT_EXTRAS="train; rm -rf /").returncode, 1)
 
     def test_without_uv_or_pipx_it_makes_its_own_venv_not_a_user_install(self):

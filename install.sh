@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Installs the graft command.
 #
-# By default it installs the release wheel named below. pip and pipx check the download against its sha256 (the
-# #sha256 fragment of the URL) before it is installed; whether uv does has not been tested. GRAFT_REF=main (or another branch, tag or commit) installs from source instead: that needs Git, and
-# nothing pins what main is at that moment.
+# pip and pipx use the release URL's #sha256 fragment. For uv we verify the downloaded file first.
+# GRAFT_REF=main (or another branch, tag or commit) installs from source. This needs Git and skips the
+# release digest check.
 # GRAFT_EXTRAS adds optional packages: train (torch, transformers and peft for the built-in trainer), sign, modal, or
 # a list such as train,sign.
 # Where it installs: with uv or pipx when one of them is on PATH. Otherwise into an active virtual environment
@@ -58,7 +58,26 @@ no_python() {
 
 BIN="${HOME}/.local/bin"
 if command -v uv >/dev/null 2>&1; then
-  uv tool install --force --python ">=3.11" "${SPEC}"
+  if [ "$REF" = "$RELEASE" ]; then
+    # uv tool install 0.13.8 accepts an incorrect #sha256. Only give it bytes we verified.
+    (
+      tmp=$(mktemp -d)
+      trap 'rm -rf -- "$tmp"' EXIT
+      file="graft_sh-${RELEASE#v}-py3-none-any.whl"
+      curl -q -fsSL --proto '=https' "${SOURCE%#*}" > "$tmp/$file"
+      if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum < "$tmp/$file")
+      elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 < "$tmp/$file")
+      else
+        die "install sha256sum or shasum to verify the wheel before using uv"
+      fi
+      [ "${actual%% *}" = "$SHA256" ] || die "SHA-256 mismatch for $file"
+      uv tool install --force --python ">=3.11" "graft-sh${EXTRAS:+[$EXTRAS]} @ file://$tmp/$file"
+    )
+  else
+    uv tool install --force --python ">=3.11" "${SPEC}"
+  fi
 elif command -v pipx >/dev/null 2>&1; then
   PY="$(find_python)" || no_python
   pipx install --force --python "${PY}" "${SPEC}"

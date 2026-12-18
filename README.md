@@ -66,8 +66,8 @@ signing, `modal`) come with the same wheel: `python3 -m pip install 'graft-sh[tr
 
 Or run the [installer](install.sh). It installs the same pinned wheel with uv or pipx if either is on your PATH,
 otherwise into the active virtual environment if one is active, and otherwise into a virtual environment of its own
-(`~/.local/share/graft/venv`, linked into `~/.local/bin`). pip and pipx check the wheel against its sha256; whether
-uv does has not been tested (see below). `GRAFT_EXTRAS` adds extras. `GRAFT_REF=main` installs the current `main`
+(`~/.local/share/graft/venv`, linked into `~/.local/bin`). pip and pipx check the SHA-256 in the URL.
+The uv path requires curl and either sha256sum or shasum. `GRAFT_EXTRAS` adds extras. `GRAFT_REF=main` installs the current `main`
 from source instead, which needs Git and is not hash-checked.
 
 ```bash
@@ -75,14 +75,24 @@ curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.s
 curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=train bash
 ```
 
-To use uv with the same wheel, run
+On Linux, verify the download before running uv. In our [clean install test](https://github.com/Csabesz1130/graft.sh/actions/runs/50341182013),
+`uv tool install` 0.13.8 accepted a URL with an incorrect `#sha256` fragment. The installer above checks the bytes
+itself when using uv. To do this manually, run
 
 ```bash
-uv tool install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
-graft --version
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -q -fsSLO --proto '=https' 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl'
+  echo '79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985  graft_sh-0.9.2-py3-none-any.whl' | sha256sum -c -
+  uv tool install ./graft_sh-0.9.2-py3-none-any.whl
+  graft --version
+)
 ```
 
-Use pip if you need a verified hash check. To try the code in a checkout, run
+To try the code in a checkout, run
 `python3 -m pip install .` from its root.
 
 ## Try it in a minute

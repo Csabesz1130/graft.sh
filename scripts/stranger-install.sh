@@ -87,14 +87,34 @@ case "$mode" in
     echo 'uv==0.13.8 --hash=sha256:e18a57b8b352eb7c8feb317b9f6f533c8f0ad9673fd6cf34bbe3cf1a9f6a8984' |
       tools/bin/python -m pip install --require-hashes --only-binary=:all: -r /dev/stdin
     export PATH="$HOME/tools/bin:$PATH"
-    grep -Fx "uv tool install '$wheel'" install.md >commands
-    bash -euxo pipefail commands
+    # uv 0.13.8 accepted a bad #sha256 fragment. Exercise the README's
+    # independent verification and install.sh separately, before any success
+    # could leave a working graft on PATH.
+    sed -n '/^($/,/^```$/{ /^```$/!p; }' install.md >commands
+    grep -F "'${wheel%#*}'" commands
+    grep -Fx "  echo '$hash  graft_sh-$version-py3-none-any.whl' | sha256sum -c -" commands
+    grep -Fx "  uv tool install ./graft_sh-$version-py3-none-any.whl" commands
+    for source in commands install.sh; do
+      sed "s/$hash/${bad##*=}/g" "$source" >wrong.sh
+      if UV_TOOL_DIR="$HOME/$source-tools" UV_TOOL_BIN_DIR="$HOME/$source-bin" \
+        bash wrong.sh >bad.log 2>&1; then
+        echo "$source accepted the wrong hash" >&2; exit 1
+      fi
+      [[ ! -e "$HOME/$source-bin/graft" && ! -L "$HOME/$source-bin/graft" ]]
+      if [[ $source == commands ]]; then
+        grep -F "graft_sh-$version-py3-none-any.whl: FAILED" bad.log
+      else
+        grep -F 'SHA-256 mismatch' bad.log
+      fi
+    done
+    bash -x commands
     check_cli "$mode" "$version"
-    if UV_TOOL_DIR="$HOME/bad-tools" UV_TOOL_BIN_DIR="$HOME/bad-bin" \
-      uv tool install --no-cache "$bad" >bad.log 2>&1; then
-      echo "uv accepted the wrong hash" >&2; exit 1
-    fi
-    grep -iE 'hash mismatch|hashes do not match|does not match.*hash' bad.log
+
+    export UV_TOOL_DIR="$HOME/installer-tools" UV_TOOL_BIN_DIR="$HOME/installer-bin"
+    export PATH="$UV_TOOL_BIN_DIR:$PATH"
+    bash install.sh
+    [[ $(command -v graft) == "$UV_TOOL_BIN_DIR/graft" ]]
+    check_cli "installer with uv" "$version"
     ;;
   *) exit 2 ;;
 esac
