@@ -1,0 +1,16 @@
+# Require review from code owners on the protected branch to enforce this policy.
+/.github/CODEOWNERS                        @Csabesz1130
+/.github/workflows/                        @Csabesz1130
+.gitattributes                             @Csabesz1130
+/BENCHMARK_SEAL.sha256                     @Csabesz1130
+/scripts/check_benchmark_seal.py           @Csabesz1130
+/tests/test_benchmark_seal.py              @Csabesz1130
+/tests/test_saas_billing.py                @Csabesz1130
+/examples/saas-billing-ops-blind60/        @Csabesz1130
+/examples/saas-billing-ops/                @Csabesz1130
+/examples/support-ledger/                  @Csabesz1130
+/scripts/check_release_ci.py               @Csabesz1130
+/scripts/stranger-install.sh               @Csabesz1130
+/install.sh                                @Csabesz1130
+/tests/test_install.py                      @Csabesz1130
+/tests/test_release_ci.py                   @Csabesz1130
