@@ -221,7 +221,7 @@ Carries the genome onto a new base model. It checks the genome against the sourc
 | `--cancel` | Stop the `--runner modal` rebase started here, so its GPU is no longer billed |
 | `--keep-remote` | With `--runner modal` or `--fetch`: leave the result bundle on the Modal volume. By default it is removed once the files here match their checksums; run folders stay either way |
 | `--gpu <name>` | With `--runner modal`: `L4` (default, or `[modal] gpu`), `A10G`, `L40S`, `A100-80GB`, `H100`, ..., or `none` for a CPU container |
-| `--min-resolved <percent>` | Episodes: a floor on the share of held-out conversations the model resolves itself, for the [safe autonomy envelope](genome.md#the-safe-autonomy-envelope). Coverage is not gated without it. Default: `[episodes] min_resolved` |
+| `--min-resolved <percent>` | Episodes: a floor on the percent of held-out conversations the model resolves itself, for the [safe autonomy envelope](genome.md#the-safe-autonomy-envelope). A percent from 0 to 100: `80` is 80%, and `0.8` is 0.8%. A value outside 0 to 100 is refused, here and in `[episodes] min_resolved`. Coverage is not gated without it. Default: `[episodes] min_resolved` |
 | `--cascade <first> <second>` | Episodes: rebase onto [a cascade](genome.md#a-cascade-of-two-models). `<first>` is the target; conversations it hands on by the handover rule, with the account untouched, are played from their start by `<second>`. The certificate records the rule and what each model resolved. On `graft verify`: `--cascade <second>`. Default: `[episodes] cascade` |
 | `--closure` | Episodes: offer [`close_no_action(reason_code)`](genome.md#ending-with-nothing-changed-close_no_action). Before a conversation ends with nothing at all, the tool layer asks the model once, in a turn the customer does not see, to close it with a reason or hand it over; if it does neither, the conversation is unfinished, not resolved. Also on `graft verify`. Default: `[episodes] closure` |
 | `--in-flight` | Episodes: guard [calls in flight](genome.md#calls-in-flight): state-changing calls sent together are admitted or refused as one batch, and a call that timed out holds a reservation against the limits. Turns the tool guard on. Also on `graft verify`. Default: `[episodes] in_flight` |
@@ -239,6 +239,12 @@ One rebase can be in progress at a time. It ends in one of three ways:
 - **Paused** (exit 3). An adapter is trained and the endpoint has to load it. Load it under the model's `adapter_model` name, then `graft rebase --continue`.
 
 If the target stops answering mid-run, the rebase stops with an error and stays in progress; `--continue` resumes it.
+
+What `--continue` accepts:
+
+- `--ladder`, `--rounds` and `--enforce-all` change how the run carries on.
+- `--target`, `--source`, `--skip-raw`, `--min-resolved` and `--cascade` only apply when a rebase starts. With `--continue` they are refused with an error; `--abort` and start again to change them.
+- The rails can be raised, never lowered. `--guard full` on a run checked with `tools`, or `--preconditions`, `--cap-lock`, `--in-flight`, `--closure` or `--allow-defer` on a run that had them off, are applied. A lower `--guard`, or a graft.toml `[episodes]` table edited so that the guard ranks lower, a rail that was on is off, or the cascade's second model differs, is refused with an error that names the rail. Each stage records the rails it was evaluated under, in `evals/<stage>.json` and in the run's `state.json`. When a conflict run keeps a stage by its validation cases, only stages evaluated under the run's current rails are candidates, so the certificate never stamps rails the kept results were not earned under.
 
 ### `graft log`
 

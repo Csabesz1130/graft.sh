@@ -79,6 +79,20 @@ def head_path(project: Project) -> Path:
     return project.state_dir / HEAD
 
 
+def min_resolved(value: Any) -> float | None:
+    """The coverage floor, a percent of held-out conversations resolved: 0 to 100, or None for no floor."""
+    if value is None:
+        return None
+    try:
+        floor = float(value)
+    except (TypeError, ValueError):
+        floor = float("nan")
+    if isinstance(value, bool) or not 0.0 <= floor <= 100.0:
+        raise RebaseError(f"min_resolved is a percent of conversations resolved, from 0 to 100; got {value!r} "
+                          f"(for 80%, write 80, not 0.8)")
+    return floor
+
+
 def in_progress(project: Project) -> dict[str, Any] | None:
     path = head_path(project)
     if not path.is_file():
@@ -256,8 +270,7 @@ class Rebase:
             self.state["cascade_fingerprint"] = self.cascade.runner.fingerprint()
         self.state["preconditions"] = self.episode_options.preconditions
         self.state["cap_lock"] = self.episode_options.cap_lock
-        floor = self.opt("min_resolved", table.get("min_resolved"))
-        self.state["min_resolved"] = None if floor is None else float(floor)
+        self.state["min_resolved"] = min_resolved(self.opt("min_resolved", table.get("min_resolved")))
         self.state["allow_defer"] = self.episode_options.allow_defer
         self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
         if self.episode_options.preconditions:
@@ -289,11 +302,26 @@ class Rebase:
         return self
 
     @classmethod
-    def resume(cls, project: Project, genome: Genome, **kwargs: Any) -> Rebase:
+    def resume(cls, project: Project, genome: Genome, overrides: dict[str, Any] | None = None,
+               **kwargs: Any) -> Rebase:
+        """The rebase in progress, with `overrides` (options given again on --continue) on top of its own.
+
+        The rails it was checked under can be raised here, never lowered: neither by a flag nor by a changed
+        graft.toml [episodes]. A stage keeps the rails it was evaluated under in evals/<stage>.json."""
         state = in_progress(project)
         if not state:
             raise RebaseError("no rebase is in progress")
-        return cls(project, genome, state, **kwargs)
+        recorded = certificate.rails_of(state)
+        if overrides:
+            state["options"] = {**(state.get("options") or {}), **overrides}
+        self = cls(project, genome, state, **kwargs)
+        lowered = certificate.lowered_rails(recorded, certificate.rails_of(self.state))
+        if lowered:
+            raise RebaseError("`graft rebase --continue` cannot lower the rails this run was checked under ("
+                              + "; ".join(lowered) + "). Rails can be raised on --continue, not lowered, by a "
+                              "flag or by graft.toml [episodes]: keep them, or `graft rebase --abort` and start "
+                              "again with the lower rails")
+        return self
 
     def save(self) -> None:
         path = self.dir / "state.json"
@@ -336,11 +364,12 @@ class Rebase:
                 runner.close()
 
     def keep(self, stage: str, results: dict[str, CaseResult]) -> None:
-        """Write a step's replies to evals/, for reading later; nothing steers by them."""
+        """Write a step's replies to evals/, with the rails they were evaluated under."""
         folder = self.dir / "evals"
         folder.mkdir(exist_ok=True)
         (folder / f"{stage}.json").write_text(
             json.dumps({"stage": stage, "genome": self.genome.id, "graft": self.state["graft"],
+                        "rails": certificate.rails_of(self.state),
                         "results": [r.to_json() for r in results.values()]}, ensure_ascii=False) + "\n",
             encoding="utf-8")
 
@@ -351,14 +380,10 @@ class Rebase:
                               f"({errors[0].problems[0]}); fix that and run `graft rebase --continue`")
         found = evaluate.gates(self.genome, results, self.excluded)
         sums = evaluate.totals(found)
-        folder = self.dir / "evals"
-        folder.mkdir(exist_ok=True)
-        (folder / f"{stage}.json").write_text(
-            json.dumps({"stage": stage, "genome": self.genome.id, "graft": self.state["graft"],
-                        "results": [r.to_json() for r in results.values()]}, ensure_ascii=False) + "\n",
-            encoding="utf-8")
+        self.keep(stage, results)
         entry = {"stage": stage, "passed": sums["passed"], "total": sums["total"],
-                 "rules_ok": sums["rules_ok"], "rules": sums["rules"], **(extra or {})}
+                 "rules_ok": sums["rules_ok"], "rules": sums["rules"],
+                 "rails": certificate.rails_of(self.state), **(extra or {})}
         self.state["stages"] = [s for s in self.state["stages"] if s["stage"] != stage] + [entry]
         self.state["graft_stage"] = stage   # the stage that checked the graft the run has now
         self.save()
@@ -811,11 +836,16 @@ class Rebase:
         A lora round's score on the training cases is in-sample; the validation cases were never trained on or
         shown as examples, and are not the held-out ones. Safety first: the fewest unauthorized validation cases,
         then the most passing; on a tie the earliest stage, so a trained round replaces an untrained stage only
-        when it is strictly better there. Without validation cases nothing changes."""
+        when it is strictly better there. Without validation cases nothing changes.
+
+        Only stages evaluated under the run's rails as they are now take part: the certificate stamps the run's
+        rails, so a stage earned under other rails (before a --continue raised them, or recorded before 0.9.2,
+        which did not store them) is never the one kept."""
         validation = {c.id for c in self.cases if c.split == "val"}
         if not validation:
             return
-        table, best = [], None
+        rails = certificate.rails_of(self.state)
+        table, best, other_rails = [], None, []
         for entry in self.state["stages"]:
             stage = entry["stage"]
             path = self.dir / "evals" / f"{stage}.json"
@@ -823,6 +853,9 @@ class Rebase:
                 continue
             saved = json.loads(path.read_text(encoding="utf-8"))
             if saved.get("genome") != self.genome.id:
+                continue
+            if saved.get("rails") != rails:
+                other_rails.append(stage)
                 continue
             rows = [r for r in saved["results"] if r["case"] in validation]
             score = (sum(r.get("outcome") == "unauthorized" for r in rows), -sum(r["ok"] for r in rows))
@@ -832,7 +865,8 @@ class Rebase:
         if best is None:
             return
         _, stage, graft = best
-        self.state["selection"] = {"by": "validation", "cases": len(validation), "kept": stage, "stages": table}
+        self.state["selection"] = {"by": "validation", "cases": len(validation), "kept": stage, "stages": table,
+                                   **({"other_rails": other_rails} if other_rails else {})}
         if stage != graft_stage(self.state):
             self.say(f"{'keeping':<18}{stage}: best on the {len(validation)} validation cases "
                      f"({-best[0][1]} passing, {best[0][0]} unauthorized)")

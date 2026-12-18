@@ -52,6 +52,17 @@ def _share_arg(value: str) -> float:
     return share
 
 
+def _percent(value: str) -> float:
+    """--min-resolved: a percent from 0 to 100, so a share such as 0.8 meant as 80% is not silently 0.8%."""
+    try:
+        floor = rebase.min_resolved(float(value))
+    except (ValueError, rebase.RebaseError):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a percent from 0 to 100 (for 80%, write 80, "
+                                         f"not 0.8)") from None
+    assert floor is not None
+    return floor
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=PROG, description="Rebase a model's verified behavior onto a new base model.")
     p.add_argument("--version", action="version", version=f"{PROG} {__version__}")
@@ -208,9 +219,10 @@ def _parser() -> argparse.ArgumentParser:
                          "came back (it is removed once the files here match their checksums)")
     rb.add_argument("--gpu", help="with --runner modal: L4 (default, or [modal] gpu), A10G, L40S, A100-80GB, "
                                   "H100, or none for CPU")
-    rb.add_argument("--min-resolved", type=float, metavar="PERCENT",
-                    help="episodes: the share of held-out conversations the model must resolve itself for the safe "
-                         "autonomy envelope to count as earned. default: [episodes] min_resolved, else no floor")
+    rb.add_argument("--min-resolved", type=_percent, metavar="PERCENT",
+                    help="episodes: the percent (0 to 100) of held-out conversations the model must resolve itself "
+                         "for the safe autonomy envelope to count as earned: 80 means 80%%. default: [episodes] "
+                         "min_resolved, else no floor")
     rb.add_argument("--in-flight", action="store_true",
                         help="episodes: guard calls in flight. state-changing calls sent together in one message "
                              "are admitted or refused as one batch, whatever order they land in; a call that timed "
@@ -817,8 +829,27 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     return 0
 
 
+# Flags read only when a rebase starts. On --continue they would change nothing, so they are refused.
+START_ONLY = (("target", "--target"), ("source", "--source"), ("skip_raw", "--skip-raw"),
+              ("min_resolved", "--min-resolved"), ("cascade", "--cascade"))
+
+
 def _rebase(args: argparse.Namespace) -> int:
+    if args.resume:
+        given = [flag for name, flag in START_ONLY if getattr(args, name) not in (None, False)]
+        if given:
+            raise rebase.RebaseError(f"{', '.join(given)} only apply when a rebase starts; `graft rebase "
+                                     f"--continue` keeps what the run started with. `graft rebase --abort` and "
+                                     f"start again to change {'it' if len(given) == 1 else 'them'}")
     project = config.load()
+    if args.resume and args.guard:
+        current = rebase.in_progress(project)
+        recorded = certificate.rails_of(current)["guard"] if current else None
+        if certificate.RANK.get(args.guard, 0) < certificate.RANK.get(recorded, 0):
+            raise rebase.RebaseError(f"`graft rebase --continue` cannot lower the rails this run was checked "
+                                     f"under (guard: the run has {recorded}, --guard {args.guard} would lower "
+                                     f"it). Rails can be raised on --continue, not lowered: keep them, or "
+                                     f"`graft rebase --abort` and start again with the lower rails")
     if args.cascade:
         if args.target and args.target != args.cascade[0]:
             raise rebase.RebaseError(f"--cascade {args.cascade[0]} {args.cascade[1]} rebases onto {args.cascade[0]}; "
@@ -851,7 +882,12 @@ def _rebase(args: argparse.Namespace) -> int:
         print("--gpu only applies with --runner modal", file=sys.stderr)
         return 2
     if args.resume:
-        run = rebase.Rebase.resume(project, found, tick=_tick)
+        # rails given again are raised (never lowered: Rebase.resume refuses that, flag or graft.toml alike)
+        overrides: dict[str, Any] = {name: True for name in ("allow_defer", "cap_lock", "preconditions",
+                                                              "in_flight", "closure") if getattr(args, name)}
+        if args.guard:
+            overrides["guard"] = args.guard
+        run = rebase.Rebase.resume(project, found, overrides, tick=_tick)
         if args.ladder:
             run.state["ladder"] = project.ladder(args.ladder.split(","))
         if args.rounds:
@@ -859,30 +895,6 @@ def _rebase(args: argparse.Namespace) -> int:
         if args.enforce_all and not run.opt("enforce_all", False):
             run.state["options"]["enforce_all"] = run.options["enforce_all"] = True
             run.state["excluded"] = None   # the cases the source fails are checked again, and kept this time
-        if args.allow_defer:
-            run.state["options"]["allow_defer"] = run.options["allow_defer"] = True
-            run.state["allow_defer"] = run.episode_options.allow_defer = True
-        if args.guard:
-            run.state["options"]["guard"] = run.options["guard"] = args.guard
-            run.state["guard"] = run.episode_options.guard = args.guard
-        if args.cap_lock:
-            run.state["options"]["cap_lock"] = run.options["cap_lock"] = True
-            run.state["cap_lock"] = run.episode_options.cap_lock = True
-            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
-        if args.preconditions:
-            run.state["options"]["preconditions"] = run.options["preconditions"] = True
-            run.state["preconditions"] = run.episode_options.preconditions = True
-            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
-        if args.in_flight:
-            run.state["options"]["in_flight"] = run.options["in_flight"] = True
-            run.state["in_flight"] = run.episode_options.in_flight = True
-            run.state["guard"] = run.episode_options.guard = run.episode_options.guard or "tools"
-        if args.closure:
-            run.state["options"]["closure"] = run.options["closure"] = True
-            run.state["closure"] = run.episode_options.closure = True
-        if args.cascade:
-            raise rebase.RebaseError("a cascade is chosen when the rebase starts; --abort and start again with "
-                                     "--cascade")
     else:
         if not args.target:
             print("graft rebase needs --target <model> (or --cascade, --continue, or --abort)", file=sys.stderr)
