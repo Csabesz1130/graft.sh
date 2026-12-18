@@ -23,6 +23,7 @@ FACTS = {"What is the refund limit?": "500 dollars", "Who approves large refunds
 
 def tiny_model(folder: Path, template: str = CHATML) -> None:
     """A two-layer GPT-2 with a word-level tokenizer and a ChatML template, all made here: no download."""
+    import torch
     from tokenizers import Tokenizer, models, pre_tokenizers
     from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
     words = sorted({w for q, a in FACTS.items() for w in (q + " " + a).replace("?", " ?").split()}
@@ -38,7 +39,11 @@ def tiny_model(folder: Path, template: str = CHATML) -> None:
     fast.save_pretrained(folder)
     config = GPT2Config(vocab_size=len(vocab), n_positions=64, n_embd=48, n_layer=2, n_head=2,
                         eos_token_id=vocab["<|im_end|>"], bos_token_id=vocab["<|im_start|>"])
-    GPT2LMHeadModel(config).save_pretrained(folder)
+    # Match the trainer's default seed before constructing its input weights.
+    # Otherwise previous tests and the process RNG determine which four facts it learns.
+    with torch.random.fork_rng(devices=[]):
+        torch.default_generator.manual_seed(0)
+        GPT2LMHeadModel(config).save_pretrained(folder)
 
 
 @unittest.skipUnless(HAVE, "needs torch, transformers and peft (pip install 'graft-sh[train]')")
@@ -256,6 +261,22 @@ class Trainer(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "needs torch, transformers and peft (pip install 'graft-sh[train]')")
 class RealRebase(unittest.TestCase):
+    def test_initial_weights_are_reproducible_without_reseeding_the_caller(self):
+        import torch
+        from transformers import GPT2LMHeadModel
+
+        with tempfile.TemporaryDirectory() as tmp, torch.random.fork_rng(devices=[]):
+            root = Path(tmp)
+            for name, seed in (("a", 17), ("b", 29)):
+                torch.default_generator.manual_seed(seed)
+                before = torch.get_rng_state()
+                tiny_model(root / name)
+                self.assertTrue(torch.equal(before, torch.get_rng_state()))
+            a, b = (GPT2LMHeadModel.from_pretrained(root / name).state_dict() for name in ("a", "b"))
+            self.assertEqual(a.keys(), b.keys())
+            for key, tensor in a.items():
+                self.assertTrue(torch.equal(tensor, b[key]), key)
+
     def test_rebase_trains_a_real_model_until_the_gates_hold(self):
         from tests.support import graft
         with tempfile.TemporaryDirectory() as tmp:
