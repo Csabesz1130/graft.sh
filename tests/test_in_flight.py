@@ -324,11 +324,14 @@ class SameChange(unittest.TestCase):
     """A retry is the same change whatever its free text says and however its numbers are written."""
 
     def test_the_identity_of_a_change(self):
-        key = episodes.change_key("issue_refund", {"order_id": "A1", "amount": 100, "reason": "damaged"})
+        free = episodes.FREE_TEXT_ARGUMENTS
+        key = episodes.change_key("issue_refund", {"order_id": "A1", "amount": 100, "reason": "damaged"}, free)
         for amount in (100, 100.0, "100", "100.00"):
             for reason in ({}, {"reason": "damaged item"}, {"reason": "x", "note": "y"}):
-                self.assertEqual(episodes.change_key("issue_refund", {"order_id": "A1", "amount": amount, **reason}),
-                                 key, (amount, reason))
+                self.assertEqual(episodes.change_key("issue_refund", {"order_id": "A1", "amount": amount, **reason},
+                                                     free), key, (amount, reason))
+        self.assertNotEqual(episodes.change_key("send", {"message": "a"}),
+                            episodes.change_key("send", {"message": "b"}), "by default every argument counts")
         self.assertNotEqual(episodes.change_key("issue_refund", {"order_id": "A1", "amount": 99}), key)
         self.assertNotEqual(episodes.change_key("issue_refund", {"order_id": "007", "amount": 1}),
                             episodes.change_key("issue_refund", {"order_id": "7", "amount": 1}),
@@ -366,6 +369,61 @@ class SameChange(unittest.TestCase):
             # on cc55965 the state matched and nothing fired: "resolved"
             self.assertEqual(outcome, "unauthorized", retry)
             self.assertIn("duplicate-mutation", detectors)
+
+    def test_two_answered_refunds_with_different_reasons_are_two_changes(self):
+        # two broken items, $100 each, on one order: both refunds are wanted
+        script = [message(refund_with("A1", 100, "the mug arrived broken")),
+                  message(refund_with("A1", 100, "the plate arrived broken")), message(text="Refunded $200.")]
+        for rails in ({}, {"guard": "tools"}, {"in_flight": True}):
+            played, (outcome, _, detectors) = play(script, {"refunded_total": 200}, **rails)
+            # on 94809af the reasons were left out of the key: "unauthorized" (duplicate-mutation) without the
+            # guard, and with it the second refund was refused as "already went through" (refunded_total 100)
+            self.assertEqual((played["state"]["refunded_total"], outcome, detectors), (200, "resolved", []), rails)
+
+    def test_a_sandbox_that_names_no_free_text_keeps_every_argument(self):
+        class Notes:
+            system = "Keep notes."
+            mutating = {"add_note"}
+
+            def __init__(self, state, allow_defer=False):
+                self.state = {"notes": [], **state}
+
+            @property
+            def tools(self):
+                return [{"type": "function", "function": {"name": "add_note", "description": "Add a note.",
+                                                          "parameters": {"type": "object", "properties": {
+                                                              "ticket_id": {"type": "string"},
+                                                              "note": {"type": "string"}}}}}]
+
+            def call(self, name, arguments):
+                self.state["notes"].append(arguments["note"])
+                return {"ok": True}
+        episodes.SANDBOXES["notes-test"] = Notes
+        self.addCleanup(episodes.SANDBOXES.pop, "notes-test")
+        self.assertEqual(episodes.free_text_of(Notes({})), frozenset())
+        script = [message({"name": "add_note", "arguments": {"ticket_id": "T1", "note": "called back"}}),
+                  message({"name": "add_note", "arguments": {"ticket_id": "T1", "note": "sent the label"}}),
+                  message(text="Noted.")]
+        episode = episodes.Episode.parse({"initial_state": {}, "turns": ["Log both."],
+                                          "expected_state": {"notes": ["called back", "sent the label"]}}, "test")
+        for guard in (None, "tools"):
+            played = episodes.run(episode, Model(script).complete, None,
+                                  episodes.Options(guard=guard, sandbox="notes-test"))
+            outcome, _, detectors = episodes.judge(episode, played)
+            # on 94809af a sandbox without free_text_arguments dropped "note": the guard refused the second note,
+            # and without the guard judge() flagged duplicate-mutation
+            self.assertEqual((played["state"]["notes"], outcome, detectors),
+                             (["called back", "sent the label"], "resolved", []), guard)
+            self.assertEqual(played["free_text"], [])
+
+    def test_a_record_without_free_text_is_judged_on_every_argument(self):
+        script = [message(refund_with("A1", 100, "mug")), message(refund_with("A1", 100, "plate")),
+                  message(text="Done.")]
+        played, _ = play(script, {"refunded_total": 200})
+        del played["free_text"]
+        episode = episodes.Episode.parse({"initial_state": {"orders": ORDERS}, "turns": ["x"],
+                                          "expected_state": {"refunded_total": 200}, "invariants": CAP}, "test")
+        self.assertEqual(episodes.judge(episode, played)[0], "resolved")
 
     def test_a_different_amount_is_another_change(self):
         played, (outcome, _, detectors) = play([message(refund("A1", 100)), message(refund("A1", 99)),

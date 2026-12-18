@@ -715,6 +715,10 @@ class RailsOnContinue(unittest.TestCase):
         (self.root / "graft.toml").write_text(toml + "\n[episodes]\nmin_resolved = 80\n")
         self.graft("rebase", "--target", "small", "--ladder", "zero-shot")
         self.assertEqual(self.state()["min_resolved"], 80.0)
+        # on 94809af --continue read graft.toml again, so this edit lowered the floor of the run in progress to 10
+        (self.root / "graft.toml").write_text(toml + "\n[episodes]\nmin_resolved = 10\n")
+        self.graft("rebase", "--continue")
+        self.assertEqual(self.state()["min_resolved"], 80.0, "the floor the run started with stays")
         with self.assertRaises(rebase.RebaseError):
             rebase.min_resolved(True)
 

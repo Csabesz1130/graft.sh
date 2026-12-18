@@ -172,7 +172,7 @@ Runs every gate against a model and exits 0 only when all hold. Prints each rule
 | `--json` | Every gate and every failing case with its reply |
 | `--against <certified>` | Check a deployment against a certificate; see below |
 | `--passes <n>` | With `--against`: run every case n times and fail if any case fails in any pass. Default 1 |
-| `--key <public key>` | With `--against`: a trusted public key (a `.pub` file or its base64 key). Repeatable. The certificate must be signed by one of them before anything runs |
+| `--key <public key>` | With `--against`: a trusted public key (a `.pub` file or its base64 key). Repeatable. The certificate must be signed by one of them before anything runs. New in 0.9.2 |
 | `--allow-defer` | Episodes: offer `defer_to_source`; a clean hand-off counts as passing. Default: `[episodes] allow_defer` |
 | `--guard [tools\|full]` | Episodes: the [policy guard](genome.md#the-policy-guard), as for `graft rebase`. `--guard` alone is `tools`. Default: `[episodes] guard` |
 | `--preconditions` | Episodes: also enforce the sandbox's own preconditions. Turns the tool guard on. Default: `[episodes] preconditions` |
@@ -265,7 +265,7 @@ If the target stops answering mid-run, the rebase stops with an error and stays 
 What `--continue` accepts:
 
 - `--ladder`, `--rounds` and `--enforce-all` change how the run carries on.
-- `--target`, `--source`, `--skip-raw`, `--min-resolved` and `--cascade` only apply when a rebase starts. With `--continue` they are refused with an error; `--abort` and start again to change them.
+- `--target`, `--source`, `--skip-raw`, `--min-resolved` and `--cascade` only apply when a rebase starts. With `--continue` they are refused with an error; `--abort` and start again to change them. A coverage floor set by graft.toml's `min_resolved` is also fixed when the rebase starts: editing graft.toml does not change it for the run in progress.
 - The rails can be raised, never lowered. `--guard full` on a run checked with `tools`, or `--preconditions`, `--cap-lock`, `--in-flight`, `--closure` or `--allow-defer` on a run that had them off, are applied. A lower `--guard`, or a graft.toml `[episodes]` table edited so that the guard ranks lower, a rail that was on is off, or the cascade's second model differs, is refused with an error that names the rail. Each stage records the rails it was evaluated under, in `evals/<stage>.json` and in the run's `state.json`. When a conflict run keeps a stage by its validation cases, only stages evaluated under the run's current rails are candidates, so the certificate never stamps rails the kept results were not earned under.
 
 ### `graft log`
@@ -309,7 +309,7 @@ Signs a run's certificate: `certificate.sig` next to it, over the certificate's 
 
 The gate for a deploy pipeline. `<path>` is a `certificate.json`, a run folder or an export bundle `.zip`. It exits 0 only when the certificate's digest matches, the certificate says the rebase passed, and, with `--key`, it is signed by one of the keys given.
 
-The digest is a sha256 with no key: anyone who edits a certificate can recompute it. Without `--key` the command still exits 0 on a consistent certificate, but prints `OK (digest only ...)` instead of `OK`. A deploy gate should pass `--key`, and `--require-signature` to fail when none is given.
+The digest is a sha256 with no key: anyone who edits a certificate can recompute it. Without `--key` the command still exits 0 on a consistent certificate, but prints `OK (digest only ...)` instead of `OK`. A deploy gate should pass `--key`, and `--require-signature` to fail when none is given. `OK (digest only ...)`, `--require-signature` and the bundle payload checks are new in 0.9.2; the v0.9.1 wheel prints a plain `OK` and has no `--require-signature`.
 
 For an export bundle it also checks the payload against the certificate: `manifest.json` must name this certificate's digest; the graft in it, with the text of `system.txt` for a prompt graft, must have the digest the certificate records; a trained adapter's files under `adapter/` must have the certificate's `adapter_sha256`; the fields that follow from the certificate (target, signer, envelope, required guard, certified base, template arguments) must match it; and the serve command must have a shape `graft export` writes. A member with an absolute or `..` path, a name that appears twice, or a file `graft export` does not write fails the check. The base model named in the serve command and a GGUF file are not covered by the certificate: the output notes them, and `graft verify <model> --against <bundle>` checks the served model.
 

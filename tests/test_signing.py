@@ -124,6 +124,29 @@ class SignAndCheck(ExampleCase):
                 self.assertNotIn("(trusted)", out)
                 self.assertIn("REJECTED", out)
 
+    def test_a_second_spelling_of_an_adapter_file_is_rejected(self):
+        public = self.keygen(self.key)
+        self.assertEqual(self.graft("rebase", "--target", "new-base")[0], 0)
+        self.assertEqual(self.graft("sign", "--key", str(self.key))[0], 0)
+        self.assertEqual(self.graft("export", "--out", "lora.zip")[0], 0)
+        with ZipFile(self.root / "lora.zip") as package:
+            real = sorted(n for n in package.namelist() if n.startswith("adapter/") and not n.endswith("/"))[0]
+        for n, twin in enumerate((real.replace("adapter/", "adapter/./", 1), real.replace("adapter/", "adapter//", 1),
+                                  real.replace("adapter/", "adapter/sub/../", 1), real.upper().replace("ADAPTER/",
+                                                                                                         "adapter/"))):
+            with self.subTest(twin):
+                bad = self.root / f"twin-{n}.zip"
+                bad.write_bytes((self.root / "lora.zip").read_bytes())
+                # appended after the real member, so ZipFile.extractall leaves this one on disk
+                with ZipFile(bad, "a") as package:
+                    package.writestr(twin, b'{"backdoor": true}')
+                code, out, _ = self.graft("check-certificate", bad.name, "--key", public)
+                # on 94809af "adapter/./x" and "adapter//x" passed: the digest check wrote both to adapter/x in
+                # sorted order, so the real bytes were written last and matched (exit 0, "(trusted)")
+                self.assertEqual(code, 1, out)
+                self.assertIn("REJECTED", out)
+                self.assertNotIn("(trusted)", out)
+
     def test_a_signed_prompt_bundle_with_another_prompt_is_rejected(self):
         public = self.keygen(self.key)
         for part in ("rules/account-closure.toml", "cases/account-closure.jsonl"):

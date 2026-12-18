@@ -270,7 +270,10 @@ class Rebase:
             self.state["cascade_fingerprint"] = self.cascade.runner.fingerprint()
         self.state["preconditions"] = self.episode_options.preconditions
         self.state["cap_lock"] = self.episode_options.cap_lock
-        self.state["min_resolved"] = min_resolved(self.opt("min_resolved", table.get("min_resolved")))
+        if "min_resolved" not in self.state:
+            # set when the rebase starts (from --min-resolved or graft.toml); --continue keeps it, as it keeps
+            # --target and --source, even if graft.toml has changed since
+            self.state["min_resolved"] = min_resolved(self.opt("min_resolved", table.get("min_resolved")))
         self.state["allow_defer"] = self.episode_options.allow_defer
         self.state["guard"] = self.episode_options.guard or False      # the mode: "tools" or "full"
         if self.episode_options.preconditions:

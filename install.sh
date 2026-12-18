@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the graft command.
 #
-# By default it installs the release wheel named below, and the download is checked against its sha256 before it is
-# installed. GRAFT_REF=main (or another branch, tag or commit) installs from source instead: that needs Git, and
+# By default it installs the release wheel named below. pip and pipx check the download against its sha256 (the
+# #sha256 fragment of the URL) before it is installed; whether uv does has not been tested. GRAFT_REF=main (or another branch, tag or commit) installs from source instead: that needs Git, and
 # nothing pins what main is at that moment.
 # GRAFT_EXTRAS adds optional packages: train (torch, transformers and peft for the built-in trainer), sign, modal, or
 # a list such as train,sign.
@@ -69,9 +69,13 @@ elif [ -n "${VIRTUAL_ENV:-}" ]; then
 else
   PY="$(find_python)" || no_python
   VENV="${GRAFT_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/graft/venv}"
-  if [ ! -x "${VENV}/bin/python" ]; then
+  if ! "${VENV}/bin/python" -m pip --version >/dev/null 2>&1; then
+    # No venv yet, or a half-made one: on Debian and Ubuntu without python3-venv, `python3 -m venv` writes
+    # bin/python and then fails at ensurepip. A venv (it has pyvenv.cfg) without pip is made again from scratch.
+    CLEAR=""
+    if [ -e "${VENV}/pyvenv.cfg" ]; then CLEAR="--clear"; fi
     mkdir -p "$(dirname "${VENV}")"
-    "$PY" -m venv "${VENV}" \
+    "$PY" -m venv ${CLEAR} "${VENV}" \
       || die "could not create a virtual environment at ${VENV} with ${PY}. On Debian and Ubuntu install the venv package for that Python (sudo apt install python3-venv), or install uv or pipx, then run this again."
   fi
   "${VENV}/bin/python" -m pip install --upgrade "${SPEC}"

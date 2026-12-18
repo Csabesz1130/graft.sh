@@ -5,7 +5,8 @@
 A graft project is code, not data. graft runs it with your user's permissions, and with whatever is in your
 environment, API keys included:
 
-- `graft.toml` names programs to run: a model's `argv` (the command runner) and `[trainer] command`.
+- `graft.toml` names programs to run: a model's `argv` (the command runner), `[trainer] command` and
+  `[rebase] after_train`, which runs after each trained round (inside the container with `--runner modal`).
 - A genome can name a sandbox as `file.py:Class`. graft imports that file and runs it. The path is not
   limited to the project folder.
 - A `command` verifier runs the `argv` the genome gives it.
@@ -15,6 +16,9 @@ files you trust, and review a pull request that changes them as you would review
 project you did not write is untrusted until you have read it.
 
 ## What a certificate check covers
+
+This section describes 0.9.2. The v0.9.1 release does not have `--require-signature`, the `OK (digest only ...)`
+label, the export bundle payload checks or `graft verify --against --key`.
 
 - A certificate's `digest` is a sha256 with no key. It shows that the certificate is consistent with itself, and it
   catches an accidental edit. Anyone who edits a certificate can recompute it. Without `--key`,

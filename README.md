@@ -64,10 +64,11 @@ graft --version
 The optional extras (`train` for the built-in trainer and models loaded in process, `sign` for making keys and
 signing, `modal`) come with the same wheel: `python3 -m pip install 'graft-sh[train] @ <the URL above>'`.
 
-Or run the [installer](install.sh). It installs the same pinned wheel with uv or pipx if either is on your PATH, and
-otherwise into a virtual environment of its own (`~/.local/share/graft/venv`, linked into `~/.local/bin`).
-`GRAFT_EXTRAS` adds extras. `GRAFT_REF=main` installs the current `main` from source instead, which needs Git and is
-not hash-checked.
+Or run the [installer](install.sh). It installs the same pinned wheel with uv or pipx if either is on your PATH,
+otherwise into the active virtual environment if one is active, and otherwise into a virtual environment of its own
+(`~/.local/share/graft/venv`, linked into `~/.local/bin`). pip and pipx check the wheel against its sha256; whether
+uv does has not been tested (see below). `GRAFT_EXTRAS` adds extras. `GRAFT_REF=main` installs the current `main`
+from source instead, which needs Git and is not hash-checked.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | bash
@@ -77,6 +78,11 @@ curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.s
 `uv tool install` accepts the same quoted URL. Whether uv refuses a download whose hash does not match has not been
 tested for this project, so use pip where that check matters. To try the code in a checkout, run
 `python3 -m pip install .` from its root.
+
+These docs describe `main`, which is 0.9.2 and not yet released. The v0.9.1 wheel above does not have the 0.9.2
+changes listed in the [changelog](CHANGELOG.md), among them `graft check-certificate --require-signature`, the
+export bundle payload checks and `graft verify --against --key`. Until a v0.9.2 release is published, use them
+from a checkout (`python3 -m pip install .`) or with `GRAFT_REF=main`.
 
 ## Try it in a minute
 
@@ -317,7 +323,7 @@ GRAFT_TEST_PYTHON=python3.12 GRAFT_TORCH_INDEX_URL=https://download.pytorch.org/
 
 The first command covers the core suite, a full demo rebase and its alternate endings. The second installs the training dependencies and requires all trainer tests to run. The optional Torch index selects CPU wheels on the Hetzner VM. A plain `scripts/server-test.sh --train` uses the configured default package index. Both commands return a nonzero status on a failed check.
 
-Each version's release notes name the commit and the test runs it was checked with. The demo rebase's certificate records 52/52 passing cases and five rules holding. Without `--train`, the trainer tests are skipped.
+Since v0.9.0, each release's notes name the commit and the test runs it was checked with. The demo rebase's certificate records 52/52 passing cases and five rules holding. Without `--train`, the trainer tests are skipped.
 
 ## Run on a GPU with Modal
 

@@ -10,9 +10,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from graft import __version__, extras
 from graft.cli import _parser
@@ -64,11 +66,13 @@ case "$1" in
   -c) [ {minor} -ge 11 ] || exit 1 ;;
   --version) echo "Python 3.{minor}.0" ;;
   -m) if [ "$2" = venv ]; then
-        {shutil.which('mkdir')} -p "$3/bin"
-        printf '%s' '{venv_python}' > "$3/bin/python"
-        {shutil.which('chmod')} 755 "$3/bin/python"
-        printf '#!/bin/sh\\necho graft {__version__}\\n' > "$3/bin/graft"
-        {shutil.which('chmod')} 755 "$3/bin/graft"
+        for arg; do dir="$arg"; done
+        {shutil.which('mkdir')} -p "$dir/bin"
+        printf '%s' '{venv_python}' > "$dir/bin/python"
+        {shutil.which('chmod')} 755 "$dir/bin/python"
+        printf '#!/bin/sh\\necho graft {__version__}\\n' > "$dir/bin/graft"
+        {shutil.which('chmod')} 755 "$dir/bin/graft"
+        : > "$dir/pyvenv.cfg"
       fi ;;
 esac""")
 
@@ -124,6 +128,26 @@ esac""")
         self.assertEqual(os.readlink(link), str(venv / "bin/graft"))
         self.assertIn("export PATH", done.stdout)     # ~/.local/bin is not on this PATH
 
+    def test_a_half_made_venv_is_made_again(self):
+        # Debian/Ubuntu without python3-venv: `python3 -m venv` writes bin/python and pyvenv.cfg, then fails at
+        # ensurepip, so the venv has no pip. On 94809af the next run saw bin/python, skipped `-m venv` and failed
+        # with "No module named pip" on every run after.
+        venv = self.home / ".local/share/graft/venv"
+        (venv / "bin").mkdir(parents=True)
+        (venv / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+        broken = venv / "bin/python"
+        broken.write_text(f'#!/bin/sh\necho "no-pip-python $*" >> "{self.log}"\nexit 1\n', encoding="utf-8")
+        broken.chmod(0o755)
+        self.python("python3", 12)
+        done = self.run_installer()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"python3 -m venv --clear {venv}", self.calls())
+        self.assertTrue(any(c.startswith("venv-python -m pip install --upgrade") for c in self.calls()), self.calls())
+        # a working venv is kept as it is
+        self.log.write_text("", encoding="utf-8")
+        self.assertEqual(self.run_installer().returncode, 0)
+        self.assertFalse(any("-m venv" in c for c in self.calls()), self.calls())
+
     def test_graft_home_picks_the_venv(self):
         self.python("python3", 12)
         target = self.tmp / "elsewhere"
@@ -162,6 +186,19 @@ class Hints(unittest.TestCase):
         hint = extras.install_hint("train")
         self.assertIn(f"'graft-sh[train] @ {wheel('v' + __version__)}'", hint)
         self.assertIn("GRAFT_EXTRAS=train bash", hint)
+
+    def test_the_installer_hint_installs_this_version(self):
+        # on 94809af the hint ran install.sh with its own pin (v0.9.1), which replaced a 0.9.2 graft with 0.9.1
+        self.assertIn(f"GRAFT_REF=v{__version__} GRAFT_EXTRAS=sign bash", extras.install_hint("sign"))
+
+    def test_a_uv_tool_environment_is_told_to_use_uv(self):
+        # uv tool environments have no pip, so `python -m pip install` fails there
+        with tempfile.TemporaryDirectory() as prefix, mock.patch.object(sys, "prefix", prefix):
+            (Path(prefix) / "uv-receipt.toml").write_text("[tool]\n", encoding="utf-8")
+            hint = extras.install_hint("sign")
+        self.assertTrue(hint.startswith("uv tool install --force --python '>=3.11' 'graft-sh[sign] @ "), hint)
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            self.assertTrue(extras.install_hint("sign").startswith(f"uv pip install --python {sys.executable} "))
 
     def test_no_message_or_doc_points_at_pypi(self):
         bare = re.compile(r"pip install '?graft-sh(\[[a-z,]+\])?'?(?!\S* @ )")

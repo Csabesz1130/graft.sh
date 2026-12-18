@@ -165,7 +165,10 @@ class Bundle:
 
 def _member_problem(name: str) -> str | None:
     path = PurePosixPath(name)
-    if not name or "\\" in name or path.is_absolute() or ":" in path.parts[0] or ".." in path.parts:
+    parts = name.rstrip("/").split("/")
+    # a name must be in one form only: "adapter/./w.bin" and "adapter//w.bin" would unpack to adapter/w.bin
+    if (not name or "\\" in name or path.is_absolute() or ":" in path.parts[0] or ".." in path.parts
+            or any(part in ("", ".") for part in parts)):
         return f"the bundle has a member with an unsafe path: {name!r}"
     return None
 
@@ -192,10 +195,14 @@ def read_bundle(path: Path) -> Bundle:
             problems: list[str] = []
             notes: list[str] = []
             seen: set[str] = set()
+            folded: set[str] = set()
             for name in names:
-                if name in seen:
+                # case-insensitive file systems (macOS, Windows) unpack "W.bin" and "w.bin" to one file
+                same = name.rstrip("/").casefold()
+                if name in seen or same in folded:
                     problems.append(f"the bundle holds {name!r} more than once")
                 seen.add(name)
+                folded.add(same)
                 unsafe = _member_problem(name)
                 if unsafe:
                     problems.append(unsafe)

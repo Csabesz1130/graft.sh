@@ -344,6 +344,26 @@ class Cli(ExampleCase):
         self.assertEqual(code, 1)
         self.assertIn("graft-sh[modal]", err)
 
+    def test_a_link_below_graft_is_refused_before_anything_runs(self):
+        # on 94809af the run started, and unpack refused its results only after the remote GPU run had finished
+        self.edit(lambda text: text.replace("127.0.0.1", "example.invalid"))
+        with tempfile.TemporaryDirectory() as big:
+            (self.root / ".graft").mkdir(exist_ok=True)
+            (self.root / ".graft" / "grafts").symlink_to(big, target_is_directory=True)
+            saved = sys.modules.get("modal")
+            sys.modules["modal"] = None      # nothing may get as far as the Modal client
+            try:
+                code, _, err = self.graft("rebase", "--target", "new-base", "--runner", "modal")
+            finally:
+                if saved is None:
+                    sys.modules.pop("modal", None)
+                else:
+                    sys.modules["modal"] = saved
+        self.assertEqual(code, 1)
+        self.assertIn("symbolic link below .graft", err)
+        self.assertIn(".graft/grafts", err)
+        self.assertNotIn("graft-sh[modal]", err)
+
     def test_gpu_needs_the_modal_runner(self):
         self.assertEqual(self.graft("rebase", "--target", "new-base", "--gpu", "L4")[0], 2)
 

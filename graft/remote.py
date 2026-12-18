@@ -177,6 +177,18 @@ def _through_link(project: Project, name: str) -> bool:
     return not (project.root / name).resolve().is_relative_to(base.resolve())
 
 
+def links_below(project: Project) -> list[str]:
+    """Symbolic links below .graft (.graft itself may be one). unpack refuses to write through them, so a run is
+    refused before it starts rather than after the GPU has been paid for."""
+    base = project.root / ".graft"
+    found = []
+    for folder, dirs, files in os.walk(base):      # does not follow links
+        for name in [*dirs, *files]:
+            if (Path(folder) / name).is_symlink():
+                found.append((Path(folder) / name).relative_to(project.root).as_posix())
+    return sorted(found)
+
+
 def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
     """Write back what the remote run changed under .graft; returns the number of files written."""
     written = 0
@@ -288,6 +300,10 @@ def run(project: Project, argv: list[str], gpu: str | None, models: list[str], g
         keep_remote: bool = False) -> int:
     opts = settings(project, gpu)
     check_reachable(project, models)
+    links = links_below(project)
+    if links:
+        raise RemoteError(f"--runner modal cannot write its results back through a symbolic link below .graft, and "
+                          f"this project has {', '.join(links)}. Link .graft itself instead, or run the rebase here.")
     try:
         import modal
     except ImportError:

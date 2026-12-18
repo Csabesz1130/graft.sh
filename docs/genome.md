@@ -231,13 +231,16 @@ shows resolved fails there if it is now deferred, so a deployment that only make
 having all of them withheld. A certificate with
 no guard is checked without one.
 
-Two calls are the same change when they call the same tool with the same arguments, compared this way: numbers
-in one form (`100`, `100.0` and `"100"` are the same; a string with a leading zero such as `"007"` stays a
-string), and free-text arguments left out. The free-text arguments are the sandbox's `free_text_arguments`;
-the default is `reason`, `note`, `resolution`, `comment` and `message`, and a sandbox built by `graft import`
-declares none, since an imported tool's text argument may be the change itself. The repeat-change refusal, the
-in-flight reservation for a timed-out call and the `duplicate-mutation` detector all use this comparison, so a
-retry that only rewords its reason or writes the amount another way is still a repeat. Two different amounts are
+Two calls are the same change when they call the same tool with the same arguments, with numbers in one form
+(`100`, `100.0` and `"100"` are the same; a string with a leading zero such as `"007"` stays a string). When the
+caller could not know whether the earlier call went through (it answered with an error such as a timeout, or it
+landed late), the sandbox's `free_text_arguments` are also left out, so a retry that only rewords its reason is
+still a repeat. Two calls that both answered are compared on every argument: two $100 refunds on one order with
+different reasons are two changes. The built-in ledger's free-text arguments are `reason`, `note`, `resolution`,
+`comment` and `message`; a sandbox that does not declare `free_text_arguments`, and one built by `graft import`,
+has none, since a text argument may be the change itself. A played record made before 0.9.2 stores no free-text
+list and is judged with none. The repeat-change refusal, the in-flight reservation for a timed-out call and the
+`duplicate-mutation` detector all use this comparison. Two different amounts are
 two changes: a second refund of $99 after $100 is not a repeat, and only a limit can stop it.
 
 [`examples/support-ledger`](../examples/support-ledger/) is a benchmark built this way.

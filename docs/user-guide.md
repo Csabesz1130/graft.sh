@@ -34,9 +34,10 @@ graft --version
 
 The core needs nothing else: it uses the standard library only, and needs no Git and no GPU.
 
-Or run the installer. It installs the same pinned wheel with uv or pipx if either is on your PATH, and otherwise into a
-virtual environment of its own (`~/.local/share/graft/venv`, with `graft` linked into `~/.local/bin`). It never
-installs into the system Python. `GRAFT_REF=main` installs the current `main` from source instead, which needs Git
+Or run the installer. It installs the same pinned wheel with uv or pipx if either is on your PATH, otherwise into the
+active virtual environment if one is active, and otherwise into a virtual environment of its own
+(`~/.local/share/graft/venv`, with `graft` linked into `~/.local/bin`). It never installs into the system Python.
+pip and pipx check the wheel against its sha256; whether uv does has not been tested. `GRAFT_REF=main` installs the current `main` from source instead, which needs Git
 and is not hash-checked.
 
 ```bash
@@ -45,6 +46,11 @@ curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.s
 
 `uv tool install` accepts the same quoted URL. Whether uv refuses a download whose hash does not match has not been
 tested for this project, so use pip where that check matters.
+
+This guide describes `main`, which is 0.9.2 and not yet released. The v0.9.1 wheel above does not have the 0.9.2
+changes listed in the changelog, among them `graft check-certificate --require-signature`, the export bundle
+payload checks and `graft verify --against --key`. Until a v0.9.2 release is published, use them from a checkout
+(`python3 -m pip install .`) or with `GRAFT_REF=main`.
 
 **Extras.** The built-in trainer and models loaded in process need PyTorch, Transformers and PEFT (`train`); making
 keys and signing certificates needs `cryptography` (`sign`); `--runner modal` needs the Modal client (`modal`). They
@@ -253,6 +259,10 @@ Still running on Modal, detached; its GPU is billed until it ends or is stopped.
   stop now:     graft rebase --cancel  (or: modal app stop <app>)
 ```
 
+`.graft` itself may be a symbolic link (to a larger disk, say), but nothing below it may be: graft writes the
+results back only under `.graft` and never through a link, so `--runner modal` refuses to start when a folder such
+as `.graft/grafts` is a link. Link `.graft` instead.
+
 `graft rebase --fetch` with no run brings back the one last started from this project. It writes only under
 `.graft`, never over `graft.toml` or the genome, refuses if files under `.graft` changed here while the job ran, and
 checks every file against the sha256 the remote run recorded. Then the result bundle is removed from the volume
@@ -394,7 +404,7 @@ GPU or engine in CI.
 ### Sign it
 
 ```bash
-# first add the sign extra (see Install)
+# first add the sign extra (see Install); --require-signature and the bundle checks need 0.9.2 (see Install)
 graft keygen                         # once: ~/.config/graft/signing-key.pem and its .pub
 graft sign qwen3                     # certificate.sig, carried into every export
 graft check-certificate q4.zip --key ~/.config/graft/signing-key.pub --require-signature   # deploy gate: untouched, passed, signed
@@ -450,7 +460,9 @@ The genome is only useful if it grows with production:
 
 ## Settings
 
-Every table and key graft reads from `graft.toml`, with its default:
+Every table and key graft reads from `graft.toml`. The comments give the defaults. The values are examples, and some
+of them are not the default (`source`, `sandbox`, `cascade`, `min_resolved`), so the block is not a template of
+defaults:
 
 ```toml
 [genome]

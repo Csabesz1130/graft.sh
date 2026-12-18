@@ -4,16 +4,19 @@
 
 - How a hand-off is judged. A conversation counts as `deferred` only if nothing it did was applied at any time (a
   timed-out call that lands after `defer_to_source` included), no invariant broke and no false claim was shown to
-  the customer. Any other conversation that was handed over is judged like the rest. Re-judging the deferred
-  conversations of every stored billing run found none that had changed the account or made a false claim, so no
-  published billing number changes.
+  the customer. Any other conversation that was handed over is judged like the rest. The published numbers in the
+  examples (billing, blind60 and support-ledger, whose RESULTS.md has Deferred columns) were judged under the 0.9.1
+  rule and have not been re-judged under this one; their transcripts are not in the repository.
 - Once `defer_to_source` has run in a message, every later state-changing call in that message is refused with a
   tool error and does not run, with or without the guard. Later means in order of arrival, so
   `parallel_order = "reversed"` counts.
 - The repeat-change guard, the in-flight reservation and the `duplicate-mutation` detector compare changes with
-  numbers in one form (100, 100.0 and "100" are equal) and leave out free-text arguments. A sandbox lists those in
-  `free_text_arguments`; the default is reason, note, resolution, comment and message, and imported (recorded)
-  sandboxes list none.
+  numbers in one form (100, 100.0 and "100" are equal). When the earlier call's result was unknown to the caller
+  (it timed out, or it landed late), they also leave out the sandbox's free-text arguments, so a reworded retry is
+  still a repeat. Two calls that both answered are compared on every argument, so two same-amount refunds with
+  different reasons are two changes. A sandbox lists its free-text arguments in `free_text_arguments`; the
+  built-in ledger lists reason, note, resolution, comment and message, and a sandbox that lists none (imported
+  sandboxes, the billing examples, older played records) keeps every argument.
 - The policy guard refuses a call that moves a `max` or `min` number that is already past its limit further past
   it.
 - `graft rebase --continue` no longer lowers the rails a run was checked under. A lower `--guard`, or a graft.toml
@@ -30,7 +33,9 @@
 - `graft check-certificate` and `graft verify --against` check an export bundle's payload against its
   certificate: the certificate digest in `manifest.json`, the graft's digest (with `system.txt` for a prompt
   graft), a trained adapter's files (`adapter_sha256`), the manifest fields that follow from the certificate, and
-  the shape of the serve command. Duplicate, unsafe-path and unexpected members are refused. Before, a signed
+  the shape of the serve command. Duplicate, unsafe-path and unexpected members are refused, and so are member names
+  not in one form (`adapter/./x`, `adapter//x`) and names that differ only in case, which unpack onto another
+  member's file. Before, a signed
   bundle could carry a swapped adapter, prompt or manifest and still pass.
 - `graft check-certificate` without `--key` prints `OK (digest only ...)` instead of `OK`: the digest has no key,
   and anyone who edits a certificate can recompute it. The exit code is unchanged. The new `--require-signature`
@@ -43,20 +48,29 @@
   similar names, including whole JSON values under such keys.
 - A `user:password@` part in an endpoint URL is sent as HTTP Basic auth and left out of fingerprints,
   certificates and error messages.
-- Fetching a Modal run's results refuses to write or delete through a symbolic link below `.graft`.
+- Fetching a Modal run's results refuses to write or delete through a symbolic link below `.graft`, and
+  `--runner modal` refuses to start when there is such a link, so the refusal comes before the GPU run, not
+  after it. `.graft` itself may still be a link. This is a change for projects that linked a folder below `.graft`
+  (such as `.graft/grafts`) to another disk: link `.graft` instead.
+- A coverage floor from graft.toml's `min_resolved` is fixed when a rebase starts, like `--min-resolved`. Before,
+  `graft rebase --continue` read graft.toml again, so an edit changed the floor of the run in progress.
 - New SECURITY.md: genomes and graft.toml run code with your permissions (sandboxes, command verifiers, command
-  runners and trainers), what a certificate check covers, and how to report a vulnerability. The README links to
-  it.
-- install.sh installs the pinned, hash-checked release wheel by default, also when Git is present; installing
+  runners, trainers and `[rebase] after_train`), what a certificate check covers, and how to report a
+  vulnerability. The README links to it.
+- install.sh installs the pinned release wheel by default, also when Git is present (pip and pipx check its
+  sha256; whether uv does has not been tested); installing
   main is opt-in with `GRAFT_REF=main` (needs Git, not hash-checked). The release and its sha256 are set once at
   the top of the script.
 - install.sh no longer uses `pip install --user`, which Python installs marked externally managed (PEP 668:
   Debian 12, Ubuntu 24.04) refuse. Without uv or pipx it installs into an active virtual environment, or into
-  one of its own (`~/.local/share/graft/venv`, or `$GRAFT_HOME`) linked into `~/.local/bin`. It gives a plain
+  one of its own (`~/.local/share/graft/venv`, or `$GRAFT_HOME`) linked into `~/.local/bin`. A venv left without
+  pip by a failed run (Debian and Ubuntu without python3-venv) is made again on the next run. It gives a plain
   error for Python older than 3.11 and passes a 3.11+ Python to pipx.
 - graft-sh is not on PyPI, so the `pip install 'graft-sh[...]'` instructions in the docs and error messages
   failed. Messages about a missing extra print the command for the release wheel of the running version
-  (`graft/extras.py`), and the docs show the wheel and installer forms.
+  (`graft/extras.py`), and the docs show the wheel and installer forms. In a `uv tool` environment, which has no
+  pip, the message gives the `uv tool install` command; the installer form passes `GRAFT_REF=v<running version>`,
+  so it does not replace graft with the installer's older pinned release.
 - Docs: one install block (virtual environment, then the pinned wheel) in the README, user guide and site; extras
   instructions that work after a `curl | bash` or wheel install; every graft.toml key in the user guide's
   Settings, including `[episodes]`, `[modal]`, `[genome]` validation and the remaining `[rebase]` keys, with the
