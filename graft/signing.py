@@ -2,7 +2,7 @@
 
 The certificate's digest already covers every field; the signature covers the digest. Checking a signature needs
 only the standard library (RFC 8032 verification below), so a CI job can enforce it with graft's core install.
-Making keys and signing use the `cryptography` package: pip install 'graft-sh[sign]'.
+Making keys and signing use the `cryptography` package: the `sign` extra (graft.extras.install_hint).
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from graft import certificate
+from graft.extras import install_hint
 
 FORMAT = "graft-signature/1"
 DOMAIN = b"graft certificate signature v1\n"
@@ -40,8 +41,8 @@ def _crypto() -> Any:
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ed25519
     except ImportError:
-        raise SigningError("making keys and signing need the cryptography package: "
-                           "pip install 'graft-sh[sign]' (checking signatures does not)") from None
+        raise SigningError("making keys and signing need the cryptography package (checking signatures does "
+                           "not): " + install_hint("sign")) from None
     return ed25519, serialization
 
 

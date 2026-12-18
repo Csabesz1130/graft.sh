@@ -144,9 +144,14 @@
     <p class="sub">Move to a new base model and keep what your old one got right — on your own hardware,
     with a certificate of exactly what held.</p>
     <div class="installbox">
-      <pre id="install"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/csabesz1130/graft.sh/main/install.sh | bash</pre>
-      <button class="btn" onclick="copyInstall(this)" aria-label="Copy install command">Copy</button>
+      <pre id="install"><span class="p">$</span> python3 -m venv ~/.venvs/graft
+<span class="p">$</span> . ~/.venvs/graft/bin/activate
+<span class="p">$</span> python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'</pre>
+      <button class="btn" onclick="copyInstall(this)" aria-label="Copy install commands">Copy</button>
     </div>
+    <p style="font-size: 13px; color: var(--muted);">graft is not on PyPI: this is the v0.9.1 release wheel, and pip refuses a download whose sha256
+    does not match. Or use the <a href="https://github.com/Csabesz1130/graft.sh/blob/main/docs/user-guide.md#install">installer</a>,
+    which installs the same wheel with uv, pipx or a virtual environment of its own.</p>
     <p class="badges">
       <span>Python ≥ 3.11</span>·<span>core is standard library only</span>·<span>any OpenAI-compatible endpoint</span>·<span>FSL-1.1-ALv2</span>
     </p>
@@ -294,7 +299,7 @@ lora        train an adapter on replies the checks accept          <span class="
     <table>
       <tbody>
         <tr><td style="width:34%"><b>Models behind an endpoint</b></td><td>Goethe, vLLM, SGLang, llama.cpp, or a hosted API</td></tr>
-        <tr><td><b>Models as weights</b></td><td>Hugging Face weights loaded in process, with an optional LoRA adapter (<code>graft-sh[train]</code>)</td></tr>
+        <tr><td><b>Models as weights</b></td><td>Hugging Face weights loaded in process, with an optional LoRA adapter (the <code>train</code> extra)</td></tr>
         <tr><td><b>Anything else</b></td><td>A program of yours that reads a request on stdin and prints a reply</td></tr>
         <tr><td><b>Trainers</b></td><td>The built-in LoRA trainer (with replay distillation), or any command that reads a chat fine-tuning file and writes an adapter</td></tr>
         <tr><td><b>Serving targets</b></td><td>Portable bundle, vLLM serving config, or one merged GGUF for llama.cpp, LM Studio, Ollama</td></tr>
@@ -357,7 +362,9 @@ graft rebase --target new-base
 
 <script>
 function copyInstall(btn) {
-  const text = "curl -fsSL https://raw.githubusercontent.com/csabesz1130/graft.sh/main/install.sh | bash";
+  const text = Array.from(document.getElementById("install").childNodes)
+    .filter((node) => !(node.classList && node.classList.contains("p")))
+    .map((node) => node.textContent).join("").split("\n").map((line) => line.trim()).join("\n");
   navigator.clipboard.writeText(text).then(() => {
     const old = btn.textContent; btn.textContent = "Copied";
     setTimeout(() => { btn.textContent = old; }, 1600);

@@ -7,7 +7,7 @@ its output streams to this terminal, and what it changed under .graft comes back
 and `--continue` work here as if it had run here.
 Every run folder is also kept whole on the Modal volume graft-runs, with the adapters of all its rounds.
 
-Needs `pip install 'graft-sh[modal]'` and a Modal account (`modal token new`). graft sends no credentials:
+Needs the `modal` extra (graft.extras.install_hint) and a Modal account (`modal token new`). graft sends no credentials:
 for a gated model on Hugging Face, create a Modal secret with HF_TOKEN in it and name it in [modal] secrets.
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ from typing import Any
 
 from graft import rebase
 from graft.config import Project
+from graft.extras import install_hint
 
 # The versions the CPU tests and the measured GPU runs used, so results compare. [modal] packages overrides them.
 PACKAGES = ["torch==2.15.0", "transformers==5.23.0", "peft==0.22.0", "accelerate==1.16.0", "safetensors==0.8.0",
@@ -271,8 +272,8 @@ def run(project: Project, argv: list[str], gpu: str | None, models: list[str], g
     try:
         import modal
     except ImportError:
-        raise RemoteError("--runner modal needs the Modal client: pip install 'graft-sh[modal]', "
-                          "then `modal token new`") from None
+        raise RemoteError("--runner modal needs the Modal client: " + install_hint("modal")
+                          + ", then `modal token new`") from None
     archive, sent = pack(project)
     size = len(archive)
     print(f"uploading the project ({size / 1e6:.1f} MB) to Modal, GPU {opts['gpu']}", flush=True)
@@ -396,7 +397,7 @@ def cancel(project: Project) -> int:
     try:
         import modal
     except ImportError:
-        raise RemoteError("--cancel needs the Modal client: pip install 'graft-sh[modal]'") from None
+        raise RemoteError("--cancel needs the Modal client: " + install_hint("modal")) from None
     modal.FunctionCall.from_id(record["call"]).cancel(terminate_containers=True)
     (project.state_dir / PENDING).unlink(missing_ok=True)
     print(f"stopped the remote rebase {record['id']} (Modal app {record.get('app')}); "
@@ -418,7 +419,7 @@ def fetch(project: Project, wanted: str | None, genome_id: str | None = None, ke
     try:
         import modal
     except ImportError:
-        raise RemoteError("--fetch needs the Modal client: pip install 'graft-sh[modal]'") from None
+        raise RemoteError("--fetch needs the Modal client: " + install_hint("modal")) from None
     volume = modal.Volume.from_name(record["volume"])
     try:
         status = json.loads(b"".join(volume.read_file(f"{run_id}/{STATUS}")))

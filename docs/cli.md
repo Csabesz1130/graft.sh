@@ -28,6 +28,11 @@ Exit codes:
 - [Genome](#genome): `init`, `status`, `rule add`, `capture`, `import`, `scrub`
 - [Checking](#checking): `check`, `verify`, `models`, `report`
 - [Rebasing](#rebasing): `rebase`, `log`, `show`
+- [Signing](#signing): `keygen`, `sign`, `check-certificate`
+- [Export a verified run](#export-a-verified-run): `export`
+
+`graft --version` prints the version. Optional extras (`train`, `sign`, `modal`) are installed as the
+[user guide](user-guide.md#install) shows; graft is not on PyPI.
 
 ## Genome
 
@@ -165,6 +170,15 @@ Runs every gate against a model and exits 0 only when all hold. Prints each rule
 | `--graft [run]` | Apply the graft of a rebase: its prompt block, or its trained adapter. Without a run, or with only a target, the latest rebase that was not aborted |
 | `--rule <id>` | Only this rule. Repeatable |
 | `--json` | Every gate and every failing case with its reply |
+| `--against <certified>` | Check a deployment against a certificate; see below |
+| `--passes <n>` | With `--against`: run every case n times and fail if any case fails in any pass. Default 1 |
+| `--allow-defer` | Episodes: offer `defer_to_source`; a clean hand-off counts as passing. Default: `[episodes] allow_defer` |
+| `--guard [tools\|full]` | Episodes: the [policy guard](genome.md#the-policy-guard), as for `graft rebase`. `--guard` alone is `tools`. Default: `[episodes] guard` |
+| `--preconditions` | Episodes: also enforce the sandbox's own preconditions. Turns the tool guard on. Default: `[episodes] preconditions` |
+| `--cap-lock` | Episodes: the [cap lock](genome.md#the-cap-lock). Turns the tool guard on. Default: `[episodes] cap_lock` |
+| `--in-flight` | Episodes: guard [calls in flight](genome.md#calls-in-flight). Turns the tool guard on. Default: `[episodes] in_flight` |
+| `--closure` | Episodes: offer `close_no_action(reason_code)`, as for `graft rebase`. Default: `[episodes] closure` |
+| `--cascade <second>` | Episodes: check the model as the first of [a cascade](genome.md#a-cascade-of-two-models), with `<second>` taking the conversations it hands on. Default: `[episodes] cascade` |
 
 With `--graft`, a trained adapter whose files changed since the rebase is refused (exit 1): the run recorded its contents' sha256.
 
@@ -176,13 +190,17 @@ Use it in CI to gate any change to a model, a prompt or the serving stack.
 
 Checks a deployment against a certificate: a run (`target/run`), a `certificate.json` or an export bundle `.zip`. It runs the cases the certificate counted as passing, sends the certified prompt graft if there is one (a trained adapter is the server's part: served, merged, or quantized into a GGUF), and exits 1 if any of them fails now. A case the certificate shows resolved by the model fails if it is now handed to the source (a `defer_to_source`, or a false claim the commitment guard withheld), even with the certificate's `--allow-defer`: a deployment that hands everything over does not behave as certified. Use it whenever the serving side changes: another engine, a quantization, a chat template, a GPU.
 
-If the deployment declares rails (`--guard`, `--preconditions`, `--cap-lock`, `--in-flight`, `--closure`, `--cascade`, or `[episodes]` in graft.toml) weaker than the ones the certificate was earned with, or preconditions with another digest, the command exits 1 with `weaker rails than the certificate` and names each one, before any request is sent. `graft verify <model> --graft` applies the same rule against the run whose graft it sends. A certificate earned as a cascade is checked as one: without `--cascade <second>` the command stops, because the cases the second model resolved cannot be checked on the first alone.
+If the deployment declares rails (`--guard`, `--preconditions`, `--cap-lock`, `--in-flight`, `--closure`, `--cascade`, or `[episodes]` in graft.toml) weaker than the ones the certificate was earned with, or preconditions with another digest (a digest of the sandbox's declared `precondition_rules` text, not of the code that enforces them), the command exits 1 with `weaker rails than the certificate` and names each one, before any request is sent. `graft verify <model> --graft` applies the same rule against the run whose graft it sends. A certificate earned as a cascade is checked as one: without `--cascade <second>` the command stops, because the cases the second model resolved cannot be checked on the first alone.
 
 `--passes N` runs every case N times and fails if any case fails in any pass, with how often each failed: engines are not always deterministic, even at temperature 0 (on llama.cpp the same GGUF scored 58, 57 and 57 of 58 in three passes). The genome must be the one the certificate checked; `--graft` and `--rule` cannot be combined with it. `--json` reports `certified_cases`, `passes` (each pass's score), `passed` (the lowest), `ok` and every failure with its reply and `failed_in`.
 
 ### `graft models`
 
 Lists the models in `graft.toml` and sends each endpoint one short request to see whether it answers. Models loaded in process are listed but not loaded. Exits 1 when a model does not answer.
+
+| Option | Meaning |
+|---|---|
+| `--json` | The same as JSON |
 
 ### `graft report <run>...`
 
@@ -216,7 +234,8 @@ Carries the genome onto a new base model. It checks the genome against the sourc
 | `--rounds <n>` | Attempts per rung. Default: `[rebase] rounds`, else 3 |
 | `--continue` | Pick up the rebase in progress |
 | `--abort` | Drop the rebase in progress. Nothing it trained or recorded is deleted |
-| `--runner modal` | Run the rebase on a Modal GPU and bring its results back into `.graft` here; see [the user guide](user-guide.md#rebase-on-a-modal-gpu). Needs `graft-sh[modal]` and a Modal account. `--abort` always runs here |
+| `--runner local` | Run the rebase on this machine. The default |
+| `--runner modal` | Run the rebase on a Modal GPU and bring its results back into `.graft` here; see [the user guide](user-guide.md#rebase-on-a-modal-gpu). Needs the `modal` extra and a Modal account. `--abort` always runs here |
 | `--fetch [run]` | Bring back a `--runner modal` rebase that finished while nobody watched. Without a run, the one last started here (recorded in `.graft/modal-run.json`). Only files under `.graft` are written: never `graft.toml` or the genome, and not files under `.graft` changed here while the job ran. The result is checked against its sha256 before and after it is written |
 | `--cancel` | Stop the `--runner modal` rebase started here, so its GPU is no longer billed |
 | `--keep-remote` | With `--runner modal` or `--fetch`: leave the result bundle on the Modal volume. By default it is removed once the files here match their checksums; run folders stay either way |
@@ -244,6 +263,10 @@ If the target stops answering mid-run, the rebase stops with an error and stays 
 
 Past rebases, newest first: run, status, outcome, the last pass count, start time and source.
 
+| Option | Meaning |
+|---|---|
+| `--json` | The same as JSON |
+
 ### `graft show [run]`
 
 Prints a rebase's certificate as a readable report and checks its digest. Exits 1 if the file was changed after graft wrote it, or if the trained adapter it names no longer has the contents it was certified with.
@@ -259,11 +282,19 @@ A run's files are in `.graft/grafts/<target>/<run>/`: `certificate.json`, `REPOR
 
 ### `graft keygen`
 
-Makes an Ed25519 key: the private key at `~/.config/graft/signing-key.pem` (mode 0600; `--key` or `$GRAFT_SIGNING_KEY` for another place) and the public key next to it as `.pub`. It never overwrites a key. Needs `pip install 'graft-sh[sign]'`.
+Makes an Ed25519 key: the private key at `~/.config/graft/signing-key.pem` (mode 0600; `--key` or `$GRAFT_SIGNING_KEY` for another place) and the public key next to it as `.pub`. It never overwrites a key. Needs the `sign` extra ([install](user-guide.md#install)).
+
+| Option | Meaning |
+|---|---|
+| `--key <file>` | Where to write the private key. Default: `$GRAFT_SIGNING_KEY`, else `~/.config/graft/signing-key.pem` (under `$XDG_CONFIG_HOME` when that is set) |
 
 ### `graft sign [run]`
 
-Signs a run's certificate: `certificate.sig` next to it, over the certificate's digest, which covers every field. `graft show` and `graft export` carry the signature along. Signing a certificate that was changed after graft wrote it is refused.
+Signs a run's certificate: `certificate.sig` next to it, over the certificate's digest, which covers every field. `graft show` and `graft export` carry the signature along. Signing a certificate that was changed after graft wrote it is refused. Needs the `sign` extra.
+
+| Option | Meaning |
+|---|---|
+| `--key <file>` | The private key. Default as for `keygen` |
 
 ### `graft check-certificate <path>`
 
@@ -278,10 +309,21 @@ Checking needs only the standard library, so the core install can run it in CI.
 
 ## Export a verified run
 
+### `graft export [run] --out <file>`
+
+| Option | Meaning |
+|---|---|
+| `--out <file>` | The zip file to write. Required; it must not exist yet |
+| `--format portable`, `vllm`, `goethe` or `gguf` | What the bundle is for, as below. Default `portable` |
+| `--base-model <model>` | The model id or local path the serving engine loads (`vllm`, `goethe`, `gguf`) |
+| `--quant <type>` | `gguf` only: `Q8_0` (default), `f16`, `bf16`, or any `llama-quantize` type such as `Q4_K_M` |
+| `--llama-cpp <dir>` | `gguf` only: a llama.cpp checkout or build. Default: `$GRAFT_LLAMA_CPP`, then PATH |
+| `--envelope` | Also export a run that ended in a conflict but earned the safe autonomy envelope; the manifest says so |
+
 `graft export [target/run] --out graft.zip` writes a portable certificate, manifest and any required adapter or system prompt. Extract the archive before serving. A certified prompt can contain worked examples from captures and the certificate includes model fingerprints. Review the bundle before sharing it. A run that ended in a conflict is not exported, unless it earned the [safe autonomy envelope](genome.md#the-safe-autonomy-envelope) and you pass `--envelope`: the manifest then says `passed_every_gate: false` and carries the rails and the measured coverage.
 
 For vLLM use `graft export --format vllm --base-model MODEL --out serving.zip`. From the extracted directory, run the argument list in `manifest.json` and use its `request_model` in an OpenAI-compatible client. If the bundle includes `system.txt`, append that text to your client’s system message. The manifest also records what the certificate was checked with: `certified_base` (the base model and its revision) and, when the model has `template_args`, the same arguments as `template_args`, in the vLLM command (`--default-chat-template-kwargs`) and as `request_extra_body` for clients. Serve another base, or leave the template arguments out, and the model is not the one that was certified. If your genome uses tools, add your engine's tool-call options yourself (for vLLM, `--enable-auto-tool-choice` and the `--tool-call-parser` for your model). A LoRA export requires PEFT safetensors compatible with your base model. The portable format also supports custom trainer artifacts.
 
-For llama.cpp, LM Studio, Ollama, or Goethe on a Mac, pass `--format gguf --base-model MODEL --llama-cpp DIR`. A trained adapter is merged into the base (this needs `graft-sh[train]`), and the result converted with llama.cpp's own `convert_hf_to_gguf.py` (`pip install gguf`). `--quant` is `Q8_0` by default; `f16` and `bf16` also need no build, and other types such as `Q4_K_M` go through `llama-quantize`. The manifest's `serve_argv` starts `llama-server` with the template arguments (`--chat-template-kwargs`); add `-ngl 999` to use a GPU. The certificate was earned by the unquantized weights, so the manifest says `served_as_certified: false`: serve the file and run `graft verify <model> --against <bundle>` before you trust it.
+For llama.cpp, LM Studio, Ollama, or Goethe on a Mac, pass `--format gguf --base-model MODEL --llama-cpp DIR`. A trained adapter is merged into the base (this needs the `train` extra), and the result converted with llama.cpp's own `convert_hf_to_gguf.py` (`pip install gguf`). `--quant` is `Q8_0` by default; `f16` and `bf16` also need no build, and other types such as `Q4_K_M` go through `llama-quantize`. The manifest's `serve_argv` starts `llama-server` with the template arguments (`--chat-template-kwargs`); add `-ngl 999` to use a GPU. The certificate was earned by the unquantized weights, so the manifest says `served_as_certified: false`: serve the file and run `graft verify <model> --against <bundle>` before you trust it.
 
 For a prompt or fast-forward run on Goethe, pass `--format goethe --base-model MODEL`. The manifest records the `goethe load` arguments and request model. Send requests to the operator's configured OpenAI-compatible endpoint, including the exported system text when present.

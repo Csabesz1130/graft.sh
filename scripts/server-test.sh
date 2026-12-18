@@ -50,7 +50,7 @@ VPY="${WORK}/venv/bin/python"; GRAFT="${WORK}/venv/bin/graft"
 mkdir "${WORK}/src" || exit 2
 tar -C "${REPO}" --exclude-vcs --exclude=.graft --exclude=.venv --exclude=__pycache__ \
   --exclude=.pytest_cache --exclude=.ruff_cache --exclude='*.pyc' -cf - \
-  LICENSE NOTICE TRADEMARKS.md README.md pyproject.toml graft examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
+  LICENSE NOTICE TRADEMARKS.md README.md install.sh pyproject.toml graft docs examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
 run "pip install ." "${VPY}" -m pip install -q "${WORK}/src"
 run "graft --version" "${GRAFT}" --version
 

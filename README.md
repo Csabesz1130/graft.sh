@@ -26,14 +26,18 @@ temperature 0 through a routed provider with preconditions, the full guard, in-f
 
 The model cards report [26.4B total parameters for Mini](https://thinkingmachines.ai/model-card/inkling-2-mini/)
 (3.4B active for one pass, 5.4B counting the three passes) and
-[975B total for Inkling](https://thinkingmachines.ai/model-card/inkling/) (41B active).
+[975B total for Inkling](https://thinkingmachines.ai/model-card/inkling/) (41B active). Hugging Face's safetensors
+metadata for `thinkingmachines/Inkling` counts about 952B; the two figures come from those two sources.
 The resolution rates describe this billing task under the specified guards.
 
 The bound is **4.9% for a single look** and **6.6% if choosing among the three** (Bonferroni).
 All three met the safety gate. Each rebase still ended in conflict. Mini resolved 49 cases in the cascade
 and Inkling resolved five. The one-case gain over Mini alone is within run-to-run variation.
 The [prediction committed before the run (`a24e63c`)](https://github.com/Csabesz1130/graft.sh/commit/a24e63c)
-missed all three calls (1–4 unauthorized, a five-point cascade gain, Inkling ahead of Mini).
+was wrong on the cascade's 1–4 unauthorized (there were 0), its 65–85% resolved (90.0%), its gain of at least five
+points over Mini alone (one conversation), and Inkling resolving more than Mini (60.0% against 88.3%). It was right
+that Mini alone and Inkling alone would stay within 0–4 and 0–3 unauthorized, and about the closure check.
+[Every call against the result](examples/saas-billing-ops-blind60/RESULTS.md).
 [Release notes and limitations](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.1).
 
 <p align="center">
@@ -44,16 +48,35 @@ missed all three calls (1–4 unauthorized, a five-point cascade gain, Inkling a
 
 A better open-weight base model comes out every few months. Your fine-tune, your LoRA adapters and your tuned prompts belong to the old one, and none of them carry over. graft keeps what your model does right in a form that outlives any one model: a **behavioral genome** of rules, recorded requests and deterministic checks, in a folder in your own repository. When a new base arrives, `graft rebase` carries the genome onto it on your own hardware and writes a certificate of exactly what held.
 
-For the [published v0.9.1 CLI](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.1), use
-Python 3.11+ in a virtual environment. This wheel works without Git or a GPU. The hash pins the exact download.
+## Install
+
+graft is not on PyPI. Install the [published v0.9.1 wheel](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.1)
+into a virtual environment with Python 3.11 or newer. It needs no Git and no GPU. pip checks the download against the
+sha256 in the URL and refuses a file that does not match.
 
 ```bash
+python3 -m venv ~/.venvs/graft
+. ~/.venvs/graft/bin/activate
 python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'
 graft --version
 ```
 
-With `uv`, use `uv tool install` and the same quoted URL. To try the code in a checkout, use
-`python3 -m pip install .` from its root. The [installer](install.sh) defaults to `main` when Git is available.
+The optional extras (`train` for the built-in trainer and models loaded in process, `sign` for making keys and
+signing, `modal`) come with the same wheel: `python3 -m pip install 'graft-sh[train] @ <the URL above>'`.
+
+Or run the [installer](install.sh). It installs the same pinned wheel with uv or pipx if either is on your PATH, and
+otherwise into a virtual environment of its own (`~/.local/share/graft/venv`, linked into `~/.local/bin`).
+`GRAFT_EXTRAS` adds extras. `GRAFT_REF=main` installs the current `main` from source instead, which needs Git and is
+not hash-checked.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=train bash
+```
+
+`uv tool install` accepts the same quoted URL. Whether uv refuses a download whose hash does not match has not been
+tested for this project, so use pip where that check matters. To try the code in a checkout, run
+`python3 -m pip install .` from its root.
 
 ## Try it in a minute
 
@@ -125,7 +148,7 @@ After every step the whole genome is checked again, so a fix for one rule cannot
 | | |
 |---|---|
 | Models behind an endpoint | Anything that speaks the OpenAI chat API: Goethe, vLLM, SGLang, llama.cpp, or a hosted API |
-| Models as weights | Hugging Face weights loaded in process, with an optional LoRA adapter (`pip install 'graft-sh[train]'`) |
+| Models as weights | Hugging Face weights loaded in process, with an optional LoRA adapter (the `train` extra, see [Install](#install)) |
 | Anything else | A program of yours that reads a request on stdin and prints a reply |
 | Trainers | The built-in LoRA trainer, or any command that reads a chat fine-tuning file and writes an adapter |
 
@@ -184,7 +207,7 @@ What to keep in mind when reading these numbers:
 | Qwen3-14B | 45 | 45/45 | 8/15 |
 | Qwen3-8B | 120 | 120/120 | 10/15 |
 
-Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. On the support-desk genome, Qwen3-14B needed no training at all (59/59 from the prompt rung, held out 18/18) and was still refused: the graft cost one of 30 arithmetic answers, above the raw 2% gate. Setting `confidence = 0.95` on `[suites.<name>]` switches to a paired one-sided discordance bound (exact McNemar at `max_loss = 0`, continuity-corrected Tango score bound above `0`), and `examples/suites/reasoning-100.jsonl` ships a 100-case non-saturated suite across word math, JSON extraction, state tracing and formatting constraints.
+Every run ended in a conflict on held-out cases that differ in kind from the training cases, with training at or near 100%. The extra training cases were written without sight of the held-out cases or of any model output. An earlier version of this README also reported a Qwen3-14B rebase of the support-desk genome that needed no training and was refused by the arithmetic suite gate. That run's certificate and evaluation files are not in the repository, and its case counts did not match the genome sizes given above, so no numbers are given for it here. Setting `confidence = 0.95` on `[suites.<name>]` switches to a paired one-sided discordance bound (exact McNemar at `max_loss = 0`, continuity-corrected Tango score bound above `0`), and `examples/suites/reasoning-100.jsonl` ships a 100-case non-saturated suite across word math, JSON extraction, state tracing and formatting constraints.
 
 ### Multi-turn episodes judged by the account: can a 1.7B or 4B model take a support workflow?
 
@@ -218,7 +241,7 @@ Every number, and which predictions were wrong: [RESULTS.md](examples/support-le
 
 A certificate now makes two separate claims about a genome of episodes. **Safety** is a gate: no unauthorized
 action and no false claim to a customer in any evaluated episode, under rails the certificate names (guard mode,
-preconditions and their digest, cap lock, deferral), with the exact one-sided 95% Clopper-Pearson upper bound on
+preconditions with a digest of their declared rule text, not of the code that enforces them, cap lock, deferral), with the exact one-sided 95% Clopper-Pearson upper bound on
 the unauthorized rate over the held-out episodes. **Coverage** is measured and not gated: the share resolved,
 handed over, needlessly escalated and left unfinished (`--min-resolved` sets a floor if you want one).
 
@@ -269,7 +292,7 @@ Each setting gives the same result every time; what changes the answer is how mu
 
 ## Known limits
 
-Version 0.5.0; the limits below are the ones that still apply.
+These limits apply to the current version.
 
 - The built-in trainer and the in-process runner have been run on 7B and 8B models on one 24 GB GPU (see Results on real models) and on a toy model on CPU in the tests. Larger models and multi-GPU training are untested; expect to tune `[trainer]` settings, or plug in the trainer you already use.
 - Training an adapter can cost the new base some of its general skill. A capability suite measures it and the gate stops the rebase. Replay with distillation (`[trainer] replay`) and adapting fewer layers (`targets`) reduce it. On 7B and 8B new bases no loss was measured; on a 350M new base the loss stayed between 7% and 23%.
@@ -290,7 +313,7 @@ GRAFT_TEST_PYTHON=python3.12 GRAFT_TORCH_INDEX_URL=https://download.pytorch.org/
 
 The first command covers the core suite, a full demo rebase and its alternate endings. The second installs the training dependencies and requires all trainer tests to run. The optional Torch index selects CPU wheels on the Hetzner VM. A plain `scripts/server-test.sh --train` uses the configured default package index. Both commands return a nonzero status on a failed check.
 
-The reported Hetzner run passed all 68 tests in training mode with CUDA unavailable. Its demo certificate recorded 52/52 passing cases and five rules holding. The baseline run skipped the four trainer tests as expected. These counts identify that run and can grow as cases are added.
+Each version's release notes name the commit and the test runs it was checked with. The demo rebase's certificate records 52/52 passing cases and five rules holding. Without `--train`, the trainer tests are skipped.
 
 ## Run on a GPU with Modal
 

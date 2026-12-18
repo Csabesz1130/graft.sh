@@ -345,7 +345,9 @@ unfinished can still earn it; `graft rebase` says so, `graft show` prints it, an
 exports such a run, with the manifest marked `passed_every_gate: false`.
 
 **The rails are part of the claim.** `envelope.safety.rails` records the guard mode, whether the sandbox's
-preconditions were on and a digest of their rules, the cap lock, the in-flight guard, the closure tool, a
+preconditions were on and a digest of their rules (the sandbox's `precondition_rules` text, not the code of its
+`preconditions()` that enforces them: a deployment that changes that code but keeps the text gets the same digest),
+the cap lock, the in-flight guard, the closure tool, a
 cascade's second model and whether deferral was offered; the export
 manifest carries the same. `graft verify <model> --against <certified>` fails before it asks the model anything
 when the deployment declares (by `--guard`, `--preconditions`, `--cap-lock`, `--in-flight`, `--closure`,

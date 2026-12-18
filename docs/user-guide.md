@@ -22,19 +22,43 @@ graft keeps your model's behavior as a genome: rules, the cases that pin each ru
 
 ## Install
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/csabesz1130/graft.sh/main/install.sh | bash
-```
-
-This installs the `graft` command with uv, pipx or pip, whichever is there. It needs Python 3.11 or newer and nothing else: the core uses the standard library only.
-
-The built-in trainer and models loaded in process need PyTorch, Transformers and PEFT:
+graft is not on PyPI. Install the release wheel into a virtual environment with Python 3.11 or newer. pip checks the
+download against the sha256 in the URL and refuses a file that does not match.
 
 ```bash
-GRAFT_EXTRAS=train bash install.sh         # or: pip install 'graft-sh[train]'
+python3 -m venv ~/.venvs/graft
+. ~/.venvs/graft/bin/activate
+python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'
+graft --version
 ```
 
-You do not need them when your models sit behind endpoints and you bring your own trainer.
+The core needs nothing else: it uses the standard library only, and needs no Git and no GPU.
+
+Or run the installer. It installs the same pinned wheel with uv or pipx if either is on your PATH, and otherwise into a
+virtual environment of its own (`~/.local/share/graft/venv`, with `graft` linked into `~/.local/bin`). It never
+installs into the system Python. `GRAFT_REF=main` installs the current `main` from source instead, which needs Git
+and is not hash-checked.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | bash
+```
+
+`uv tool install` accepts the same quoted URL. Whether uv refuses a download whose hash does not match has not been
+tested for this project, so use pip where that check matters.
+
+**Extras.** The built-in trainer and models loaded in process need PyTorch, Transformers and PEFT (`train`); making
+keys and signing certificates needs `cryptography` (`sign`); `--runner modal` needs the Modal client (`modal`). They
+come with the same wheel. Install them the same way you installed graft:
+
+```bash
+# in the virtual environment above
+python3 -m pip install 'graft-sh[train] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.1/graft_sh-0.9.1-py3-none-any.whl#sha256=67b41a870c1015e5b49f1a64a8f3b22895ed254b769f2171641dc3b3fc10cd42'
+# after the installer: run it again with the extras
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=train,sign bash
+```
+
+When an extra is missing, graft's error message prints the command for the version you run. You do not need `train`
+when your models sit behind endpoints and you bring your own trainer.
 
 ## The idea in one page
 
@@ -116,7 +140,7 @@ To show the result, rebase onto each candidate (a certificate is written for eve
 graft rebase --target frontier
 graft rebase --abort                     # only if that rebase ended in a conflict
 graft rebase --target cheaper-model
-graft report frontier cheaper-model --html migration.html --key signing-key.pub
+graft report frontier cheaper-model --html migration.html --key ~/.config/graft/signing-key.pub
 ```
 
 `migration.html` is one file with no scripts or external resources, with a column per run and a plain footnote for each row: certified or not, the signature, unauthorized actions, resolved, deferred, over-blocked and blocked, held-out numbers beside the totals, and the genome and dates. `--json` gives the same data. Without `--key` the report cannot tell a certificate graft wrote from one someone edited and re-digested, and says `yes (digest only)`; sign the certificates (`graft sign`) and pass the public key to get a plain `yes`.
@@ -207,7 +231,7 @@ A laptop can verify models, but training an 8B adapter needs a GPU. With [Modal]
 runs on one, and only for as long as it runs:
 
 ```bash
-pip install 'graft-sh[modal]'
+curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=modal bash   # or pip, see Install
 modal token new                                  # once: a browser login, the token stays on your machine
 graft rebase --target qwen3 --runner modal       # an L4 by default; --gpu A100-80GB for bigger models
 ```
@@ -370,10 +394,10 @@ GPU or engine in CI.
 ### Sign it
 
 ```bash
-pip install 'graft-sh[sign]'
+# first add the sign extra (see Install)
 graft keygen                         # once: ~/.config/graft/signing-key.pem and its .pub
 graft sign qwen3                     # certificate.sig, carried into every export
-graft check-certificate q4.zip --key signing-key.pub     # in the deploy pipeline: untouched, passed, signed
+graft check-certificate q4.zip --key ~/.config/graft/signing-key.pub   # in the deploy pipeline: untouched, passed, signed
 ```
 
 The signature covers the certificate's digest, so a pipeline that runs `check-certificate` with your public key only
@@ -422,23 +446,40 @@ The genome is only useful if it grows with production:
 
 ## Settings
 
-All of `graft.toml`:
+Every table and key graft reads from `graft.toml`, with its default:
 
 ```toml
 [genome]
 path = "genome"          # the genome folder
 holdout = 0.2            # share of each rule's cases a rebase never learns from
+validation = 0.25        # share of training cases set aside to choose the kept stage; default 0.25 for a genome
+                         # with episodes, 0 for any other
 
 [models.<name>]          # see "Name your models"
 
-[rebase]
-source = "prod"          # the model that has the behavior today
-ladder = ["zero-shot", "prompt", "lora"]
+[rebase]                 # each key is the default for the `graft rebase` flag of the same name
+source = "prod"          # the model that has the behavior today; default: the recorded references
+ladder = ["zero-shot", "prompt"]   # rungs to try: zero-shot, prompt, lora
 rounds = 3               # attempts per rung
 exemplars = 2            # worked examples added per failing rule and prompt round
 samples = 4              # sampled attempts per failing training case, before falling back to the reference
 temperature = 0.8        # for those attempts
-after_train = [...]      # command that makes the endpoint serve a trained adapter
+after_train = [...]      # command that makes the endpoint serve a trained adapter; default: pause with exit 3
+enforce_all = false      # hold the new base to cases the source fails too
+skip_raw = false         # with a ladder that starts at prompt: do not measure the raw target first
+defer_training = true    # episodes with allow_defer: train a hand-off where the model acted without authority
+preference = false       # episodes: DPO preference pairs (also [trainer] preference; see "Training")
+
+[episodes]               # multi-turn episodes; see the genome reference. The rail keys also apply to graft verify
+sandbox = "sandbox.py:MySandbox"   # a class in the project, or "ledger" or "recorded"; default: "ledger"
+guard = false            # the policy guard: false, "tools", "full" (true means "tools")
+preconditions = false    # also ask the sandbox's preconditions before a state-changing call
+cap_lock = false         # after a refusal for a numeric limit, refuse later calls that raise the same number
+in_flight = false        # state-changing calls sent together are admitted or refused as one batch
+closure = false          # offer close_no_action(reason_code) and ask once before a conversation ends with nothing
+allow_defer = false      # offer defer_to_source
+cascade = "<model>"      # the second model of a cascade; default: none
+min_resolved = 50        # percent of held-out conversations the model must resolve itself; default: no floor
 
 [trainer]                # see "Training"
 
@@ -447,7 +488,19 @@ path = "genome/suites/<name>.jsonl"
 min_gain = 0.0
 max_loss = 0.02
 confidence = 0.95        # optional: fail only when the paired one-sided lower bound on true loss exceeds max_loss
+
+[modal]                  # graft rebase --runner modal; see "Rebase on a Modal GPU"
+gpu = "L4"               # or --gpu
+secrets = []             # Modal secrets to attach, such as one holding HF_TOKEN
+timeout_hours = 6
+include = []             # glob patterns, relative to graft.toml, of other files the run needs
+packages = [...]         # pip requirements for the remote image; default: graft's pinned trainer packages
+volume = "graft-runs"    # the Modal volume run folders are kept on
+cache_volume = "graft-hf-cache"   # the Modal volume model weights are cached on
 ```
+
+A rebase reads the `[episodes]` rail keys (`guard` to `min_resolved`) from `[rebase]` too, where they take
+precedence; a flag on the command line takes precedence over both. `graft verify` reads them from `[episodes]` only.
 
 ## Troubleshooting
 
@@ -465,4 +518,4 @@ confidence = 0.95        # optional: fail only when the paired one-sided lower b
 
 **Results change between runs.** Something is not deterministic: the serving engine at temperature 0, or a command verifier. Fix that first; a certificate is only worth what its reproducibility is.
 
-**`the built-in trainer needs torch, transformers and peft`.** `pip install 'graft-sh[train]'`, or set `[trainer] command` to your own trainer.
+**`the built-in trainer needs torch, transformers and peft`.** Add the `train` extra (see [Install](#install); the error message prints the command for your version), or set `[trainer] command` to your own trainer.
