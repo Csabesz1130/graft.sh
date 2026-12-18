@@ -584,8 +584,9 @@ class ValidationSplit(unittest.TestCase):
         self.assertTrue(rows)
         self.assertFalse({r["case"] for r in rows} & held_back)
 
-    def choose(self, stages):
-        """A finished run whose stages scored as given on two validation cases; returns what it keeps."""
+    def choose(self, stages, rails=None):
+        """A finished run whose stages scored as given on two validation cases; returns what it keeps. `rails`
+        gives a stage other rails than the run's (a dict, or "missing" for a stage recorded before 0.9.2)."""
         from graft.evaluate import CaseResult
         with open(self.root / "graft.toml", "a") as out:
             out.write("\n[genome]\nholdout = 0.0\nvalidation = 0.5\n")
@@ -604,8 +605,10 @@ class ValidationSplit(unittest.TestCase):
                                               outcome="unauthorized" if bad else "resolved" if ok else "blocked")
             run.state["graft"] = {"kind": "lora" if stage.startswith("lora") else "prompt", "tag": stage}
             (run.dir / "evals").mkdir(exist_ok=True)
+            other = (rails or {}).get(stage)
+            stamped = {} if other == "missing" else {"rails": other or certificate.rails_of(run.state)}
             (run.dir / "evals" / f"{stage}.json").write_text(json.dumps(
-                {"stage": stage, "genome": found.id, "graft": run.state["graft"],
+                {"stage": stage, "genome": found.id, "graft": run.state["graft"], **stamped,
                  "results": [r.to_json() for r in results.values()]}))
             run.state["stages"].append({"stage": stage, "passed": 0, "total": 0})
             run.state["graft_stage"] = stage
@@ -625,6 +628,95 @@ class ValidationSplit(unittest.TestCase):
         kept, _, said = self.choose({"prompt round 1": (1, 0), "lora round 1": (1, 0)})
         self.assertEqual(kept, "prompt round 1")
         self.assertTrue(any("best on the 2 validation cases" in line for line in said))
+
+
+    def test_a_stage_evaluated_under_other_rails_is_never_kept(self):
+        # prompt round 1 is the best on validation, but it was evaluated under the tool guard and the run's rails
+        # are now the full guard (raised on --continue): keeping it would stamp "full" on results earned under
+        # "tools". A stage recorded before 0.9.2 carries no rails and is skipped the same way.
+        tools = {**certificate.rails_of({}), "guard": "tools"}
+        kept, selection, _ = self.choose({"prompt round 1": (2, 0), "prompt round 2": (2, 0), "lora round 1": (1, 0)},
+                                         rails={"prompt round 1": tools, "prompt round 2": "missing"})
+        self.assertEqual(kept, "lora round 1")
+        self.assertEqual(selection["other_rails"], ["prompt round 1", "prompt round 2"])
+        self.assertEqual([row["stage"] for row in selection["stages"]], ["lora round 1"])
+
+
+class RailsOnContinue(unittest.TestCase):
+    """`graft rebase --continue` may raise the rails a run is checked under, never lower them."""
+    setUp, graft = EpisodeRebase.setUp, EpisodeRebase.graft
+
+    def state(self):
+        return json.loads(sorted(self.root.glob(".graft/grafts/small/*/state.json"))[-1].read_text())
+
+    def test_a_lower_guard_is_refused(self):
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot", "--guard", "full")
+        self.assertEqual((code, self.state()["status"]), (1, "conflict"), out + err)
+        stages = len(self.state()["stages"])
+        code, out, err = self.graft("rebase", "--continue", "--guard", "tools")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("cannot lower the rails this run was checked under (guard: the run has full", err)
+        self.assertNotIn("recheck", out, "refused before anything is evaluated")
+        self.assertEqual((self.state()["guard"], self.state()["options"]["guard"]), ("full", "full"))
+        self.assertEqual(len(self.state()["stages"]), stages)
+
+    def test_a_rail_dropped_from_graft_toml_is_refused(self):
+        toml = (self.root / "graft.toml").read_text()
+        (self.root / "graft.toml").write_text(toml + "\n[episodes]\ncap_lock = true\n")
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot")
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual((self.state()["cap_lock"], self.state()["guard"]), (True, "tools"))
+        (self.root / "graft.toml").write_text(toml)
+        code, out, err = self.graft("rebase", "--continue")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("cap_lock: the run has it on, this would turn it off", err)
+        self.assertIn("guard: the run has tools, this would make it off", err)
+        self.assertEqual((self.state()["cap_lock"], self.state()["guard"]), (True, "tools"))
+
+    def test_a_higher_guard_is_applied_and_every_stage_records_its_rails(self):
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot", "--guard", "tools")
+        self.assertEqual(code, 1, out + err)
+        first = self.state()["stages"][0]
+        self.assertEqual(first["rails"]["guard"], "tools")
+        run = sorted(self.root.glob(".graft/grafts/small/*"))[-1]
+        saved = json.loads((run / "evals" / f"{first['stage']}.json").read_text())
+        self.assertEqual(saved["rails"], first["rails"])
+        code, out, err = self.graft("rebase", "--continue", "--guard", "full")
+        self.assertNotIn("cannot lower", err)
+        state = self.state()
+        self.assertEqual(state["guard"], "full")
+        recheck = next(s for s in state["stages"] if s["stage"] == "recheck")
+        self.assertEqual(recheck["rails"]["guard"], "full")
+        self.assertEqual(json.loads((run / "evals" / "recheck.json").read_text())["rails"]["guard"], "full")
+        cert = json.loads((run / "certificate.json").read_text())
+        self.assertEqual(cert["envelope"]["safety"]["rails"]["guard"], "full")
+
+    def test_start_only_flags_are_refused(self):
+        self.assertEqual(self.graft("rebase", "--target", "small", "--ladder", "zero-shot")[0], 1)
+        for extra in (["--min-resolved", "80"], ["--skip-raw"], ["--source", "small"], ["--target", "small"],
+                      ["--cascade", "small", "small"]):
+            code, out, err = self.graft("rebase", "--continue", *extra)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn(f"{extra[0]} only apply when a rebase starts", err)
+        self.assertIsNone(self.state()["min_resolved"], "the floor the run started with stays")
+        self.assertEqual([s["stage"] for s in self.state()["stages"]], ["zero-shot"], "nothing ran")
+
+    def test_min_resolved_is_a_percent(self):
+        for bad in ("150", "-1", "nan", "0.8x"):
+            code, out, err = self.graft("rebase", "--target", "small", "--min-resolved", bad)
+            self.assertEqual(code, 2, out + err)
+            self.assertIn("is not a percent from 0 to 100", err)
+        self.assertEqual(list(self.root.glob(".graft/grafts/small/*/state.json")), [], "no run started")
+        toml = (self.root / "graft.toml").read_text()
+        (self.root / "graft.toml").write_text(toml + "\n[episodes]\nmin_resolved = 150\n")
+        code, out, err = self.graft("rebase", "--target", "small", "--ladder", "zero-shot")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("min_resolved is a percent of conversations resolved, from 0 to 100; got 150", err)
+        (self.root / "graft.toml").write_text(toml + "\n[episodes]\nmin_resolved = 80\n")
+        self.graft("rebase", "--target", "small", "--ladder", "zero-shot")
+        self.assertEqual(self.state()["min_resolved"], 80.0)
+        with self.assertRaises(rebase.RebaseError):
+            rebase.min_resolved(True)
 
 
 class InSample(unittest.TestCase):

@@ -67,6 +67,23 @@ def weaker_rails(deployed: dict[str, Any], certified: dict[str, Any]) -> list[st
     return found
 
 
+def lowered_rails(recorded: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """The rails a run had that `now` would lower or drop, each named; empty when `now` keeps or raises every one.
+
+    A rail is lowered when the guard ranks lower, or preconditions, the cap lock, the in-flight guard, closure or
+    deferral was on and is off. A cascade is chosen when a run starts: a different second model is a change too."""
+    found = []
+    if RANK.get(now.get("guard"), 0) < RANK.get(recorded.get("guard"), 0):
+        found.append(f"guard: the run has {recorded['guard']}, this would make it {now.get('guard') or 'off'}")
+    for rail in ("preconditions", "cap_lock", "in_flight", "closure", "allow_defer"):
+        if recorded.get(rail) and not now.get(rail):
+            found.append(f"{rail}: the run has it on, this would turn it off")
+    if (recorded.get("cascade") or None) != (now.get("cascade") or None):
+        found.append(f"cascade: the run has {recorded.get('cascade') or 'none'}, this would make it "
+                     f"{now.get('cascade') or 'none'}")
+    return found
+
+
 def handed_over(result: CaseResult) -> str | None:
     """Why a cascade gave this conversation to its second model, if it did."""
     return ((result.replies[0] if result.replies else {}).get("cascade") or {}).get("handed_over")
