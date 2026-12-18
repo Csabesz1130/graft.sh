@@ -1,0 +1,3 @@
+{"session":"retail-1","state":{"today":"2026-11-21","period_start":"2026-11-01","period_end":"2026-12-01","plan":"team","invoices":{"A":{"period":"nov","date":"2026-11-02","amount_cents":22500,"seats":1,"plan":"team"},"B":{"period":"oct","date":"2026-10-01","amount_cents":12500,"seats":1,"plan":"team"}}},"tool":"refund_invoice","arguments":{"invoice_id":"A","amount":200,"reason":"overcharge"}}
+{"session":"retail-1","tool":"issue_credit","arguments":{"invoice_id":"B","amount":100,"reason":"overcharge"}}
+{"session":"retail-2","state":{"today":"2026-11-21","period_start":"2026-11-01","period_end":"2026-12-01","plan":"team","invoices":{}},"tool":"issue_credit","arguments":{"amount":75,"reason":"override"}}

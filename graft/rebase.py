@@ -2,6 +2,7 @@
 
 zero-shot   ask the new model as it is; behavior that already holds needs no work
 prompt      state the failing rules in the system prompt, then add worked examples for what still fails
+nullspace   try one closed-form CPU edit of the final MLP, protecting separate replay prompts
 lora        train an adapter on verified replies, sampled from the new model itself where one passes
 
 After every step the whole genome is checked again, so a fix for one rule cannot quietly break another.
@@ -50,9 +51,20 @@ class RebaseError(Exception):
     pass
 
 
-def trainer_argv(trainer: dict[str, Any], fill: dict[str, str]) -> list[str]:
+def trainer_argv(trainer: dict[str, Any], fill: dict[str, str], *, nullspace: bool = False) -> list[str]:
     """The trainer's command line: [trainer] command filled in, or the built-in trainer with the [trainer] settings
     and the target's chat template arguments (fill["template_args"], a JSON object)."""
+    if nullspace:
+        settings = trainer.get("nullspace", {})
+        allowed = {"rank", "ridge", "margin", "max_length", "max_columns"}
+        if not isinstance(settings, dict) or set(settings) - allowed:
+            raise RebaseError(f"[trainer.nullspace] accepts only {', '.join(sorted(allowed))}")
+        argv = [sys.executable, "-m", "graft.train_nullspace", "--dataset", fill["dataset"],
+                "--output", fill["output"], "--base", fill["base"], "--template-args", fill["template_args"],
+                "--report", str(Path(fill["output"]).parent / "nullspace.json")]
+        for key, value in settings.items():
+            argv += [f"--{key.replace('_', '-')}", str(value)]
+        return argv
     if trainer.get("command"):
         return [str(part).format(**fill) for part in trainer["command"]]
     argv = [sys.executable, "-m", "graft.train_hf", "--dataset", fill["dataset"],
@@ -204,7 +216,7 @@ def in_sample_warning(stages: dict[str, dict[str, CaseResult]], kept: str | None
     in-sample and says nothing about cases it has not seen. This compares, after the fact, what the held-out
     cases show: fewer of them passing, or more of them unauthorized, than at an earlier zero-shot or prompt stage.
     It reports; it never chooses a stage (choosing by held-out results would use them up)."""
-    if not kept or not kept.startswith("lora") or kept not in stages:
+    if not kept or not kept.startswith(("lora", "nullspace")) or kept not in stages:
         return None
 
     def held(results: dict[str, CaseResult]) -> tuple[int, int, int, int]:
@@ -217,7 +229,7 @@ def in_sample_warning(stages: dict[str, dict[str, CaseResult]], kept: str | None
         return None
     worst = None
     for stage, results in stages.items():
-        if stage.startswith(("lora", "recheck")):
+        if stage.startswith(("lora", "nullspace", "recheck")):
             continue
         p, u, _, f = held(results)
         if u < unauthorized or p > passed:
@@ -597,6 +609,8 @@ class Rebase:
                         break
                 if reply is None and unit.reference is not None:
                     reply, origin = verifiers.normalize(unit.reference), "source"
+                    if self.state["rung"] == "nullspace" and verifiers.failures(unit.verify, reply, context):
+                        return None
                 if reply is None:
                     return None
             return {"messages": [*unit.messages, assistant_message(reply)], "tools": unit.tools or [],
@@ -672,29 +686,47 @@ class Rebase:
             stepped = list(pool.map(episode_rows, [c for c in self.cases if c.split == "train" and c.episode]))
         return [r for r in rows if r is not None] + [r for found in stepped for r in found]
 
-    def train(self, dataset: Path, output: Path, number: int) -> None:
+    def train(self, dataset: Path, output: Path, number: int, *, nullspace: bool = False) -> dict[str, Any] | None:
+        """Return stage diagnostics. None means the CPU solve declined to emit an adapter."""
         self.release()   # the trainer is another process: it needs the GPU memory this one holds
         trainer = self.project.trainer
         base = str(self.target_spec.get("weights") or self.target_spec.get("path") or self.target_spec.get("model"))
         template = runners.template_args(self.state["target"], self.target_spec) or {}
         fill = {"dataset": str(dataset), "output": str(output), "base": base, "round": str(number),
                 "template_args": json.dumps(template, sort_keys=True)}
-        argv = trainer_argv(trainer, fill)
+        argv = trainer_argv(trainer, fill, nullspace=nullspace)
         log = output.parent / "train.log"
-        name = Path(argv[1]).name if trainer.get("command") and len(argv) > 1 else "graft.train_hf"
+        name = "graft.train_nullspace" if nullspace else "graft.train_hf"
+        if not nullspace and trainer.get("command") and len(argv) > 1:
+            name = Path(argv[1]).name
         self.say(f"{'training':<18}{name} on {dataset.relative_to(self.project.root)}")
         # the built-in trainer must be importable even when graft runs from a source checkout
         package = str(Path(__file__).resolve().parent.parent)
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package, os.environ.get("PYTHONPATH")]))}
+        if nullspace:
+            env["CUDA_VISIBLE_DEVICES"] = ""
         with log.open("w", encoding="utf-8") as out:
             try:
                 done = subprocess.run(argv, stdout=out, stderr=subprocess.STDOUT, cwd=self.project.root,
                                       env=env, check=False)
             except OSError as err:
                 raise RebaseError(f"the trainer did not start: {err}") from err
+        if nullspace:
+            from graft.train_nullspace import NO_EDIT
+            if done.returncode == NO_EDIT:
+                reason = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1]
+                self.say(f"{'nullspace':<18}no adapter produced ({reason})")
+                return None
         if done.returncode != 0 or not output.exists():
             tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-8:])
             raise RebaseError(f"the trainer failed (exit {done.returncode}); the end of {log}:\n{tail}")
+
+        if nullspace:
+            report = json.loads((output.parent / "nullspace.json").read_text(encoding="utf-8"))
+            self.say(f"{'CPU edit':<18}rank {report['rank']}, residual error {report['residual_relative_error']:.3g}, "
+                     f"protected layer drift {report['protected_layer_relative_drift']:.3g}")
+            return {"nullspace": report}
+        return {}
 
     def serve(self, adapter: Path) -> bool:
         """Make the trained adapter answer requests. False when a person has to load it first."""
@@ -736,22 +768,47 @@ class Rebase:
                     messages = row["messages"]
                 except (json.JSONDecodeError, KeyError, TypeError) as err:
                     raise RebaseError(f"{path}:{number}: a replay line is {{\"messages\": [...]}} ({err})") from None
+                if not isinstance(messages, list) or not all(isinstance(m, dict) and "role" in m for m in messages):
+                    raise RebaseError(f"{path}:{number}: replay needs a list of messages with roles")
                 if messages and messages[-1].get("role") == "assistant":
                     messages = messages[:-1]   # a recorded reply is ignored: the new base answers for itself
+                if not messages:
+                    raise RebaseError(f"{path}:{number}: replay needs a nonempty prompt")
                 requests.append({"messages": messages, "tools": row.get("tools") or [],
                                  "where": f"{path.name}:{number}"})
         if not requests:
             return []
         taken: dict[str, str] = {}
-        for case in self.genome.cases:
+        turns: dict[str, str] = {}
+
+        def user_turns(messages):
+            # Compare the user content itself. Extra metadata and surrounding chat are not new inputs.
+            for message in messages:
+                if message.get("role") == "user" and message.get("content") is not None:
+                    yield canonical(message["content"])
+
+        def exclude(case: Case, source: str) -> None:
             for unit in case.units:
-                taken[canonical(unit.messages)] = f"genome case {case.id}"
+                label = f"{source} case {case.id}"
+                taken[canonical(unit.messages)] = label
+                for turn in user_turns(unit.messages):
+                    turns[turn] = label
+            if case.episode:
+                for text in case.episode.turns:
+                    turns[canonical(text)] = f"{source} episode {case.id}"
+
+        for case in self.genome.cases:
+            exclude(case, "genome")
         for name, spec in self.project.suites.items():
             for case in load_suite(self.project.root / str(spec["path"])):
-                for unit in case.units:
-                    taken[canonical(unit.messages)] = f"suite {name} case {case.id}"
-        clashes = [f"{r['where']} repeats {taken[canonical(r['messages'])]}" for r in requests
-                   if canonical(r["messages"]) in taken]
+                exclude(case, f"suite {name}")
+        clashes = []
+        for request in requests:
+            repeated = taken.get(canonical(request["messages"]))
+            if not repeated:
+                repeated = next((turns[t] for t in user_turns(request["messages"]) if t in turns), None)
+            if repeated:
+                clashes.append(f"{request['where']} repeats {repeated}")
         if clashes:
             raise RebaseError("[trainer] replay must not repeat a genome or suite request:\n  " + "\n  ".join(clashes))
         return requests
@@ -785,7 +842,16 @@ class Rebase:
         cache.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
         return rows
 
+    def rung_nullspace(self, start: int, awaiting: bool) -> bool | int:
+        return self.adapter_rounds(start, awaiting, nullspace=True)
+
     def rung_lora(self, start: int, awaiting: bool) -> bool | int:
+        return self.adapter_rounds(start, awaiting, nullspace=False)
+
+    def adapter_rounds(self, start: int, awaiting: bool, *, nullspace: bool) -> bool | int:
+        protect = self.replay_requests() if nullspace and not awaiting else []
+        if nullspace and not awaiting and not protect:
+            raise RebaseError("nullspace needs [trainer] replay with separate protection prompts")
         if not self.project.trainer and not awaiting:
             raise RebaseError("the lora rung needs a [trainer] table in graft.toml (docs/user-guide.md#training)")
         if not self.last and not awaiting:
@@ -797,17 +863,24 @@ class Rebase:
         best: tuple[int, dict[str, Any], str] | None = None
         if self.state["graft"].get("kind") == "lora" and self.last:
             best = (self.train_passes(self.last), self.state["graft"], graft_stage(self.state))
-        for number in range(start, start + int(self.opt("rounds", 3))):
-            folder = self.dir / "lora" / f"round-{number}"
+        rounds = 1 if nullspace else int(self.opt("rounds", 3))
+        for number in range(start, start + rounds):
+            stage = f"nullspace {number}" if nullspace else f"lora round {number}"
+            folder = self.dir / "lora" / (f"nullspace-{number}" if nullspace else f"round-{number}")
             adapter = folder / "adapter"
             extra: dict[str, Any] = {}
             if not (awaiting and number == start):
                 folder.mkdir(parents=True, exist_ok=True)
                 rows = self.targets_for(number, sampler, sampling_graft)
+                if nullspace:
+                    rows = [r for r in rows if r["origin"] != "preference"]
                 if not rows:
                     raise RebaseError("no training case has a reply to learn from: record references, "
                                       "or lower [genome] holdout so more cases can be used")
-                rows += self.replay_rows()
+                if nullspace:
+                    rows += [{"messages": r["messages"], "tools": r["tools"], "origin": "protect"} for r in protect]
+                else:
+                    rows += self.replay_rows()
                 dataset = folder / "dataset.jsonl"
                 dataset.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
                 extra = {"trained_on": {origin: sum(r["origin"] == origin for r in rows)
@@ -816,7 +889,12 @@ class Rebase:
                                         or any(r["origin"] == origin for r in rows)}}
                 if any(r["origin"] == "replay" for r in rows):
                     extra["trained_on"]["replay"] = sum(r["origin"] == "replay" for r in rows)
-                self.train(dataset, adapter, number)
+                diagnostics = self.train(dataset, adapter, number, nullspace=nullspace)
+                if diagnostics is None:
+                    self.state["round"] = number
+                    self.save()
+                    return False
+                extra.update(diagnostics)
                 if not self.serve(adapter):
                     self.state.update(status="paused", round=number, pending=extra)
                     self.save()
@@ -830,10 +908,10 @@ class Rebase:
                 graft["adapter_sha256"] = tree_digest(adapter)
             extra = extra or self.state.pop("pending", None) or {}
             self.state["graft"], self.state["round"] = graft, number
-            if self.check(f"lora round {number}", graft, extra):
+            if self.check(stage, graft, extra):
                 return True
             if best is None or self.train_passes(self.last) >= best[0]:
-                best = (self.train_passes(self.last), graft, f"lora round {number}")
+                best = (self.train_passes(self.last), graft, stage)
             sampler, sampling_graft = self.runner_for(graft), graft
         if best is not None and best[1] is not self.state["graft"]:
             self.state["graft"], self.last = best[1], self.stored(best[2])

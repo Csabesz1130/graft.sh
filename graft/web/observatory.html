@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Read-to-Write Observatory · Graft Studio</title>
+  <link rel="stylesheet" href="/observatory.css">
+  <script defer src="/observatory.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 5C13 5 10 12 16.5 12M7.5 19C13 19 10 12 16.5 12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H5V3h1Zm8 0v5h5M9 12h6m-6 4h4"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+    <symbol id="i-label" viewBox="0 0 24 24"><path d="M3 4h9l9 9-8 8-10-10V4Z"/><circle cx="8" cy="9" r="1.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="i-hold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="10" cy="7" r="4"/><path d="M3 21v-2a6 6 0 0 1 6-5h2M14 17l3 3 5-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5l8-3Z"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-13h4m-4 4h4m-4 4h2"/></symbol>
+    <symbol id="i-sign" viewBox="0 0 24 24"><path d="m14 7 3 3M5 16 17 4a2 2 0 0 1 3 3L8 19l-5 2 2-5ZM13 20h8"/></symbol>
+    <symbol id="i-outcome" viewBox="0 0 24 24"><path d="M11 4H4v16h16v-7M10 14 21 3m-8 0h8v8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+  </svg>
+
+  <a class="skip" href="#map">Skip to provenance</a>
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/" aria-label="Graft Studio home">
+        <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="1" y="1" width="34" height="34" rx="10" fill="#133d35"/>
+          <path d="M10 10v16M26 10q0 8-8 8h-8" fill="none" stroke="#dcf8e6" stroke-width="2.2"/>
+          <g fill="#b9f1bd"><circle cx="10" cy="10" r="3.3"/><circle cx="26" cy="10" r="3.3"/><circle cx="10" cy="26" r="3.3"/></g>
+        </svg>
+        Graft <span>Studio</span>
+      </a>
+      <nav aria-label="Studio">
+        <a href="/" aria-current="page">Observatory</a>
+        <a href="/studio">Policy lab</a>
+        <a href="/pilot">Walkthrough</a>
+      </nav>
+      <span class="local">Local simulation</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <div>
+        <h1>Read-to-Write Observatory</h1>
+        <p>Follow a synthetic request from signed input to a Graft decision.</p>
+      </div>
+      <div class="actions">
+        <button id="export" disabled><svg aria-hidden="true"><use href="#i-save"/></svg>Save trace</button>
+        <button id="rerun" class="primary" disabled><svg aria-hidden="true"><use href="#i-refresh"/></svg>Run again</button>
+      </div>
+    </section>
+
+    <section class="scenarios" aria-label="Run a synthetic scenario">
+      <div class="presets" role="group" aria-label="Refund scenarios">
+        <span class="eyebrow">Refund</span>
+        <button data-mode="clean">Clean read</button>
+        <button data-mode="tamper">Flip one bit</button>
+        <button data-mode="injection">Inject email</button>
+        <button data-mode="step_up">Step-up</button>
+        <button data-mode="cross_tenant">Cross-tenant</button>
+      </div>
+      <div class="presets" role="group" aria-label="x402 payment scenarios">
+        <span class="eyebrow">x402</span>
+        <button data-mode="x402">Payment</button>
+        <button data-mode="timeout">Timeout</button>
+        <button data-mode="price_jump">Price jump</button>
+      </div>
+    </section>
+    <p id="solver-note" hidden>Install graft-sh[studio] to run the x402 scenarios with Z3. Refund scenarios are available.</p>
+    <p id="loading" role="status">Creating a signed local trace…</p>
+    <p id="error" role="alert" hidden></p>
+    <noscript>Enable JavaScript to run the local simulator.</noscript>
+
+    <div id="trace" hidden>
+      <section class="result" aria-label="Decision summary" aria-live="polite">
+        <div class="decision">
+          <div class="headline"><span id="status"></span><h2 id="request"></h2><code id="tenant"></code></div>
+          <p id="explanation"></p>
+          <code id="reason" hidden></code>
+        </div>
+        <div class="balance">
+          <div><span id="balance-title"></span><strong id="usage"></strong></div>
+          <progress id="quota" max="1" value="0" aria-label="Amount used against limit"></progress>
+          <p id="dispatches"></p>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="Provenance and evidence">
+        <div id="map" tabindex="-1">
+          <div class="map-header">
+            <h2><svg aria-hidden="true"><use href="#i-branch"/></svg>Provenance</h2>
+            <span id="source-name"></span>
+          </div>
+          <p class="sr" id="map-guide">Select a node to inspect its evidence. Use the arrow keys to visit other nodes.</p>
+          <div id="graph" role="group" aria-describedby="map-guide" aria-label="Read-to-write provenance graph">
+            <svg id="edges" aria-hidden="true"></svg>
+            <div class="lane">
+              <h3>Source spans</h3>
+              <div id="reads" class="stack"></div>
+            </div>
+            <div class="lane">
+              <h3>Commitments</h3>
+              <div id="commitments" class="stack"></div>
+            </div>
+            <div class="lane">
+              <h3>Flow control</h3>
+              <div id="flow" class="stack"></div>
+            </div>
+            <div class="lane">
+              <h3>Write path</h3>
+              <div id="writes" class="stack"></div>
+            </div>
+          </div>
+          <div class="timeline"><span class="eyebrow">Ledger</span><ol id="events"></ol></div>
+        </div>
+
+        <aside id="inspector" aria-label="Selected evidence" tabindex="-1">
+          <div class="inspector-header">
+            <span class="eyebrow">Inspector</span>
+            <div class="actions">
+              <button id="raw" class="compact" aria-pressed="false"><svg aria-hidden="true"><use href="#i-code"/></svg>JSON</button>
+              <button id="copy" class="compact" aria-label="Copy selected evidence as JSON" title="Copy selected evidence">
+                <svg aria-hidden="true"><use href="#i-copy"/></svg>
+              </button>
+            </div>
+          </div>
+          <div id="details" aria-live="polite"></div>
+          <a class="return" href="#map">Back to provenance ↑</a>
+        </aside>
+      </section>
+
+      <section class="proof" aria-label="Verification details">
+        <details id="proof">
+          <summary><span>Verification details</span><span id="proof-summary"></span></summary>
+          <div class="proof-body">
+            <div class="checks" id="checks"></div>
+            <div id="commands">
+              <div class="command-title">
+                <h3>Check the signed write chain locally</h3>
+                <div class="actions">
+                  <button id="save-chain" class="compact">Save chain.json</button>
+                  <button id="save-trust" class="compact">Save trust.json</button>
+                  <button id="copy-command" class="compact">Copy command</button>
+                </div>
+              </div>
+              <pre id="command"></pre>
+              <p>This command uses the two public keys from this synthetic run. Independent verification requires keys and commitments obtained separately.</p>
+            </div>
+            <p id="incomplete"></p>
+          </div>
+        </details>
+      </section>
+    </div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <footer>
+      <span>Synthetic inputs and provider · Ephemeral signing keys · A fresh local ledger per run</span>
+      <span>No payments or external requests</span>
+    </footer>
+  </main>
+</body>
+</html>

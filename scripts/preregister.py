@@ -18,6 +18,9 @@ def invocation(argv):
             args = cli._parser().parse_args(argv[1:])
     except SystemExit as exc:  # Help must not exit the validator successfully.
         raise ValueError("invalid rebase command, see graft rebase --help") from exc
+    if (args.sequential_domains is not None or args.adapter_out is not None
+            or any(getattr(args, key) is not None for key in ("epochs", "rank", "lr", "max_length", "kl_weight"))):
+        raise ValueError("sequential training options are not valid for a blind evaluation")
     if args.resume or args.abort or args.fetch is not None or args.cancel or args.runner != "local" or args.gpu:
         raise ValueError("use a fresh local rebase")
     if args.source:

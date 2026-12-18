@@ -25,6 +25,7 @@ Exit codes:
 
 ## Contents
 
+- [Transactions and policy](#transactions-and-policy) covers the standalone workbench, gateway, policy tools and receipts.
 - [Genome](#genome): `init`, `status`, `rule add`, `capture`, `import`, `scrub`
 - [Checking](#checking): `check`, `verify`, `models`, `report`
 - [Rebasing](#rebasing): `rebase`, `log`, `show`
@@ -33,6 +34,161 @@ Exit codes:
 
 `graft --version` prints the version. Optional extras (`train`, `sign`, `modal`) are installed as the
 [user guide](user-guide.md#install) shows; graft is not on PyPI.
+
+## Transactions and policy
+
+These commands ship in the 0.10 development build. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
+
+### `graft samples`
+
+Copy bundled offline examples into a new directory. Existing files are never replaced. Run `graft samples examples` before using the example paths below.
+
+```text
+graft samples destination
+```
+
+### `graft studio`
+
+Launch the [local workbench](observatory.md) on loopback. Choose `observatory` to follow an action, `refunds` to edit a policy or `pilot` to step through a review.
+
+```text
+graft studio [--view {observatory,refunds,pilot}]
+```
+
+### `graft doctor`
+
+Inspect the working filesystem, available memory and optional modules. The exit code reflects the space needed by the selected job.
+
+```text
+graft doctor [--job {inspect,test,build,benchmark}]
+```
+
+### `graft simulate`
+
+Exercise a synthetic provider and a fresh ledger. [Export a test chain](observatory.md) and inspect how a lost reply affects settlement. PostgreSQL requires an explicitly designated disposable database.
+
+```text
+graft simulate [--experiment {standard,race,lost-reply}] [--policy POLICY] [--export EXPORT]
+   [--json] [--postgres] {analytics,billing,claims,clinical,compute,legal,maintenance,operations,pay
+   ments,procurement,research,retail}
+```
+
+### `graft check-rails`
+
+Check a request against a separately approved [billing policy](rails.md). Supply the approved digest from an independent record. Exit 1 signals a denial.
+
+```text
+graft check-rails --approved-sha256 APPROVED_SHA256 artifact request
+```
+
+### `graft policy`
+
+Use [declarative policies](../POLICY_SPEC.md) to compare rules, reproduce a counterexample or check a bounded property. Always inspect the bound and the solver status.
+
+```text
+graft policy validate file
+graft policy diff file other
+graft policy migrate file other
+graft policy witness [--reference REFERENCE] [--max-calls MAX_CALLS] [--mutant
+   {per_call,early_expiry,race,session_reset}] [--solver {integer,z3}] [--without-approval] file
+   tool
+graft policy verify [--reference REFERENCE] [--max-calls MAX_CALLS] [--tool TOOL] file
+graft policy replay --reference REFERENCE [--summary] file trace
+```
+
+### `graft explain`
+
+Describe a compiled rule, or supply an explicit hypothetical scenario to see its decision without dispatch.
+
+```text
+graft explain [--tool TOOL] [--scenario SCENARIO] file
+```
+
+### `graft audit-policy`
+
+Compare proposed rules to a reference or replay reviewer decisions with [policy audit](policy-audit.md). A domain path loads trusted Python code. A data-only policy uses a separate parser.
+
+```text
+graft audit-policy [--policy POLICY] [--reference REFERENCE] [--review-sample REVIEW_SAMPLE]
+   [--solver {integer,z3}] [--summary] [--sandbox SANDBOX] [--count COUNT] [domain]
+```
+
+### `graft harden`
+
+Propose a [SymGrad overlay](symgrad.md) from failures and accepted traces. Review the candidate, its verification report and covered cases before promotion.
+
+```text
+graft harden --failures FAILURES --historical-valid HISTORICAL_VALID [--max-splits MAX_SPLITS]
+   [--policy POLICY] [--out OUT]
+```
+
+### `graft wrap`
+
+Process a JSONL stream through a trusted [sandbox](guard.md) or an authenticated gateway. Shadow mode forwards requests even when the policy would refuse them.
+
+```text
+graft wrap (--sandbox SANDBOX | --enterprise ENTERPRISE) [--mode
+   {shadow,enforce,enforce+receipt,replay,simulate,approval-required}] [--key KEY] [--execution-key
+   EXECUTION_KEY] [--publisher-key PUBLISHER_KEY] [--upstream-read-receipt-sha256
+   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM] transcript
+```
+
+### `graft replay`
+
+Run an offline transcript against isolated state. No provider request is made.
+
+```text
+graft replay (--sandbox SANDBOX | --enterprise ENTERPRISE) [--mode
+   {shadow,enforce,enforce+receipt,replay,simulate,approval-required}] [--key KEY] [--execution-key
+   EXECUTION_KEY] [--publisher-key PUBLISHER_KEY] [--upstream-read-receipt-sha256
+   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM] transcript
+```
+
+### `graft proxy`
+
+Start the [REST endpoint](interception.md). Configure identities, transport and trusted state before allowing any mutation.
+
+```text
+graft proxy (--sandbox SANDBOX | --enterprise ENTERPRISE) [--mode
+   {shadow,enforce,enforce+receipt,replay,simulate,approval-required}] [--key KEY] [--execution-key
+   EXECUTION_KEY] [--publisher-key PUBLISHER_KEY] [--upstream-read-receipt-sha256
+   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM] [--state STATE]
+   [--http]
+```
+
+### `graft mcp-guard`
+
+Apply the transaction checks through MCP on stdio or HTTP. See [trust boundaries](../THREAT_MODEL.md).
+
+```text
+graft mcp-guard (--sandbox SANDBOX | --enterprise ENTERPRISE) [--mode
+   {shadow,enforce,enforce+receipt,replay,simulate,approval-required}] [--key KEY] [--execution-key
+   EXECUTION_KEY] [--publisher-key PUBLISHER_KEY] [--upstream-read-receipt-sha256
+   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM] [--state STATE]
+   [--http]
+```
+
+### `graft verify-receipt`
+
+Check signed action evidence using trusted keys. The short form `--upstream` supplies the upstream receipt digest. Use the confirmed requirement for proof of execution.
+
+```text
+graft verify-receipt (--public-key PUBLIC_KEY | --trust TRUST) [--execution-public-key
+   EXECUTION_PUBLIC_KEY] [--tenant TENANT] [--root ROOT] [--checkpoint CHECKPOINT]
+   [--previous-checkpoint-sha256 PREVIOUS_CHECKPOINT_SHA256] [--upstream-read-receipt-sha256
+   UPSTREAM] [--authorization AUTHORIZATION] [--statement] [--confirmed] receipt
+```
+
+### `graft verify-chain`
+
+Check the order, signatures and root of a receipt chain. The `--upstream` alias supplies an upstream receipt digest. Pin the expected root and public keys independently of the untrusted file.
+
+```text
+graft verify-chain (--public-key PUBLIC_KEY | --trust TRUST) [--execution-public-key
+   EXECUTION_PUBLIC_KEY] [--tenant TENANT] [--root ROOT] [--checkpoint CHECKPOINT]
+   [--previous-checkpoint-sha256 PREVIOUS_CHECKPOINT_SHA256] [--upstream-read-receipt-sha256
+   UPSTREAM] [--authorization AUTHORIZATION] [--statement] [--confirmed] receipt
+```
 
 ## Genome
 
@@ -233,8 +389,11 @@ Carries the genome onto a new base model. It checks the genome against the sourc
 |---|---|
 | `--target <model>` | The new base |
 | `--source <model>` | The model that has the behavior today. Default: `[rebase] source`; without one, the recorded references stand in |
-| `--ladder <rungs>` | Rungs to try, comma-separated: `zero-shot`, `prompt`, `lora`. Default: `[rebase] ladder`, else `zero-shot,prompt` |
-| `--rounds <n>` | Attempts per rung. Default: `[rebase] rounds`, else 3 |
+| `--ladder <rungs>` | Rungs to try, comma-separated: `zero-shot`, `prompt`, `nullspace`, `lora`. Default: `[rebase] ladder`, else `zero-shot,prompt` |
+| `--sequential-domains FILE...` | Train an adapter from reviewed JSONL files in order. Supply a local model directory as `--target` and a new `--adapter-out DIR`. This mode runs separately from a project rebase |
+| `--rank`, `--epochs`, `--lr` | Set sequential LoRA rank, epochs per domain and AdamW learning rate |
+| `--max-length`, `--kl-weight` | Reject longer token sequences and control the sequential replay loss. See [training](symgrad.md) |
+| `--rounds <n>` | Attempts for prompt and LoRA. Default: `[rebase] rounds`, else 3 |
 | `--continue` | Pick up the rebase in progress |
 | `--abort` | Drop the rebase in progress. Nothing it trained or recorded is deleted |
 | `--runner local` | Run the rebase on this machine. The default |

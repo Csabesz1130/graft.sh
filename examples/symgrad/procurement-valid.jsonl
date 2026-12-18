@@ -1,0 +1,2 @@
+{"tool":"purchase","steps":[{"amount":7000,"at":100,"facts":{"supplier_checked":true}}]}
+{"tool":"purchase","steps":[{"amount":8000,"at":20},{"amount":2000,"at":150,"facts":{"supplier_checked":true}}]}

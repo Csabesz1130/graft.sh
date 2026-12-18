@@ -53,6 +53,7 @@ tar -C "${REPO}" --exclude-vcs --exclude=.graft --exclude=.venv --exclude=__pyca
   LICENSE NOTICE TRADEMARKS.md README.md install.sh pyproject.toml graft docs examples scripts tests | tar -xf - -C "${WORK}/src" || exit 2
 run "pip install ." "${VPY}" -m pip install -q "${WORK}/src"
 run "graft --version" "${GRAFT}" --version
+run "pip install .[verification,product]" "${VPY}" -m pip install -q "${WORK}/src[verification,product]"
 
 if [ "${TRAIN}" = 1 ]; then
   step "training dependencies"
@@ -81,6 +82,12 @@ suite() {
   fi
 }
 ( suite ) 2>&1 | tee "${WORK}/tests.log" || FAILED+=("unit and trainer tests")
+
+if [ "${TRAIN}" = 1 ]; then
+  step "sequential adapter training from two policy reviews"
+  run "sequential smoke" env OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 CUDA_VISIBLE_DEVICES="" \
+    "${VPY}" -I "${WORK}/src/scripts/sequential_smoke.py"
+fi
 
 step "the demo, as a user would run it"
 cp -r "${WORK}/src/examples/support-desk" "${WORK}/demo"

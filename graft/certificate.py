@@ -456,6 +456,15 @@ def report(cert: dict[str, Any]) -> str:
                        if rows else "")
             lines.append(f"| {stage['stage']} | {_share(stage['passed'], stage['total'])} | "
                          f"{stage['rules_ok']} of {stage['rules']} | {trained} |")
+        for stage in cert["ladder"]:
+            if edit := stage.get("nullspace"):
+                lines += ["", f"**{stage['stage']}** fitted rank {edit['rank']} at `{edit['module']}` "
+                          f"on {edit['edit_positions']} token positions. Relative residual error was "
+                          f"{edit['residual_relative_error']:.3g}. Relative layer drift on "
+                          f"{edit['protected_positions']} replay positions was "
+                          f"{edit['protected_layer_relative_drift']:.3g}. This measures only captured inputs. "
+                          f"The solve took {edit['seconds']['solve']:.4g} s of "
+                          f"{edit['seconds']['total']:.4g} s for loading, capture, fitting and export."]
     if cert["suites"]:
         lines += ["", "## Capability suites", "", "| Suite | Cases | Source | New base | Grafted | Gain | p | |",
                   "|---|---|---|---|---|---|---|---|"]

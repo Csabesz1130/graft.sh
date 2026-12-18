@@ -1,7 +1,7 @@
 name: Adversarial review
 on:
   push:
-    branches: [feat/v0.10-clean-ifc-payguard]
+    branches: [feat/v0.10-clean-ifc-payguard, feat/standalone-product]
   pull_request:
     branches: [main]
 permissions:

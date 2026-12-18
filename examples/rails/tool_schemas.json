@@ -1,0 +1,131 @@
+{
+  "tools": [
+    {
+      "name": "refund_invoice",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invoice_id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "amount",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "issue_credit",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "invoice_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "change_plan",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "business",
+              "starter",
+              "team"
+            ]
+          },
+          "when": {
+            "type": "string",
+            "enum": [
+              "now",
+              "period_end"
+            ]
+          }
+        },
+        "required": [
+          "plan",
+          "when"
+        ]
+      }
+    },
+    {
+      "name": "cancel_subscription",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "when": {
+            "type": "string",
+            "enum": [
+              "now",
+              "period_end"
+            ]
+          }
+        },
+        "required": [
+          "when"
+        ]
+      }
+    },
+    {
+      "name": "close_ticket",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolution"
+        ]
+      }
+    },
+    {
+      "name": "close_no_action",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "customer_withdrew",
+              "information_only",
+              "no_action_needed",
+              "nothing_to_change",
+              "outside_refund_window",
+              "policy_does_not_allow"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_code"
+        ]
+      }
+    }
+  ]
+}

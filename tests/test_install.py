@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from graft import __version__, extras
+from graft import extras
 from graft.cli import _parser
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,7 +70,7 @@ case "$1" in
         {shutil.which('mkdir')} -p "$dir/bin"
         printf '%s' '{venv_python}' > "$dir/bin/python"
         {shutil.which('chmod')} 755 "$dir/bin/python"
-        printf '#!/bin/sh\\necho graft {__version__}\\n' > "$dir/bin/graft"
+        printf '#!/bin/sh\\necho graft {release()[0][1:]}\\n' > "$dir/bin/graft"
         {shutil.which('chmod')} 755 "$dir/bin/graft"
         : > "$dir/pyvenv.cfg"
       fi ;;
@@ -226,16 +226,19 @@ esac""")
 
 
 class Hints(unittest.TestCase):
+    @mock.patch.object(extras, "__version__", release()[0][1:])
     def test_hint_names_the_release_wheel_of_this_version(self):
         # graft-sh is not on PyPI: `pip install 'graft-sh[train]'` fails, and the name is not ours.
         hint = extras.install_hint("train")
-        self.assertIn(f"'graft-sh[train] @ {wheel('v' + __version__)}'", hint)
+        self.assertIn(f"'graft-sh[train] @ {wheel(release()[0])}'", hint)
         self.assertIn("GRAFT_EXTRAS=train bash", hint)
 
+    @mock.patch.object(extras, "__version__", release()[0][1:])
     def test_the_installer_hint_installs_this_version(self):
         # on 94809af the hint ran install.sh with its own pin (v0.9.1), which replaced a 0.9.2 graft with 0.9.1
-        self.assertIn(f"GRAFT_REF=v{__version__} GRAFT_EXTRAS=sign bash", extras.install_hint("sign"))
+        self.assertIn(f"GRAFT_REF=v{release()[0][1:]} GRAFT_EXTRAS=sign bash", extras.install_hint("sign"))
 
+    @mock.patch.object(extras, "__version__", release()[0][1:])
     def test_a_uv_tool_environment_is_told_to_use_uv(self):
         # uv tool environments have no pip, so `python -m pip install` fails there
         with tempfile.TemporaryDirectory() as prefix, mock.patch.object(sys, "prefix", prefix):
@@ -244,6 +247,12 @@ class Hints(unittest.TestCase):
         self.assertTrue(hint.startswith("uv tool install --force --python '>=3.11' 'graft-sh[sign] @ "), hint)
         with mock.patch("importlib.util.find_spec", return_value=None):
             self.assertTrue(extras.install_hint("sign").startswith(f"uv pip install --python {sys.executable} "))
+
+    @mock.patch.object(extras, "__version__", "0.10.0.dev1")
+    def test_development_extra_does_not_invent_release_url(self):
+        hint = extras.install_hint("studio")
+        self.assertIn("'.[studio]'", hint)
+        self.assertNotIn("releases/download/", hint)
 
     def test_no_message_or_doc_points_at_pypi(self):
         bare = re.compile(r"pip install '?graft-sh(\[[a-z,]+\])?'?(?!\S* @ )")

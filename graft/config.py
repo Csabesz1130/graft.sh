@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 FILE = "graft.toml"
-RUNGS = ("zero-shot", "prompt", "lora")
+RUNGS = ("zero-shot", "prompt", "nullspace", "lora")
 
 
 class ConfigError(Exception):

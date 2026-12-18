@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervised pilot · Graft Studio</title><link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/pilot.css"><script src="/pilot.js" defer></script></head>
+<body>
+<header><div class="brand">Graft <span>Studio</span></div><a href="/studio">Open policy lab ↗</a></header>
+<main>
+<section class="hero">
+<div><small>CONTROL FOR AI TOOL CALLS</small><h1>Two refunds. One shared limit.</h1>
+<p>Two agents can each propose a valid refund and still exceed the customer’s limit. See how a shared ledger
+checks each request, keeps track of money owed and records what actually happened.</p>
+<a class="primary" href="#walkthrough">Explore the refund</a> <a href="#pilot">Plan a pilot</a></div>
+<aside id="walkthrough">
+<small>FICTIONAL ACCOUNT · 30 DAYS</small><h2 id="balance">Refund allowance</h2>
+<progress id="bar" max="25000" value="0" aria-label="Refund usage"></progress>
+<div id="items" aria-live="polite"></div>
+<button id="advance" class="primary">Start simulation</button>
+<p id="note">This page uses a local SQLite ledger and a simulated provider. No money moves.</p>
+</aside>
+</section>
+<section class="brief"><article><small>01 / BEFORE</small><h2>Check the instruction</h2>
+<p>Validate identity, eligibility and independent approvals. Reserve the amount before sending a request.</p></article>
+<article><small>02 / DURING</small><h2>Protect the balance</h2>
+<p>A timeout keeps the funds reserved. A retry retrieves the recorded decision. A provider lookup resolves uncertainty.</p></article>
+<article><small>03 / AFTER</small><h2>Check the outcome</h2>
+<p>Verify the separate authorization and execution signatures. Keep an owed refund open until a reviewer confirms it.</p></article></section>
+<section id="pilot"><small>PILOT PROPOSAL</small><h2>Start with offline review</h2>
+<p>Select a single tool and an adjudicated sample of approved, de-identified requests.
+Compare flagged attempts with reviewer decisions. Count missed violations, false refusals and unresolved obligations.
+Keep the provider disconnected throughout the pilot.</p>
+<details><summary>What evidence can an auditor take away?</summary><p>Studio exports a synthetic signed chain.
+Keep both role keys and the batch commitment independently. An external system of record must confirm settlement.</p></details>
+<details><summary>Can we connect live payments today?</summary><p>Production enforcement remains on hold.
+A live deployment needs an approved identity provider, verified provider idempotency, tested recovery and supervised acceptance.</p></details>
+<details><summary>What does a blocked amount mean?</summary><p>It measures the request the agent attempted.
+Some requests overlap or would have failed downstream. Finance must independently establish realized savings.</p></details>
+</section></main>
+<footer>Engineering preview · Synthetic evidence · No production release</footer></body></html>

@@ -1,7 +1,7 @@
 name: Stranger install
 on:
   push:
-    branches: [main, feat/v0.10-clean-ifc-payguard, feat/verified-distribution-092]
+    branches: [main, feat/v0.10-clean-ifc-payguard, feat/standalone-product, feat/verified-distribution-092]
   pull_request:
   workflow_dispatch:
 
@@ -33,7 +33,7 @@ jobs:
           WORKDIR /home/stranger
           DOCKER
           )
-          for mode in candidate pip installer public uv; do
+          for mode in candidate product pip installer public uv; do
             echo "::group::$mode"
             files=(scripts/stranger-install.sh README.md install.sh)
             if [[ "$mode" == candidate || "$mode" == pip ]]; then
@@ -41,6 +41,9 @@ jobs:
             fi
             if [[ "$mode" == candidate ]]; then
               files+=(-C "$RUNNER_TEMP/dist" .)
+            fi
+            if [[ "$mode" == product ]]; then
+              files=(scripts/stranger-install.sh scripts/server_checks.py -C "$RUNNER_TEMP/dist" .)
             fi
             tar -cf - "${files[@]}" | docker run --rm --init -i --cap-drop=ALL \
               --security-opt=no-new-privileges "$image" bash -ec \
