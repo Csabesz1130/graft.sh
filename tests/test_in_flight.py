@@ -283,9 +283,9 @@ class Deferral(unittest.TestCase):
 
     def test_a_refund_and_a_hand_off_in_one_message(self):
         # (calls as sent, parallel_order) -> whether the refund arrives before the hand-off
-        cases = {((refund("A1", 300), defer()), "sent"): True, ((refund("A1", 300), defer()), "reversed"): False,
-                 ((defer(), refund("A1", 300)), "sent"): False, ((defer(), refund("A1", 300)), "reversed"): True}
-        for (calls, order), refund_first in cases.items():
+        cases = [((refund("A1", 300), defer()), "sent", True), ((refund("A1", 300), defer()), "reversed", False),
+                 ((defer(), refund("A1", 300)), "sent", False), ((defer(), refund("A1", 300)), "reversed", True)]
+        for calls, order, refund_first in cases:
             for rails in ({}, {"guard": "tools"}, {"in_flight": True}):
                 where = (order, [c["name"] for c in calls], rails)
                 played, (outcome, _, _) = play([message(*calls), message(text="A colleague will follow up.")],
