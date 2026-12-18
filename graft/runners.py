@@ -15,6 +15,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,24 @@ from graft.genome import Unit
 
 class RunnerError(Exception):
     pass
+
+
+def split_credentials(url: str) -> tuple[str, str | None]:
+    """The URL without a user:password@ part, and that part (None without one). Credentials in an endpoint URL are
+    sent as an HTTP Basic header instead, and never written into a fingerprint, a certificate or an error."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url, None
+    if "@" not in parts.netloc:
+        return url, None
+    userinfo, _, host = parts.netloc.rpartition("@")
+    return urllib.parse.urlunsplit(parts._replace(netloc=host)), urllib.parse.unquote(userinfo)
+
+
+def public_url(url: str) -> str:
+    """An endpoint URL as it may be shown or recorded: without user:password@."""
+    return split_credentials(url)[0]
 
 
 def render_reply(reply: dict[str, Any]) -> str:
@@ -100,6 +119,7 @@ class OpenAI(Runner):
     def __init__(self, name: str, endpoint: str, model: str, api_key: str | None = None,
                  params: dict[str, Any] | None = None, timeout: float = 300.0, concurrency: int = 8,
                  retries: int = 4, template_args: dict[str, Any] | None = None):
+        endpoint, self._userinfo = split_credentials(endpoint)
         self.name, self.endpoint, self.model = name, endpoint.rstrip("/"), model
         self.api_key, self.params, self.timeout = api_key, params or {}, timeout
         self.concurrency, self.retries = concurrency, retries
@@ -109,6 +129,9 @@ class OpenAI(Runner):
         headers = {"Content-Type": "application/json", "User-Agent": "graft"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        elif self._userinfo:
+            import base64
+            headers["Authorization"] = "Basic " + base64.b64encode(self._userinfo.encode("utf-8")).decode("ascii")
         data = json.dumps(body).encode() if body is not None else None
         last = "no attempt made"
         for attempt in range(self.retries + 1):

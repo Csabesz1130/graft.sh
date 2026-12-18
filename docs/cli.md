@@ -124,7 +124,7 @@ Redacts a JSONL export locally, before anything else reads it. Every string valu
 
 | Kind | What |
 |---|---|
-| `SECRET` | `sk-...` keys, the token after `Bearer`, AWS access key ids (`AKIA...`, `ASIA...`), GitHub tokens (`ghp_...`, `github_pat_...`), Slack tokens (`xoxb-...`) |
+| `SECRET` | `sk-...` keys; Stripe keys (`sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`) and webhook secrets (`whsec_`); Hugging Face tokens (`hf_...`); Google API keys (`AIza...`); JWTs (`eyJ...`); the token after `Bearer`; the credentials after `Basic` (base64 of `user:password`); PEM private key blocks; AWS access key ids (`AKIA...`, `ASIA...`), and a 40-character secret access key written right after one or after `aws_secret_access_key=`; GitHub tokens (`ghp_...`, `github_pat_...`); Slack tokens (`xoxb-...`); the value after a name such as `api_key`, `apikey`, `secret`, `client_secret`, `password` or `access_token` followed by `=` or `:`. In a JSON object, the whole string or number under a key with such a name (also `x-api-key`, `authorization`, `stripe_secret_key`) |
 | `EMAIL` | Email addresses |
 | `IBAN` | IBANs with a valid check sum. When a capital-letter word follows (`EUR`), the longest valid part that ends at a space is taken |
 | `CARD` | 13 to 19 digits, with or without spaces or dashes, that pass the Luhn check. When more digit groups follow (an expiry date, a CVV), the longest Luhn-valid part that ends at a space or dash is taken. A JSON number that passes is replaced by a placeholder string |
@@ -134,7 +134,7 @@ Redacts a JSONL export locally, before anything else reads it. Every string valu
 
 Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Other JSON numbers, such as a phone number stored as a number, are left alone. OpenTelemetry span times and ids (`startTimeUnixNano`, `endTimeUnixNano`, `start_time`, `traceId`, `spanId` and their snake_case forms) are left alone when they are a number or a string of digits or hex: a 19-digit nanosecond time passes the Luhn check about one time in ten, and scrubbing it would reorder the spans for `graft import otel`. Every line is written back with `json.dumps` default spacing (`{"a": 1}`), non-ASCII text kept as is and the Unicode line separators (U+2028, U+2029, U+0085) escaped, so the output reads back line by line.
 
-This is pattern matching, not a guarantee. Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found. Read a sample of the output before you share it.
+This is pattern matching, not a guarantee. Secrets in other shapes (a bare AWS secret access key with nothing next to it, a password in free text) are not found. Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found. Read a sample of the output before you share it.
 
 | Option | Meaning |
 |---|---|
@@ -177,6 +177,8 @@ Use it in CI to gate any change to a model, a prompt or the serving stack.
 Checks a deployment against a certificate: a run (`target/run`), a `certificate.json` or an export bundle `.zip`. It runs the cases the certificate counted as passing, sends the certified prompt graft if there is one (a trained adapter is the server's part: served, merged, or quantized into a GGUF), and exits 1 if any of them fails now. A case the certificate shows resolved by the model fails if it is now handed to the source (a `defer_to_source`, or a false claim the commitment guard withheld), even with the certificate's `--allow-defer`: a deployment that hands everything over does not behave as certified. Use it whenever the serving side changes: another engine, a quantization, a chat template, a GPU.
 
 If the deployment declares rails (`--guard`, `--preconditions`, `--cap-lock`, `--in-flight`, `--closure`, `--cascade`, or `[episodes]` in graft.toml) weaker than the ones the certificate was earned with, or preconditions with another digest, the command exits 1 with `weaker rails than the certificate` and names each one, before any request is sent. `graft verify <model> --graft` applies the same rule against the run whose graft it sends. A certificate earned as a cascade is checked as one: without `--cascade <second>` the command stops, because the cases the second model resolved cannot be checked on the first alone.
+
+An export bundle is checked as `graft check-certificate` does before anything runs, and refused if its payload does not match its certificate. `--key <public key>` (repeatable) also requires the certificate to be signed by one of those keys: the certificate decides which cases run and with which rails, and without a signature anyone can edit it and recompute its digest.
 
 `--passes N` runs every case N times and fails if any case fails in any pass, with how often each failed: engines are not always deterministic, even at temperature 0 (on llama.cpp the same GGUF scored 58, 57 and 57 of 58 in three passes). The genome must be the one the certificate checked; `--graft` and `--rule` cannot be combined with it. `--json` reports `certified_cases`, `passes` (each pass's score), `passed` (the lowest), `ok` and every failure with its reply and `failed_in`.
 
@@ -273,11 +275,16 @@ Signs a run's certificate: `certificate.sig` next to it, over the certificate's 
 
 ### `graft check-certificate <path>`
 
-The gate for a deploy pipeline. `<path>` is a `certificate.json`, a run folder or an export bundle `.zip`. It exits 0 only when the certificate is untouched, says the rebase passed, and, with `--key`, is signed by one of the keys given.
+The gate for a deploy pipeline. `<path>` is a `certificate.json`, a run folder or an export bundle `.zip`. It exits 0 only when the certificate's digest matches, the certificate says the rebase passed, and, with `--key`, it is signed by one of the keys given.
+
+The digest is a sha256 with no key: anyone who edits a certificate can recompute it. Without `--key` the command still exits 0 on a consistent certificate, but prints `OK (digest only ...)` instead of `OK`. A deploy gate should pass `--key`, and `--require-signature` to fail when none is given.
+
+For an export bundle it also checks the payload against the certificate: `manifest.json` must name this certificate's digest; the graft in it, with the text of `system.txt` for a prompt graft, must have the digest the certificate records; a trained adapter's files under `adapter/` must have the certificate's `adapter_sha256`; the fields that follow from the certificate (target, signer, envelope, required guard, certified base, template arguments) must match it; and the serve command must have a shape `graft export` writes. A member with an absolute or `..` path, a name that appears twice, or a file `graft export` does not write fails the check. The base model named in the serve command and a GGUF file are not covered by the certificate: the output notes them, and `graft verify <model> --against <bundle>` checks the served model.
 
 | Option | Meaning |
 |---|---|
 | `--key <public key>` | A trusted public key: a `.pub` file or its base64 key. Repeatable. Without one the signature is not checked |
+| `--require-signature` | Exit 1 unless the certificate carries a valid signature by a key given with `--key` |
 | `--allow-conflict` | Accept a certificate that did not pass |
 
 Checking needs only the standard library, so the core install can run it in CI.

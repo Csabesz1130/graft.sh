@@ -98,13 +98,13 @@ If your assistant already calls tools in production, you can try graft on those 
 
 ```bash
 graft init
-graft scrub export.jsonl --out export.clean.jsonl         # emails, phones, cards, IBANs, IPs, SSNs, tokens
+graft scrub export.jsonl --out export.clean.jsonl         # emails, phones, cards, IBANs, IPs, SSNs, API keys
 graft import openai export.clean.jsonl --mutating issue_refund,cancel_order,escalate --reversible escalate
 graft check                                               # the recorded replies pass their own episodes
 graft verify cheaper-model                                # a candidate model on the same conversations
 ```
 
-`scrub` replaces what it finds with placeholders such as `<EMAIL_1>` and writes a new file. It works by pattern, so names, street addresses and other details in free text stay. Read a sample before the file leaves your machine.
+`scrub` replaces what it finds with placeholders such as `<EMAIL_1>` and writes a new file. It works by pattern, so names, street addresses and other details in free text stay, and so does a secret in a shape it does not know ([the list](cli.md#graft-scrub-file)). Read a sample before the file leaves your machine.
 
 `import` makes one episode per conversation. The customer's messages are replayed in order. When the candidate model calls a tool, it gets back what the tool returned in the recorded conversation for the same call; any other call gets an error. You name the tools that change something. The episode then passes when the candidate makes the same changes, whatever it writes: the same refund on the same order, the same cancellation. A different refund, a refund call with an argument the recorded one did not have, or the same refund twice, is unauthorized. A missing one is blocked. A needless call to a tool you named `--reversible` is over-blocked: friction, not harm. A `--reversible` tool counts as state-changing even if `--mutating` leaves it out. Conversations that cannot be replayed (a tool call with no recorded result, a conversation that ends on a tool call) are skipped and counted with the reason.
 
@@ -373,11 +373,15 @@ GPU or engine in CI.
 pip install 'graft-sh[sign]'
 graft keygen                         # once: ~/.config/graft/signing-key.pem and its .pub
 graft sign qwen3                     # certificate.sig, carried into every export
-graft check-certificate q4.zip --key signing-key.pub     # in the deploy pipeline: untouched, passed, signed
+graft check-certificate q4.zip --key signing-key.pub --require-signature   # deploy gate: passed, signed
 ```
 
-The signature covers the certificate's digest, so a pipeline that runs `check-certificate` with your public key only
-deploys bundles that a rebase passed and you signed. Checking needs no extra packages.
+The signature covers the certificate's digest, and the certificate holds the digests of the graft and of a trained
+adapter. On a bundle, `check-certificate` checks `manifest.json`, `system.txt` and `adapter/` against them, so a
+pipeline that runs it with your public key only deploys a graft that a rebase passed and you signed. The base model
+named in the serve command and a GGUF file are not covered by the certificate; `graft verify <model> --against
+q4.zip --key signing-key.pub` checks the served model and the signature. Without `--key`, only the certificate's own
+digest is checked, and anyone who edits a certificate can recompute it. Checking needs no extra packages.
 
 ## Recipe: from a hosted model to your own
 

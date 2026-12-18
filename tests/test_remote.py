@@ -120,6 +120,31 @@ class Packing(unittest.TestCase):
         with self.assertRaises(remote.RemoteError):
             remote.unpack(self.project, remote.collect(self.root, {})[0], ["graft.toml"])
 
+    def test_unpack_never_writes_or_deletes_through_a_symlink(self):
+        outside = Path(self.root.parent) / "outside"
+        write(outside / "victim.txt", "keep me")
+        (self.root / ".graft" / "linked").symlink_to(outside, target_is_directory=True)
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+            info = tarfile.TarInfo(".graft/linked/victim.txt")
+            info.size = 4
+            tar.addfile(info, io.BytesIO(b"evil"))
+        with self.assertRaises(remote.RemoteError):
+            remote.unpack(self.project, buffer.getvalue(), [])
+        with self.assertRaises(remote.RemoteError):
+            remote.unpack(self.project, remote.collect(self.root, {})[0], [".graft/linked/victim.txt"])
+        self.assertEqual((outside / "victim.txt").read_text(), "keep me")
+        # a symlinked file is not written through either
+        (self.root / ".graft" / "file-link").symlink_to(outside / "victim.txt")
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+            info = tarfile.TarInfo(".graft/file-link")
+            info.size = 4
+            tar.addfile(info, io.BytesIO(b"evil"))
+        with self.assertRaises(remote.RemoteError):
+            remote.unpack(self.project, buffer.getvalue(), [])
+        self.assertEqual((outside / "victim.txt").read_text(), "keep me")
+
     def test_settings(self):
         self.assertEqual(remote.settings(self.project, None)["gpu"], "L4")
         self.assertEqual(remote.settings(self.project, "none")["gpu"], "none")

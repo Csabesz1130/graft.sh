@@ -26,6 +26,7 @@ from typing import Any
 
 from graft import rebase
 from graft.config import Project
+from graft.runners import public_url
 
 # The versions the CPU tests and the measured GPU runs used, so results compare. [modal] packages overrides them.
 PACKAGES = ["torch==2.15.0", "transformers==5.23.0", "peft==0.22.0", "accelerate==1.16.0", "safetensors==0.8.0",
@@ -65,8 +66,8 @@ def check_reachable(project: Project, names: list[str]) -> None:
     for name in names:
         endpoint = str(project.model(name).get("endpoint", ""))
         if any(host in endpoint for host in ("://127.", "://localhost", "://0.0.0.0", "://[::1]")):
-            raise RemoteError(f"[models.{name}] is served at {endpoint}, which a Modal container cannot reach; "
-                              f"use weights (path = ...) or a public endpoint, or run the rebase here")
+            raise RemoteError(f"[models.{name}] is served at {public_url(endpoint)}, which a Modal container cannot "
+                              f"reach; use weights (path = ...) or a public endpoint, or run the rebase here")
 
 
 def _named(project: Project) -> list[Path]:
@@ -163,6 +164,18 @@ def _safe(name: str) -> bool:
     return bool(name) and not path.is_absolute() and ".." not in path.parts and path.parts[0] == ".graft"
 
 
+def _through_link(project: Project, name: str) -> bool:
+    """Whether writing or deleting project.root/name would go through a symbolic link below .graft (.graft itself
+    may be a link, to a larger disk say), or land outside .graft once resolved."""
+    base = project.root / ".graft"
+    path = base
+    for part in PurePosixPath(name).parts[1:]:
+        path = path / part
+        if path.is_symlink():
+            return True
+    return not (project.root / name).resolve().is_relative_to(base.resolve())
+
+
 def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
     """Write back what the remote run changed under .graft; returns the number of files written."""
     written = 0
@@ -171,10 +184,14 @@ def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
         for member in members:      # all checked before anything is written
             if not member.isfile() or not _safe(member.name):
                 raise RemoteError(f"refusing an unexpected file from the remote run: {member.name!r}")
+            if _through_link(project, member.name):
+                raise RemoteError(f"refusing to write {member.name!r}: it goes through a symbolic link")
         for name in deleted:
-            if not _safe(name):
+            if not _safe(name) or _through_link(project, name):
                 raise RemoteError(f"refusing to delete {name!r}")
         for member in members:
+            if _through_link(project, member.name):     # checked again just before the write
+                raise RemoteError(f"refusing to write {member.name!r}: it goes through a symbolic link")
             target = project.root / member.name
             target.parent.mkdir(parents=True, exist_ok=True)
             source = archive.extractfile(member)
@@ -182,6 +199,8 @@ def unpack(project: Project, changes: bytes, deleted: list[str]) -> int:
             target.write_bytes(source.read())
             written += 1
     for name in deleted:
+        if _through_link(project, name):
+            raise RemoteError(f"refusing to delete {name!r}: it goes through a symbolic link")
         (project.root / name).unlink(missing_ok=True)
     return written
 

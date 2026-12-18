@@ -131,13 +131,17 @@ After every step the whole genome is checked again, so a fix for one rule cannot
 
 Everything runs on your machines. graft sends requests only to the endpoints you name in `graft.toml`.
 
+A genome and `graft.toml` are code: sandboxes (`file.py:Class`), command verifiers and command runners run with your
+permissions. Only run genomes you trust. [SECURITY.md](SECURITY.md) says what a certificate check covers and how to
+report a vulnerability.
+
 ## Commands
 
 ```bash
 graft init                          # start a genome in this folder
 graft rule add <id> "<statement>"   # add a rule
 graft capture goethe <traces>       # recorded traffic becomes cases
-graft scrub export.jsonl --out clean.jsonl            # redact emails, cards, phones, tokens (by pattern) first
+graft scrub export.jsonl --out clean.jsonl            # redact emails, cards, phones, API keys (by pattern) first
 graft import openai clean.jsonl --mutating refund     # tool-call conversations become runnable episodes
 graft status                        # rules, cases, and any rebase in progress
 graft check                         # does the model that has the behavior pass its own genome?
@@ -149,7 +153,7 @@ graft report <run> <run> --html report.html          # certificates side by side
 graft export --format gguf ...      # one llama.cpp file with the adapter merged in (Mac, CPU, LM Studio, Ollama)
 graft verify <model> --against <run or bundle>   # does this deployment still behave as certified?
 graft keygen && graft sign          # sign the certificate with your Ed25519 key
-graft check-certificate <bundle> --key <public key>   # deploy gate: untouched, passed, signed by a key you trust
+graft check-certificate <bundle> --key <public key>   # deploy gate: payload matches, passed, signed by a key you trust
 ```
 
 `graft verify` exits non-zero when a gate fails, so it also works as a regression gate in CI for any model or prompt change. `--against` does the same for the serving side: a quantization, another engine or chat template has to pass every case the certificate counted before it ships.
@@ -276,7 +280,7 @@ Version 0.5.0; the limits below are the ones that still apply.
 - Models loaded in process get tool calls parsed from `<tool_call>` blocks only. For models with another tool format, serve them behind an endpoint that parses it.
 - `graft capture goethe` reads chat-completions turns. Anthropic-format and Responses turns are skipped.
 - A prompt graft is text for your system prompt (`graft show --graft`); graft does not serve it for you.
-- A certificate's digest shows whether the file was edited after graft wrote it. It is not a signature. A trained adapter is named by the sha256 of its contents, and `graft show` and `graft verify --graft` refuse one that changed. Base weights are named by their Hugging Face revision or `config.json`, not by a hash of every weight; an endpoint is named by what it reports about itself.
+- A certificate's digest shows whether the file was edited after graft wrote it. It is not a signature: anyone who edits a certificate can recompute it, so a deploy gate needs `--key` (see [SECURITY.md](SECURITY.md)). A trained adapter is named by the sha256 of its contents, and `graft show` and `graft verify --graft` refuse one that changed. Base weights are named by their Hugging Face revision or `config.json`, not by a hash of every weight; an endpoint is named by what it reports about itself.
 - A reply recorded from production with no rule written for it is checked by similarity only, and the certificate counts such cases as weak.
 
 ## Run the Linux acceptance tests
