@@ -61,7 +61,8 @@ if command -v uv >/dev/null 2>&1; then
   if [ "$REF" = "$RELEASE" ]; then
     # uv tool install 0.13.8 accepts an incorrect #sha256. Only give it bytes we verified.
     (
-      tmp=$(mktemp -d)
+      # Use an absolute, URL-safe path even when TMPDIR contains a fragment or query.
+      tmp=$(mktemp -d /tmp/graft.XXXXXXXXXX)
       trap 'rm -rf -- "$tmp"' EXIT
       file="graft_sh-${RELEASE#v}-py3-none-any.whl"
       curl -q -fsSL --proto '=https' "${SOURCE%#*}" > "$tmp/$file"
@@ -104,7 +105,11 @@ else
 fi
 
 if command -v graft >/dev/null 2>&1; then
-  graft --version
+  actual_version=$(graft --version)
+  if [ "$REF" = "$RELEASE" ] && [ "$actual_version" != "graft ${RELEASE#v}" ]; then
+    die "$(command -v graft) reports '$actual_version', expected graft ${RELEASE#v}. Check your PATH."
+  fi
+  echo "$actual_version"
 else
   echo "installed. Add ~/.local/bin to your PATH to run it: export PATH=\"\$HOME/.local/bin:\$PATH\""
 fi

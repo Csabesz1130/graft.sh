@@ -106,6 +106,22 @@ esac""")
         self.assertEqual(local.name, wheel(version).split("/")[-1])
         self.assertFalse(local.parent.exists(), "must remove the temporary directory")
 
+    def test_strange_tmpdir_cannot_change_the_wheel_uri(self):
+        strange = self.tmp / "file#1 ?%20"
+        strange.mkdir()
+        self.uv_tools()
+        done = self.run_installer(TMPDIR=str(strange))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        uri = self.calls()[-1].split(" @ ", 1)[1]
+        self.assertRegex(uri, r"^file:///[^ #?%]+/graft_sh-[^/]+\.whl$")
+
+    def test_stale_command_on_path_is_not_success(self):
+        self.uv_tools()
+        self.stub("graft", "echo graft 0.9.1")
+        done = self.run_installer()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("Check your PATH", done.stderr)
+
     def test_wrong_hash_never_reaches_uv(self):
         self.uv_tools(valid=False)
         done = self.run_installer(TMPDIR=str(self.tmp))

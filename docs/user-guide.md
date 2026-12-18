@@ -41,12 +41,14 @@ pip and pipx check the SHA-256 in the URL. The uv path requires curl and either 
 `GRAFT_REF=main` installs from source, needs Git and skips the release digest check.
 
 ```bash
+set -o pipefail
 curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | bash
 ```
 
 On Linux, verify the download before running uv. In our [clean install test](https://github.com/Csabesz1130/graft.sh/actions/runs/50341182013),
 `uv tool install` 0.13.8 accepted a URL with an incorrect `#sha256` fragment. The installer above checks the bytes
-itself when using uv. To do this manually, run
+itself when using uv. Rerun the installer for upgrades because the verified local wheel is temporary.
+To do this manually, run
 
 ```bash
 (

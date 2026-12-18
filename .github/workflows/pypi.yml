@@ -2,7 +2,7 @@
 name: PyPI
 on:
   push:
-    branches: [main, feat/verified-distribution-092]
+    branches: [main, feat/v0.10-clean-ifc-payguard]
     paths: [.github/workflows/pypi.yml]
   workflow_dispatch:
     inputs:
@@ -35,9 +35,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$COMMIT" |
-            jq -e --arg sha "$COMMIT" '.workflow_runs[0] |
-              .head_sha == $sha and .head_branch == "main" and .conclusion == "success"'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$COMMIT" |
+            jq -er --arg sha "$COMMIT" '.workflow_runs[0] |
+              select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" |
+            jq -e --arg sha "$COMMIT" '[.jobs[] | select(.head_sha == $sha and .conclusion == "success") | .name] |
+              (["Baseline acceptance (Python 3.11)", "Baseline acceptance (Python 3.13)", "lint",
+                "macOS on Apple Silicon (install, unit tests, demo)", "CPU trainer and full rebase"] - .) == []'
       - name: Verify the pinned checksums, signer, Git ref and source commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,11 +81,13 @@ jobs:
           mv "$WHEEL" "$SDIST" dist/
       - name: Publish with PyPI Trusted Publishing and attestations
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true # retry a partial upload, then require the exact non-yanked file set
       - name: Compare both PyPI digests with GitHub
         run: |
           for attempt in {1..10}; do
             if curl -fsS https://pypi.org/pypi/graft-sh/0.9.2/json |
-              jq -er '.urls[] | select(.yanked == false) | "\(.digests.sha256)  \(.filename)"' |
+              jq -er '.urls | select(length == 2 and all(.yanked == false)) | .[] | "\(.digests.sha256)  \(.filename)"' |
               sort | diff -u <(sort SHA256SUMS) -; then
               exit 0
             fi

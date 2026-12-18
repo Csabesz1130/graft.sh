@@ -14,3 +14,8 @@
 /install.sh                                @Csabesz1130
 /tests/test_install.py                      @Csabesz1130
 /tests/test_release_ci.py                   @Csabesz1130
+/scripts/check_release_install.sh           @Csabesz1130
+/graft/                                    @Csabesz1130
+/tests/                                    @Csabesz1130
+/scripts/                                  @Csabesz1130
+/evaluations/                              @Csabesz1130

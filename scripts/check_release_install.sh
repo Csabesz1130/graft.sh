@@ -44,10 +44,15 @@ bash /candidate.sh
 test -L "$HOME/.local/bin/graft"
 check_graft "$HOME/.local/bin/graft"
 rm "$stdlib/EXTERNALLY-MANAGED"
+apt-get update -qq
+apt-get install -y --no-install-recommends curl
 python -m pip install -q uv
 # Use distinct tool directories. Prevent accidentally testing the venv installation again.
 export UV_PYTHON_DOWNLOADS=never UV_TOOL_DIR=/tmp/uv-tools UV_TOOL_BIN_DIR=/tmp/uv-bin
-uv tool install --python "$(command -v python)" "$wheel"
+file="/tmp/graft_sh-${release#v}-py3-none-any.whl"
+curl -q -fsSL --proto '=https' "${wheel%#*}" -o "$file"
+echo "$hash  $file" | sha256sum -c -
+uv tool install --python "$(command -v python)" "$file"
 check_graft "$UV_TOOL_BIN_DIR/graft"
 export UV_TOOL_DIR=/tmp/installer-tools UV_TOOL_BIN_DIR=/tmp/installer-bin
 export PATH="$UV_TOOL_BIN_DIR:$PATH"
