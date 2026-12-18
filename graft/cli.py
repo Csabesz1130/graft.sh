@@ -182,6 +182,10 @@ def _parser() -> argparse.ArgumentParser:
                         help="check a deployment against a certificate: a run (target/run), a certificate.json or "
                              "an export bundle. Runs the cases it certified, sends its prompt graft if it has one "
                              "(a served adapter is the server's part), and fails if any of them fails now")
+    verify.add_argument("--key", action="append", default=[], metavar="PUBLIC_KEY",
+                        help="with --against: a trusted public key (a .pub file or its base64 key). repeatable. "
+                             "with one, the certificate must carry a valid signature by a trusted key before "
+                             "anything runs; without one, its signature is not checked")
     verify.add_argument("--passes", type=int, default=1, metavar="N",
                         help="with --against: run every case N times and fail if any case fails in any pass. "
                              "Engines are not always deterministic, even at temperature 0")
@@ -285,11 +289,14 @@ def _parser() -> argparse.ArgumentParser:
     sign.add_argument("--key", type=Path, help="the private key. default as for keygen")
 
     chk = sub.add_parser("check-certificate", help="check a certificate (or export bundle) before deploying it: "
-                                                   "untouched, passed, and signed by a key you trust")
+                                                   "consistent, passed, and (with --key) signed by a key you trust")
     chk.add_argument("path", type=Path, help="a certificate.json, a run folder, or an export bundle .zip")
     chk.add_argument("--key", action="append", default=[], metavar="PUBLIC_KEY",
                      help="a trusted public key: a .pub file or its base64 key. repeatable. "
-                          "with none, the signature is not checked")
+                          "with none, the signature is not checked, and only the certificate's own digest is, "
+                          "which anyone who edits it can recompute")
+    chk.add_argument("--require-signature", action="store_true",
+                     help="fail unless the certificate carries a valid signature by a key given with --key")
     chk.add_argument("--allow-conflict", action="store_true", help="accept a certificate that did not pass")
 
     models = sub.add_parser("models", help="the models in graft.toml, and whether each answers")
@@ -584,6 +591,8 @@ def _verify(args: argparse.Namespace) -> int:
             raise rebase.RebaseError("--against takes the graft and the cases from the certificate; "
                                      "leave out --graft and --rule")
         return _verify_against(args, project, found)
+    if args.key:
+        raise rebase.RebaseError("--key checks the signature of the certificate given with --against")
     graft: dict[str, Any] = {"kind": "none"}
     if args.graft is not None:
         state = rebase.find_run(project, args.graft or None, for_graft=True)
@@ -699,38 +708,50 @@ def _print_scorecard(card: dict[str, Any]) -> None:
         print(f"  the policy guard stepped in {card['guard_interventions']} times{detail}")
 
 
-def _certified(project: config.Project, value: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The certificate and the graft named by a run, a certificate file, a run folder or an export bundle."""
-    import zipfile
+def _certified(project: config.Project,
+               value: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    """The certificate, the graft and the signature (None if unsigned) named by a run, a certificate file, a run
+    folder or an export bundle."""
     path = Path(value)
     try:
         if path.suffix == ".zip" and path.is_file():
-            with zipfile.ZipFile(path) as bundle:
-                cert = json.loads(bundle.read("certificate.json"))
-                graft = json.loads(bundle.read("manifest.json")).get("graft") or {}
-                if graft.get("kind") == "prompt" and "system.txt" in bundle.namelist():
-                    graft["system"] = bundle.read("system.txt").decode("utf-8")
+            try:
+                bundle = signing.read_bundle(path)
+            except signing.SigningError as err:
+                raise rebase.RebaseError(str(err)) from None
+            if bundle.problems:
+                raise rebase.RebaseError(f"{value} does not match its certificate: {bundle.problems[0]}")
+            cert, graft, sig = bundle.cert, bundle.graft, bundle.sig
         elif path.is_file() or path.is_dir():
             cert_path = path / "certificate.json" if path.is_dir() else path
             cert = json.loads(cert_path.read_text(encoding="utf-8"))
             graft_path = cert_path.with_name("graft.json")
             graft = json.loads(graft_path.read_text(encoding="utf-8")) if graft_path.is_file() else {}
+            sig = signing.load_signature(cert_path.with_name(signing.NAME))
         else:
             state = rebase.find_run(project, value, for_graft=True)
             folder = rebase.run_dir_of(project, state)
             cert = json.loads((folder / "certificate.json").read_text(encoding="utf-8"))
             graft = state["graft"]
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as err:
+            sig = signing.load_signature(folder / signing.NAME)
+    except (OSError, KeyError, ValueError) as err:
         raise rebase.RebaseError(f"could not read a certificate from {value}: {err}") from None
+    if not isinstance(cert, dict):
+        raise rebase.RebaseError(f"{value} is not a graft certificate")
     if not certificate.intact(cert):
         raise rebase.RebaseError(f"the certificate in {value} was changed after graft wrote it")
     if graft and genome.digest({k: v for k, v in graft.items() if k != "adapter"}) != cert["graft"]["sha256"]:
         raise rebase.RebaseError(f"the graft in {value} is not the one its certificate describes")
-    return cert, graft
+    return cert, graft, sig
 
 
 def _verify_against(args: argparse.Namespace, project: config.Project, found: genome.Genome) -> int:
-    cert, graft = _certified(project, args.against)
+    cert, graft, sig = _certified(project, args.against)
+    if args.key:
+        # the certificate decides which cases run and which rails apply: check who signed it before using it
+        unsigned = signing.problems(cert, sig, [signing.read_public(k) for k in args.key])
+        if unsigned:
+            raise signing.SigningError(f"the certificate in {args.against} is not trusted: {unsigned[0]}")
     if cert["genome"]["id"] != found.id:
         raise genome.GenomeError(f"the genome changed since this certificate (it checked {cert['genome']['id'][:8]}, "
                                  f"the genome here is {found.id[:8]}); check out the genome it certified")
@@ -1047,7 +1068,8 @@ def _models(args: argparse.Namespace) -> int:
         try:
             runner = runners.build(name, spec, project.root)
             row["runner"] = runner.fingerprint().get("runner")
-            row["where"] = spec.get("endpoint") or spec.get("path") or " ".join(map(str, spec.get("argv", [])))
+            row["where"] = (runners.public_url(str(spec["endpoint"])) if spec.get("endpoint")
+                            else spec.get("path") or " ".join(map(str, spec.get("argv", []))))
             if isinstance(runner, runners.OpenAI):
                 runner.retries = 0          # a quick look, not an overnight run
                 reply = runner.complete([{"role": "user", "content": "Reply with the word ok."}])
@@ -1095,23 +1117,25 @@ def _sign(args: argparse.Namespace) -> int:
 
 
 def _check_certificate(args: argparse.Namespace) -> int:
-    import zipfile
+    payload: list[str] = []
+    notes: list[str] = []
     try:
         if args.path.suffix == ".zip":
-            with zipfile.ZipFile(args.path) as bundle:
-                names = set(bundle.namelist())
-                cert = json.loads(bundle.read("certificate.json"))
-                sig = json.loads(bundle.read(signing.NAME)) if signing.NAME in names else None
+            # a bundle: its certificate, and whether what it ships is what that certificate describes
+            bundle = signing.read_bundle(args.path)
+            cert, sig, payload, notes = bundle.cert, bundle.sig, bundle.problems, bundle.notes
         else:
             path = args.path / "certificate.json" if args.path.is_dir() else args.path
             cert = json.loads(path.read_text(encoding="utf-8"))
             sig = signing.load_signature(path.with_name(signing.NAME))
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as err:
+    except (OSError, KeyError, ValueError) as err:
         raise signing.SigningError(f"could not read a certificate from {args.path}: {err}") from None
     if not isinstance(cert, dict):
         raise signing.SigningError(f"{args.path} is not a graft certificate")
     trusted = [signing.read_public(k) for k in args.key]
-    found = signing.problems(cert, sig, trusted)
+    found = signing.problems(cert, sig, trusted) + payload
+    if args.require_signature and not trusted:
+        found.append("--require-signature needs --key with a public key you trust")
     if not cert.get("passed") and not args.allow_conflict:
         found.append(f"the rebase did not pass (outcome: {cert.get('outcome')})")
     totals = cert.get("totals") or {}
@@ -1123,9 +1147,18 @@ def _check_certificate(args: argparse.Namespace) -> int:
     elif not trusted:
         print("signature    not checked: pass --key with a public key you trust" if sig is not None
               else "signature    none")
+    for note in notes:
+        print(f"note         {note}")
     for problem in found:
         print(f"FAIL         {problem}")
-    print("OK" if not found else "REJECTED")
+    if found:
+        print("REJECTED")
+    elif trusted:
+        print("OK")
+    else:
+        # without a trusted key the digest is only a checksum: anyone who edits the certificate can recompute it
+        print("OK (digest only: the certificate is consistent with itself, but anyone who edits it can recompute "
+              "its digest. Pass --key to check that a key you trust signed it)")
     return 0 if not found else 1
 
 

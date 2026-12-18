@@ -10,10 +10,13 @@ import base64
 import hashlib
 import json
 import os
-from pathlib import Path
+import tempfile
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from graft import certificate
+from graft import certificate, genome
 
 FORMAT = "graft-signature/1"
 DOMAIN = b"graft certificate signature v1\n"
@@ -138,6 +141,214 @@ def load_signature(path: Path) -> dict[str, Any] | None:
     except (ValueError, UnicodeDecodeError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+# ---- export bundles ----
+
+# the keys `graft export` writes into manifest.json
+MANIFEST_KEYS = {"format_version", "kind", "certificate_digest", "target", "graft", "signed_by", "envelope",
+                 "requires_guard", "certified_base", "template_args", "request_extra_body", "serve_argv",
+                 "request_model", "gguf", "served_as_certified", "check"}
+
+
+@dataclass
+class Bundle:
+    """What an export bundle holds, and why its payload does not match its certificate (empty when it does)."""
+    cert: dict[str, Any]
+    sig: dict[str, Any] | None
+    graft: dict[str, Any]
+    manifest: dict[str, Any]
+    problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+def _member_problem(name: str) -> str | None:
+    path = PurePosixPath(name)
+    if not name or "\\" in name or path.is_absolute() or ":" in path.parts[0] or ".." in path.parts:
+        return f"the bundle has a member with an unsafe path: {name!r}"
+    return None
+
+
+def read_bundle(path: Path) -> Bundle:
+    """Read an export bundle and check that its payload is the one its certificate describes.
+
+    The signature covers only the certificate's digest. The certificate holds the digest of the graft (with a
+    prompt graft's text) and of a trained adapter's files, so the payload is checked against those here. What the
+    certificate cannot cover (the base model named in the serve command, and a GGUF file made after it) is
+    checked for shape and reported as a note.
+    """
+    try:
+        with zipfile.ZipFile(path) as package:
+            infos = package.infolist()
+            names = [info.filename for info in infos]
+            cert = json.loads(package.read("certificate.json"))
+            manifest = json.loads(package.read("manifest.json"))
+            sig = json.loads(package.read(NAME)) if NAME in names else None
+            if not isinstance(cert, dict) or not isinstance(manifest, dict):
+                raise ValueError("certificate.json and manifest.json must be JSON objects")
+            if sig is not None and not isinstance(sig, dict):
+                sig = {}
+            problems: list[str] = []
+            notes: list[str] = []
+            seen: set[str] = set()
+            for name in names:
+                if name in seen:
+                    problems.append(f"the bundle holds {name!r} more than once")
+                seen.add(name)
+                unsafe = _member_problem(name)
+                if unsafe:
+                    problems.append(unsafe)
+            files = {n for n in names if not n.endswith("/")}
+            graft = manifest.get("graft")
+            graft = dict(graft) if isinstance(graft, dict) else {}
+            if "system.txt" in files:
+                text = package.read("system.txt").decode("utf-8")
+                if "system" in graft and graft["system"] != text:
+                    problems.append("system.txt is not the prompt manifest.json describes")
+                graft["system"] = text
+            sealed = cert.get("graft") if isinstance(cert.get("graft"), dict) else {}
+            kind = sealed.get("kind")
+            gguf = manifest.get("gguf")
+            gguf = gguf if isinstance(gguf, dict) else None
+            expected = {"certificate.json", "manifest.json"} | ({NAME} if sig is not None else set())
+            if graft.get("system"):
+                expected.add("system.txt")
+                if "system.txt" not in files:
+                    problems.append("the bundle has no system.txt for its prompt graft")
+            adapter_dir = kind == "lora" and gguf is None
+            if gguf is not None and isinstance(gguf.get("file"), str):
+                expected.add(gguf["file"])
+            for name in sorted(seen):
+                inside_adapter = adapter_dir and name.startswith("adapter/") and not _member_problem(name)
+                if name not in expected and not inside_adapter:
+                    problems.append(f"the bundle holds {name!r}, which graft export does not write")
+            if adapter_dir:
+                adapter_files = sorted(n for n in files if n.startswith("adapter/") and not _member_problem(n))
+                if not adapter_files:
+                    problems.append("the certificate is for a trained adapter, and the bundle has no adapter/")
+                else:
+                    with tempfile.TemporaryDirectory() as tmp:
+                        root = Path(tmp) / "adapter"
+                        for name in adapter_files:
+                            target = Path(tmp) / name
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_bytes(package.read(name))
+                        if genome.tree_digest(root) != sealed.get("adapter_sha256"):
+                            problems.append("the adapter in the bundle is not the one its certificate describes")
+            if gguf is not None:
+                problems += _gguf_problems(package, gguf, files, kind)
+    except (OSError, KeyError, ValueError, UnicodeDecodeError, zipfile.BadZipFile) as err:
+        raise SigningError(f"could not read an export bundle from {path}: {err}") from None
+    problems += _manifest_problems(cert, sig, manifest, graft)
+    if (manifest.get("serve_argv") or [None])[0] in {"goethe", "vllm"}:
+        notes.append(f"the serve command's base model ({_base_named(manifest)!r}) is not covered by the "
+                     "certificate: check it is the base the certificate names")
+    if gguf is not None:
+        notes.append("the GGUF file was made after the certificate and is not covered by it or its signature; "
+                     "check the served file with `graft verify <model> --against <this bundle>`")
+    return Bundle(cert, sig, graft, manifest, problems, notes)
+
+
+def _gguf_problems(package: zipfile.ZipFile, gguf: dict[str, Any], files: set[str], kind: Any) -> list[str]:
+    name = gguf.get("file")
+    if not isinstance(name, str) or "/" in name or not name.endswith(".gguf") or name not in files:
+        return ["manifest.json names a GGUF file the bundle does not hold"]
+    found = []
+    digest = hashlib.sha256()
+    with package.open(name) as weights:
+        for block in iter(lambda: weights.read(1 << 20), b""):
+            digest.update(block)
+    if digest.hexdigest() != gguf.get("sha256"):
+        found.append(f"{name} does not match the sha256 in manifest.json")
+    if gguf.get("adapter_merged") is not (kind == "lora"):
+        found.append("manifest.json says the wrong thing about the adapter being merged into the GGUF file")
+    return found
+
+
+def _base_named(manifest: dict[str, Any]) -> Any:
+    argv = manifest.get("serve_argv") or []
+    return argv[2] if len(argv) > 2 else None
+
+
+def _serve_problem(manifest: dict[str, Any], kind: Any, template: dict[str, Any]) -> str | None:
+    """The serve command and request model, if they are not one of the shapes `graft export` writes."""
+    argv, model = manifest.get("serve_argv"), manifest.get("request_model")
+    if argv is None and model is None:
+        return None
+    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv) or len(argv) < 3:
+        return "manifest.json has a serve command graft export does not write"
+    option = "--default-chat-template-kwargs" if argv[0] == "vllm" else "--chat-template-kwargs"
+    flags = [option, json.dumps(template, sort_keys=True)] if template else []
+    base = argv[2]
+    plain = bool(base) and not base.startswith("-")
+    gguf = manifest.get("gguf") or {}
+    if argv[0] == "goethe":
+        good = kind != "lora" and plain and argv == ["goethe", "load", base] and model == base
+    elif argv[0] == "vllm":
+        lora = ["--enable-lora", "--lora-modules", "grafted=./adapter"] if kind == "lora" else []
+        good = (plain and argv == ["vllm", "serve", base, *flags, *lora]
+                and model == ("grafted" if kind == "lora" else base))
+    elif argv[0] == "llama-server":
+        good = (argv == ["llama-server", "-m", gguf.get("file"), "--jinja", "--alias", "grafted", *flags]
+                and model == "grafted")
+    else:
+        good = False
+    return None if good else "manifest.json has a serve command graft export does not write"
+
+
+def _manifest_problems(cert: dict[str, Any], sig: dict[str, Any] | None, manifest: dict[str, Any],
+                       graft: dict[str, Any]) -> list[str]:
+    found = []
+    sealed = cert.get("graft") if isinstance(cert.get("graft"), dict) else {}
+    kind = sealed.get("kind")
+    unknown = sorted(set(manifest) - MANIFEST_KEYS)
+    if unknown:
+        found.append(f"manifest.json has fields graft export does not write: {', '.join(unknown)}")
+    if manifest.get("certificate_digest") != cert.get("digest"):
+        found.append("manifest.json is for another certificate")
+    if manifest.get("format_version") != 1:
+        found.append("manifest.json has an unknown format_version")
+    if not (manifest.get("kind") == graft.get("kind") == kind):
+        found.append("the graft kind in manifest.json is not the certificate's")
+    if kind == "prompt" and not graft.get("system"):
+        found.append("the certificate is for a prompt graft, and the bundle has no prompt")
+    if genome.digest({k: v for k, v in graft.items() if k != "adapter"}) != sealed.get("sha256"):
+        found.append("the graft in manifest.json is not the one its certificate describes")
+    if "adapter" in graft and graft["adapter"] != ("adapter" if kind == "lora" and "gguf" not in manifest else None):
+        found.append("manifest.json points the graft at an adapter the bundle does not hold")
+    target = cert.get("target") if isinstance(cert.get("target"), dict) else {}
+    if manifest.get("target") != target.get("name"):
+        found.append("manifest.json names another target than the certificate")
+    if manifest.get("signed_by") != (sig.get("key_id") if sig is not None else None):
+        found.append("manifest.json names another signer than certificate.sig")
+    try:
+        envelope = cert.get("envelope")
+        wanted = ({"earned": envelope["earned"], "passed_every_gate": cert.get("passed") is True,
+                   "rails": envelope["safety"]["rails"], "coverage": envelope["coverage"]} if envelope else None)
+    except (KeyError, TypeError):
+        wanted = object()
+    if manifest.get("envelope") != wanted:
+        found.append("the envelope in manifest.json is not the certificate's")
+    guard = (cert.get("episodes") or {}).get("guard") if isinstance(cert.get("episodes"), dict) else None
+    if manifest.get("requires_guard") != (guard or None):
+        found.append("the required guard in manifest.json is not the certificate's")
+    fingerprint = target.get("fingerprint") if isinstance(target.get("fingerprint"), dict) else {}
+    base = {k: fingerprint[k] for k in ("path", "model", "revision", "config_sha256") if fingerprint.get(k)}
+    if manifest.get("certified_base") != (base or None):
+        found.append("the certified base in manifest.json is not the certificate's")
+    template = fingerprint.get("template_args") or {}
+    if (manifest.get("template_args") != (template or None)
+            or manifest.get("request_extra_body") != ({"chat_template_kwargs": template} if template else None)):
+        found.append("the chat template arguments in manifest.json are not the certificate's")
+    serve = _serve_problem(manifest, kind, template if isinstance(template, dict) else {})
+    if serve:
+        found.append(serve)
+    if "gguf" in manifest:
+        if manifest.get("served_as_certified") is not False or not isinstance(manifest.get("check"), str):
+            found.append("manifest.json does not say the GGUF file is served unlike the certified weights")
+    elif "served_as_certified" in manifest or "check" in manifest:
+        found.append("manifest.json has GGUF fields, and the bundle has no GGUF file")
+    return found
 
 
 # ---- Ed25519 verification, RFC 8032 section 5.1.7 ----

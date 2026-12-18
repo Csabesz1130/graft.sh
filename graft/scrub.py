@@ -1,21 +1,28 @@
 """Local, pattern-based redaction of JSONL exports (`graft scrub`), before anything else reads them.
 
-Every string value anywhere in each line's JSON is searched for: secrets and tokens (sk-..., Bearer ..., AWS access
-key ids, GitHub and Slack tokens), email addresses, IBANs (with a valid check sum), payment card numbers (13 to 19
-digits that pass the Luhn check, also when stored as a JSON number), US social security numbers (written
-123-45-6789), IPv6 and IPv4 addresses and phone numbers (written with a leading + or with separators, as in
-415-555-0100 or (415) 555-0100). A string that is itself JSON (a tool call's "arguments", a tool result) is decoded,
-scrubbed and encoded again. A card or IBAN match that runs on into the digits or capitals after it (an expiry date,
-a currency code) is cut back to its longest valid part ending at a space or dash.
+Every string value anywhere in each line's JSON is searched for: secrets and tokens (sk-... API keys, Stripe
+sk_live_/sk_test_/rk_live_/rk_test_ keys and whsec_ webhook secrets, Hugging Face hf_ tokens, Google AIza keys,
+JWTs, Bearer tokens, HTTP Basic credentials after "Basic", PEM private key blocks, AWS access key ids and a
+40-character secret access key written next to one, GitHub and Slack tokens, and the value after a name such as
+api_key, apikey, secret, client_secret, password or access_token followed by = or :), email addresses, IBANs (with
+a valid check sum), payment card numbers (13 to 19 digits that pass the Luhn check, also when stored as a JSON
+number), US social security numbers (written 123-45-6789), IPv6 and IPv4 addresses and phone numbers (written with
+a leading + or with separators, as in 415-555-0100 or (415) 555-0100). A string that is itself JSON (a tool call's
+"arguments", a tool result) is decoded, scrubbed and encoded again. In a JSON object, a string or number under a key
+with one of those names (api_key, x-api-key, password, client_secret, authorization, ...) is replaced as a whole. A
+card or IBAN match that runs on into the digits or capitals after it (an expiry date, a currency code) is cut back
+to its longest valid part ending at a space or dash.
 
 Each distinct value becomes a stable placeholder: the same value gets the same placeholder everywhere in a run
 (<EMAIL_1>, <EMAIL_2>, ...). With a salt the placeholder is a keyed hash of the value instead (<EMAIL_3fa94c1e>), so
 it is the same across runs and files that use the same salt.
 
-This is not a guarantee. Names, street addresses, dates of birth and anything written in free text that does not
-have one of these shapes are not found, and a 13 to 19 digit number that passes the Luhn check by chance is redacted
-as a card. Plain short numbers (order ids, amounts) are left alone, and so are OpenTelemetry span times and ids
-(startTimeUnixNano, traceId, ... when they are numbers or hex). Original values are never printed.
+This is not a guarantee. Secrets of other shapes (a bare 40-character AWS secret with no key id or name next to
+it, a password in free text) are not found. Names, street addresses, dates of birth and anything written in free
+text that does not have one of these shapes are not found, and a 13 to 19 digit number that passes the Luhn check
+by chance is redacted as a card. Plain short numbers (order ids, amounts) are left alone, and so are OpenTelemetry
+span times and ids (startTimeUnixNano, traceId, ... when they are numbers or hex). Original values are never
+printed.
 """
 from __future__ import annotations
 
@@ -87,11 +94,50 @@ def _phone(value: str) -> bool:
     return 8 <= len(digits) <= 15 if value.startswith("+") else 10 <= len(digits) <= 11
 
 
+def _basic(value: str) -> bool:
+    """HTTP Basic credentials: base64 of printable "user:password" (so "Basic subscription" is left alone)."""
+    import base64
+    import binascii
+    try:
+        decoded = base64.b64decode(value + "=" * (-len(value) % 4), validate=True).decode("ascii")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return False
+    return ":" in decoded and decoded.isprintable()
+
+
+def _aws_secret(value: str) -> bool:
+    return (any(c.islower() for c in value) and any(c.isupper() for c in value)
+            and any(c.isdigit() or c in "/+" for c in value))
+
+
+# The names of fields that hold a secret: in key=value text and as JSON object keys
+_SECRET_NAME = (r"(?:api[_-]?key|apikey|secret|client[_-]?secret|secret[_-]?key|password|passwd|"
+                r"access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key)")
+_SECRET_KEY = re.compile(r"(?i)(?:[A-Za-z0-9]+[_-])*(?:" + _SECRET_NAME + r"|authorization)(?:[_-]?(?:key|value))?")
+_PLACEHOLDER = re.compile(r"<[A-Z0-9]+_[0-9a-f]+>")
+
+
 # (kind, pattern, extra check). Order matters: secrets and emails first, so their digits are not read as phones.
 PATTERNS: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] = [
+    ("SECRET", re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?"
+                          r"-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----"), None),
     ("SECRET", re.compile(r"\bsk-(?:[A-Za-z0-9]+-)*[A-Za-z0-9_\-]{16,}"), None),
+    ("SECRET", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}|\bwhsec_[A-Za-z0-9]{16,}"), None),
+    ("SECRET", re.compile(r"\bhf_[A-Za-z0-9]{30,}"), None),
+    ("SECRET", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}(?![0-9A-Za-z_\-])"), None),
+    ("SECRET", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*"), None),
     ("SECRET", re.compile(r"(?i)\bBearer\s+(?P<value>[A-Za-z0-9._~+/=\-]{16,})"), None),
+    ("SECRET", re.compile(r"(?i)\bBasic\s+(?P<value>[A-Za-z0-9+/]{6,}={0,2})(?![A-Za-z0-9+/=])"), _basic),
+    # an AWS secret access key next to its key id (before the key id itself is replaced)
+    ("SECRET", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}[\s:,;|/\"']+(?P<value>[A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])"),
+     _aws_secret),
+    ("SECRET", re.compile(r"(?i)\baws_?secret_?access_?key[\"']?\s*[:=]\s*[\"']?(?P<value>[A-Za-z0-9/+]{40})"
+                          r"(?![A-Za-z0-9/+=])"), None),
     ("SECRET", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), None),
+    # the value after a secret's name: api_key=..., "password": "...", client_secret: ...
+    ("SECRET", re.compile(r"(?i)(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_-]){0,3}" + _SECRET_NAME
+                          + r"[\"']?\s*[:=]\s*[\"']?(?!(?:true|false|null|none)\b)(?P<value>[^\s\"',;&<>]{4,})"),
+     None),
     ("SECRET", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}"), None),
     ("SECRET", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), None),
     # the lookbehind starts a match only at the start of a run, so a long run of word characters is not rescanned
@@ -128,6 +174,15 @@ def _structural(key: Any, item: Any) -> bool:
     if isinstance(item, int | float) and not isinstance(item, bool):
         return True
     return isinstance(item, str) and _STRUCTURAL_VALUE.fullmatch(item) is not None
+
+
+def _secret_key(key: Any, item: Any) -> bool:
+    """A string or number under a key that names a secret (api_key, password, ...), not already a placeholder."""
+    if not isinstance(key, str) or not _SECRET_KEY.fullmatch(key):
+        return False
+    if isinstance(item, int) and not isinstance(item, bool):
+        return True
+    return isinstance(item, str) and bool(item.strip()) and not _PLACEHOLDER.fullmatch(item)
 
 
 class Scrubber:
@@ -173,8 +228,11 @@ class Scrubber:
             if match is None:
                 break
             whole = match.group(0)
-            if check is None:
+            if check is None or "value" in pattern.groupindex:
                 found = match.group("value") if "value" in pattern.groupindex else whole
+                if check is not None and not check(found):
+                    at = match.start() + 1
+                    continue
                 out += [value[done:match.start()], whole.replace(found, self._name(kind, found))]
                 done = at = match.end() if match.end() > match.start() else match.start() + 1
                 continue
@@ -205,12 +263,16 @@ class Scrubber:
         if isinstance(value, str):
             return self.text(value)
         if isinstance(value, dict):
-            return {key: item if _structural(key, item) else self.value(item) for key, item in value.items()}
+            return {key: item if _structural(key, item) else self._secret(item) if _secret_key(key, item)
+                    else self.value(item) for key, item in value.items()}
         if isinstance(value, list):
             return [self.value(item) for item in value]
         if isinstance(value, int) and not isinstance(value, bool) and _card(str(abs(value))):
             return self._name("CARD", str(abs(value)))   # a card number stored as a JSON number
         return value
+
+    def _secret(self, item: str | int) -> str:
+        return self._name("SECRET", str(item))
 
     def lines(self, text: str, where: str = "input") -> str:
         """A JSONL document, scrubbed line by line. Blank lines are kept; a line that is not JSON is an error
