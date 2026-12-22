@@ -6,7 +6,7 @@ or change an account.
 
 ## Try the same invoice twice
 
-Install the current checkout and run these commands from its root. The [example policy](../examples/rails/policy.md)
+Run `graft samples examples` in an empty folder, then these commands. The [example policy](../examples/rails/policy.md)
 returns an overcharge in cash through day 30 and as account credit afterward.
 
 ```bash

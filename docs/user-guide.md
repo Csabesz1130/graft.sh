@@ -2,7 +2,7 @@
 
 This guide covers model verification, training and rebasing. To run the local workbench, check a proposed
 payment, or compare policies, start with the [standalone product guide](standalone.md). Those tools
-are new in 0.10. The 0.9.2 wheel does not have them.
+are new in 0.10 and need the `product` extra.
 
 graft keeps your model's behavior as a genome: rules, the cases that pin each rule down, and deterministic checks. `graft rebase` carries the genome onto a new base model on your own hardware and writes a certificate of what held.
 
@@ -30,7 +30,7 @@ download against the sha256 in the URL and refuses a file that does not match.
 ```bash
 python3 -m venv ~/.venvs/graft
 . ~/.venvs/graft/bin/activate
-python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
+python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'
 graft --version
 ```
 
@@ -58,25 +58,26 @@ To do this manually, run
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   cd "$tmp"
-  curl -q -fsSLO --proto '=https' 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl'
-  echo '79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985  graft_sh-0.9.2-py3-none-any.whl' | sha256sum -c -
-  uv tool install ./graft_sh-0.9.2-py3-none-any.whl
+  curl -q -fsSLO --proto '=https' 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl'
+  echo 'ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df  graft_sh-0.10.0-py3-none-any.whl' | sha256sum -c -
+  uv tool install ./graft_sh-0.10.0-py3-none-any.whl
   graft --version
 )
 ```
 
 **Extras.** The built-in trainer and models loaded in process need PyTorch, Transformers and PEFT (`train`); making
-keys and signing certificates needs `cryptography` (`sign`); `--runner modal` needs the Modal client (`modal`). They
-come with the same wheel. Install them the same way you installed graft:
+keys and signing certificates needs `cryptography` (`sign`); `--runner modal` needs the Modal client (`modal`);
+Studio, payments and the policy tools need `product`. They come with the same wheel. Install them the same way you installed graft:
 
 ```bash
 # in the virtual environment above
-python3 -m pip install 'graft-sh[train] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
+python3 -m pip install 'graft-sh[train] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'
 # after the installer: run it again with the extras
 curl -fsSL https://raw.githubusercontent.com/Csabesz1130/graft.sh/main/install.sh | GRAFT_EXTRAS=train,sign bash
 ```
 
-When an extra is missing, graft's error message prints the command for the version you run. You do not need `train`
+The checksum covers graft's own wheel, not the packages an extra brings from PyPI. When an extra is missing, graft's
+error message prints a command for the version you run. Its URL has no checksum, so prefer the commands above. You do not need `train`
 when your models sit behind endpoints and you bring your own trainer.
 
 ## The idea in one page

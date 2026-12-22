@@ -1,0 +1,11 @@
+{
+  "implementation": "install.sh and the install docs name the 0.10.0 release wheel and the SHA-256 from its SHA256SUMS. The Studio and payment instructions install that wheel with the product extra instead of a checkout. No other protected file changes.",
+  "integration": "The three reviews led to corrected text: which commands need the product extra, install steps that assumed a checkout, and what the checksum does not cover. The install test now checks docs/standalone.md as well.",
+  "breakers": [
+    "Evaluation: the 60 sealed files are unchanged and install.sh is the only protected path. Every line that the stranger installs look for in the README matches once in each mode. The installs themselves were left to CI. A page that carries the pin was missing from the install test.",
+    "Trust boundary: the published wheel, SHA256SUMS, GitHub's asset digest and the attestation from the tagged commit agree with every pin. A wrong hash stops the uv paths. For pip this was left to CI, and no test tries a wrong hash with pipx. The hint for a missing extra prints a URL without a checksum, which the guide now says.",
+    "Release path: the documented steps ran from the unpacked wheel in an empty folder and gave the documented output. The command reference wrongly said that every new command needs the product extra, and three linked pages offered only a checkout. A message inside the published Studio page still does."
+  ],
+  "skeptic": "The release reviewer proposed the version floor before the release existed: the installer must bring the version whose commands the documentation describes. It fails by assertion on the parent, which installs 0.9.2, and its control checks the form of the pin on both.",
+  "test": "tests/test_release_pin.py"
+}

@@ -6,8 +6,8 @@ It rejects unknown keys, duplicate members, floats in numeric slots, booleans in
 and inconsistent bounds. It computes a SHA-256 digest of compact UTF-8 JSON
 with sorted keys. The declarative mode does not load Python from the policy.
 
-The CLI chooses YAML for `.yaml` and `.yml`. YAML and Z3 are optional. From a checkout, add them with
-`python3 -m pip install '.[policy,smt]'`.
+The CLI chooses YAML for `.yaml` and `.yml`. YAML and Z3 are optional. The
+[`product` extra](docs/standalone.md#choose-your-installation) adds both.
 All policy files have a 256 KiB UTF-8 limit. YAML supports a single document with scalar keys, lists,
 maps, lowercase booleans and plain decimal integers. Numeric strings, timestamps, `yes`, and `on`
 remain strings. Merges, tags, anchors, aliases, more than 32 collection levels and more than 16,384

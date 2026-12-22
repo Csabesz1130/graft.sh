@@ -37,7 +37,7 @@ Exit codes:
 
 ## Transactions and policy
 
-These commands are new in 0.10. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
+These commands are new in 0.10. Studio, signed records, YAML policies and Z3 need the [`product` extra](standalone.md#choose-your-installation).
 
 ### `graft samples`
 

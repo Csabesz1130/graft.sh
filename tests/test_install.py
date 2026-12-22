@@ -281,7 +281,7 @@ class Hints(unittest.TestCase):
 class Docs(unittest.TestCase):
     def test_install_blocks_use_the_installers_release(self):
         version, sha = release()
-        for name in ("README.md", "docs/user-guide.md", "docs/index.html"):
+        for name in ("README.md", "docs/user-guide.md", "docs/standalone.md", "docs/index.html"):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIn(wheel(version, sha), text, name)
             self.assertIn("python3 -m venv", text, name)

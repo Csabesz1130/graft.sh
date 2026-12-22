@@ -145,7 +145,7 @@
     <h1>Should this agent issue the refund?</h1>
     <p class="sub">For teams whose agents can issue refunds, credits or payments. Check the policy before a payment, verify what happened and carry tested behavior to your next model. Graft runs on your machine.</p>
     <a class="btn primary" href="#standalone">Try Graft Studio</a>
-    <a class="btn" href="#stable">Install 0.9.2</a>
+    <a class="btn" href="#stable">Install 0.10.0</a>
   </div>
 </header>
 
@@ -161,12 +161,10 @@
       <article class="card"><h3><span class="n">03</span>Check the evidence</h3>
         <p>Export the signed chain and verify it locally. Try a price change and compare the number of provider calls.</p></article>
     </div>
-    <p>Install version 0.10 from a checkout with Python 3.11 or newer. These synthetic exercises use a local provider and require no account.</p>
-    <div class="installbox"><pre>git clone https://github.com/Csabesz1130/graft.sh
-cd graft.sh
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install '.[product]'
+    <p>Install the release with Python 3.11 or newer. These synthetic exercises use a local provider and require no account.</p>
+    <div class="installbox"><pre>python3 -m venv ~/.venvs/graft
+. ~/.venvs/graft/bin/activate
+python3 -m pip install 'graft-sh[product] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'
 graft studio</pre></div>
     <p><a href="https://github.com/Csabesz1130/graft.sh/blob/main/examples/protect-your-tool/README.md">Put your own refund function behind graft</a> with about ten lines of Python.</p>
     <p>Use inside your company is free. A commercial license is needed only for <a href="https://github.com/Csabesz1130/graft.sh#what-the-license-allows-in-plain-words">products that compete with graft</a>.</p>
@@ -175,15 +173,15 @@ graft studio</pre></div>
 </section>
 <section id="stable">
   <div class="wrap">
-    <h2>Stable release for model rebase and verification</h2>
-    <p>Version 0.9.2 predates Studio and the transaction gateway.</p>
+    <h2>Install only the core</h2>
+    <p>Model rebase and verification need no extra. Studio, payments and the policy tools need the <code>product</code> extra, as above.</p>
     <div class="installbox">
       <pre id="install"><span class="p">$</span> python3 -m venv ~/.venvs/graft
 <span class="p">$</span> . ~/.venvs/graft/bin/activate
-<span class="p">$</span> python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'</pre>
+<span class="p">$</span> python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'</pre>
       <button class="btn" onclick="copyInstall(this)" aria-label="Copy install commands">Copy</button>
     </div>
-    <p style="font-size: 13px; color: var(--muted);">graft is not on PyPI: this is the v0.9.2 release wheel, and pip refuses a download whose sha256
+    <p style="font-size: 13px; color: var(--muted);">graft is not on PyPI: this is the v0.10.0 release wheel, and pip refuses a download whose sha256
     does not match. Or use the <a href="https://github.com/Csabesz1130/graft.sh/blob/main/docs/user-guide.md#install">installer</a>,
     which installs the same wheel with uv, pipx or a virtual environment of its own.</p>
     <p class="badges">
