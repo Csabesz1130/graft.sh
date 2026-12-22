@@ -20,8 +20,14 @@ function selectView(name) {
 }
 function detail(tx) {
   const events = report.events.filter(e => e.tx === tx.tx);
+  const reserved = events.find(e => e.status === "RESERVED");
+  const settled = events.find(e => e.status === "CONFIRMED");
+  const reservation = !reserved ? "No funds or quota reserved." :
+    "Reserved "+amount(tx.amount)+" at event "+reserved.seq+
+      (settled ? ". Converted to usage at event "+settled.seq+"." : ". Awaiting resolution.");
   el("detail").replaceChildren(node("h3", "Transaction · " + tx.resource),
     node("p", events.map(e => e.status).join(" → "), "steps"),
+    node("p",reservation+" Remaining capacity after this decision · "+amount(report.policy.limit-tx.used)),
     node("p", tx.next || "Confirmed by the synthetic provider."),
     node("pre", "Tenant  " + report.tenant + "\nPolicy  " + report.policy.id + " v" + report.policy.version +
          "\nID      " + tx.tx + "\nDigest  " + report.digest));
@@ -126,7 +132,8 @@ function showRecovery(panel, result, fault) {
     log.append(item);
   }
   if(fault==="race") {
-    exp.outcomes.forEach((v,i)=>row("Worker "+(i ? "B" : "A")+" · "+fmt(exp.without_shared_cap/2),
+    const workers=result.scenario==="infra-and-ai-budget-firewall" ? ["GPU","API"] : ["Worker A","Worker B"];
+    exp.outcomes.forEach((v,i)=>row(workers[i]+" · "+fmt(exp.without_shared_cap/2),
       v.status, v.reason ? v.reason.replaceAll("_"," ") : "Synthetic provider confirmed",
       v.status==="DENIED" ? "deny" : ""));
   } else {
