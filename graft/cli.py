@@ -397,10 +397,12 @@ def _status(args: argparse.Namespace) -> int:
     project = config.load()
     found = _load(project)
     running = rebase.in_progress(project)
-    rows = [{"rule": r.id, "gate": r.gate, "cases": len(r.cases), "pairs": sum(c.pair for c in r.cases),
-             "holdout": sum(c.split == "holdout" for c in r.cases),
-             "weak": sum(bool(c.units) and all(verifiers.weak_only(u.verify) for u in c.units) for c in r.cases),
-             "statement": r.statement} for r in found.rules.values()]
+    rows: list[dict[str, Any]] = [
+        {"rule": r.id, "gate": r.gate, "cases": len(r.cases), "pairs": sum(c.pair for c in r.cases),
+         "holdout": sum(c.split == "holdout" for c in r.cases),
+         "weak": sum(bool(c.units) and all(verifiers.weak_only(u.verify) for u in c.units) for c in r.cases),
+         "statement": r.statement} for r in found.rules.values()
+    ]
     if args.json:
         print(json.dumps({"genome": found.id, "rules": rows, "rebase": running}, indent=2))
         return 0
@@ -832,7 +834,8 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
     # a cascade certificate is checked as a cascade; one earned by a single model is checked on that model alone
     second = _cascade(project, args.cascade or table.get("cascade"), args.model) if earned.get("cascade") else None
     certified = cert.get("episodes") or {}
-    scores, failed_in = [], {}
+    scores = []
+    failed_in: dict[str, tuple[int, CaseResult]] = {}
     for number in range(1, args.passes + 1):
         label = "verify" if args.passes == 1 else f"verify {number}/{args.passes}"
         results = evaluate.evaluate(cases, runner, sent, project.root, _tick(label, len(cases)),
@@ -860,7 +863,8 @@ def _verify_against(args: argparse.Namespace, project: config.Project, found: ge
                     for r in results.values() if r.ok and r.outcome == "deferred" and r.case not in kept_by_source]
         scores.append(len(cases) - len(bad))
         for result in bad:
-            failed_in.setdefault(result.case, [0, result])[0] += 1
+            n_failed, first_failure = failed_in.get(result.case, (0, result))
+            failed_in[result.case] = (n_failed + 1, first_failure)
     lost = [result for _, result in failed_in.values()]
     if args.json:
         print(json.dumps({"genome": found.id, "model": args.model, "certificate_digest": cert["digest"],
@@ -1072,7 +1076,7 @@ def _log(args: argparse.Namespace) -> int:
     width = max(len(f"{s['target']}/{s['run']}") for s in known)
     for state in reversed(known):
         kept = rebase.graft_stage(state)
-        last = next((s for s in state["stages"] if s["stage"] == kept), {})
+        last: dict[str, Any] = next((s for s in state["stages"] if s["stage"] == kept), {})
         score = f"{last.get('passed', 0)}/{last.get('total', 0)}" if last else ""
         print(f"{state['target'] + '/' + state['run']:<{width}}  {state['status']:<9} "
               f"{state.get('outcome') or '':<13}{score:<9}{state.get('started', '')}  "

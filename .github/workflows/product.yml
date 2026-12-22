@@ -89,8 +89,8 @@ jobs:
           shellcheck -S warning scripts/server-test.sh
           nice -n 10 python -m mypy --ignore-missing-imports graft
       - name: Public baseline acceptance
-        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/graft-v1-autonomous'
+        if: success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/graft-v1-autonomous'
         run: nice -n 10 scripts/server-test.sh
       - name: Public CPU trainer acceptance
-        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/graft-v1-autonomous'
+        if: success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/graft-v1-autonomous'
         run: nice -n 10 scripts/server-test.sh --train

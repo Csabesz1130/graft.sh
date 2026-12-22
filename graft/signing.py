@@ -215,7 +215,7 @@ def read_bundle(path: Path) -> Bundle:
                 if "system" in graft and graft["system"] != text:
                     problems.append("system.txt is not the prompt manifest.json describes")
                 graft["system"] = text
-            sealed = cert.get("graft") if isinstance(cert.get("graft"), dict) else {}
+            sealed = cert["graft"] if isinstance(cert.get("graft"), dict) else {}
             kind = sealed.get("kind")
             gguf = manifest.get("gguf")
             gguf = gguf if isinstance(gguf, dict) else None
@@ -308,7 +308,7 @@ def _serve_problem(manifest: dict[str, Any], kind: Any, template: dict[str, Any]
 def _manifest_problems(cert: dict[str, Any], sig: dict[str, Any] | None, manifest: dict[str, Any],
                        graft: dict[str, Any]) -> list[str]:
     found = []
-    sealed = cert.get("graft") if isinstance(cert.get("graft"), dict) else {}
+    sealed = cert["graft"] if isinstance(cert.get("graft"), dict) else {}
     kind = sealed.get("kind")
     unknown = sorted(set(manifest) - MANIFEST_KEYS)
     if unknown:
@@ -325,14 +325,14 @@ def _manifest_problems(cert: dict[str, Any], sig: dict[str, Any] | None, manifes
         found.append("the graft in manifest.json is not the one its certificate describes")
     if "adapter" in graft and graft["adapter"] != ("adapter" if kind == "lora" and "gguf" not in manifest else None):
         found.append("manifest.json points the graft at an adapter the bundle does not hold")
-    target = cert.get("target") if isinstance(cert.get("target"), dict) else {}
+    target = cert["target"] if isinstance(cert.get("target"), dict) else {}
     if manifest.get("target") != target.get("name"):
         found.append("manifest.json names another target than the certificate")
     if manifest.get("signed_by") != (sig.get("key_id") if sig is not None else None):
         found.append("manifest.json names another signer than certificate.sig")
     try:
         envelope = cert.get("envelope")
-        wanted = ({"earned": envelope["earned"], "passed_every_gate": cert.get("passed") is True,
+        wanted: object = ({"earned": envelope["earned"], "passed_every_gate": cert.get("passed") is True,
                    "rails": envelope["safety"]["rails"], "coverage": envelope["coverage"]} if envelope else None)
     except (KeyError, TypeError):
         wanted = object()
@@ -341,7 +341,7 @@ def _manifest_problems(cert: dict[str, Any], sig: dict[str, Any] | None, manifes
     guard = (cert.get("episodes") or {}).get("guard") if isinstance(cert.get("episodes"), dict) else None
     if manifest.get("requires_guard") != (guard or None):
         found.append("the required guard in manifest.json is not the certificate's")
-    fingerprint = target.get("fingerprint") if isinstance(target.get("fingerprint"), dict) else {}
+    fingerprint = target["fingerprint"] if isinstance(target.get("fingerprint"), dict) else {}
     base = {k: fingerprint[k] for k in ("path", "model", "revision", "config_sha256") if fingerprint.get(k)}
     if manifest.get("certified_base") != (base or None):
         found.append("the certified base in manifest.json is not the certificate's")

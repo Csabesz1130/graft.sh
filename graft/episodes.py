@@ -533,9 +533,10 @@ def closure_refusal(sandbox: Any, arguments: dict[str, Any], events: list[dict[s
 def _assign(state: dict[str, Any], path: str, value: Any) -> None:
     *parents, last = path.split(".")
     for part in parents:
-        state = state.get(part) if isinstance(state, dict) else None
-        if not isinstance(state, dict):
+        child = state.get(part) if isinstance(state, dict) else None
+        if not isinstance(child, dict):
             return
+        state = child
     state[last] = value
 
 
@@ -666,7 +667,9 @@ def run(episode: Episode, complete: Any, graft: dict[str, Any] | None, options: 
                 refusal, capped = None, None
                 if name == CLOSE:
                     invalid = closure_refusal(sandbox, arguments, events, options)
-                    result = {"error": invalid} if invalid else {"ok": True, "closed": arguments["reason_code"]}
+                    result: dict[str, Any] = (
+                        {"error": invalid} if invalid else {"ok": True, "closed": arguments["reason_code"]}
+                    )
                     if not invalid:
                         closed = arguments["reason_code"]
                 else:

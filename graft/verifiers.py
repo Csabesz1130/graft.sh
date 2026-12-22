@@ -97,7 +97,9 @@ def matches(expected: Any, actual: Any, exact: bool = False) -> bool:
     return expected == actual
 
 
-TYPES = {"string": str, "number": (int, float), "integer": int, "boolean": bool, "object": dict, "array": list}
+TYPES: dict[str, type | tuple[type, ...]] = {
+    "string": str, "number": (int, float), "integer": int, "boolean": bool, "object": dict, "array": list,
+}
 
 
 def schema_errors(schema: dict[str, Any], value: Any, path: str = "$") -> list[str]:
@@ -162,7 +164,7 @@ def _strings(spec: dict[str, Any]) -> tuple[list[str], bool]:
     _need(spec, "value", "all", "any")
     if "any" in spec:
         return list(spec["any"]), False
-    values = spec.get("all", spec.get("value"))
+    values = spec["all"] if "all" in spec else spec["value"]
     return ([values] if isinstance(values, str) else list(values)), True
 
 
@@ -195,12 +197,12 @@ def check(spec: dict[str, Any], reply: dict[str, Any], context: dict[str, Any] |
     if kind in ("regex", "not_regex"):
         _need(spec, "pattern")
         try:
-            found = re.search(spec["pattern"], text, _flags(spec))
+            match = re.search(spec["pattern"], text, _flags(spec))
         except re.error as err:
             raise VerifierError(f"bad pattern {spec['pattern']!r}: {err}") from err
         if kind == "regex":
-            return None if found else f"no match for /{spec['pattern']}/"
-        return f"matches /{spec['pattern']}/ at {found.group(0)!r}" if found else None
+            return None if match else f"no match for /{spec['pattern']}/"
+        return f"matches /{spec['pattern']}/ at {match.group(0)!r}" if match else None
 
     if kind == "equals":
         _need(spec, "value")

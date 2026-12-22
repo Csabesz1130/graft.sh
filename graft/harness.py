@@ -82,15 +82,15 @@ def snapshot(project: Project, genome: Genome, state: dict[str, Any]) -> dict[st
     if specs or state.get("preconditions"):
         specs.add(default)
     sandboxes = {}
-    for spec in sorted(specs):
-        path, sep, _ = spec.partition(":")
+    for sandbox in sorted(specs):
+        filename, sep, _ = sandbox.partition(":")
         # Bind the class selector as well as file bytes. Built-ins are covered by core.
-        sandboxes[digest(spec)] = _sha(project.root / path) if sep else spec
+        sandboxes[digest(sandbox)] = _sha(project.root / filename) if sep else sandbox
 
     commands = {}
     for role in ("target", "source", "cascade"):
-        name = state.get(role)
-        if name and (argv := project.model(name).get("argv")):
+        model_name = state.get(role)
+        if model_name and (argv := project.model(model_name).get("argv")):
             commands[role] = _command(project.root, argv)
     # Bind the templates before interpolation. The generated adapter is hashed separately.
     hook = state.get("options", {}).get("after_train", project.rebase.get("after_train"))

@@ -349,7 +349,7 @@ def template_args(name: str, spec: dict[str, Any]) -> dict[str, Any] | None:
 def build(name: str, spec: dict[str, Any], root: Path, adapter: str | None = None,
           env: dict[str, str] | None = None) -> Runner:
     """The runner for a [models.<name>] table. With `adapter`, the same model with that adapter applied."""
-    env = os.environ if env is None else env
+    environment = os.environ if env is None else env
     kind = spec.get("runner") or ("openai" if "endpoint" in spec else "hf" if "path" in spec
                                   else "command" if "argv" in spec else None)
     if kind == "replay":
@@ -357,7 +357,7 @@ def build(name: str, spec: dict[str, Any], root: Path, adapter: str | None = Non
     if kind == "openai":
         if "endpoint" not in spec or "model" not in spec:
             raise RunnerError(f"[models.{name}] needs both endpoint and model")
-        key = env.get(spec["api_key_env"]) if spec.get("api_key_env") else None
+        key = environment.get(spec["api_key_env"]) if spec.get("api_key_env") else None
         if spec.get("api_key_env") and not key:
             raise RunnerError(f"[models.{name}] reads its API key from ${spec['api_key_env']}, which is not set")
         model = spec["model"]
