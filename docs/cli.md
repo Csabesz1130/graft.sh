@@ -49,10 +49,10 @@ graft samples destination
 
 ### `graft studio`
 
-Launch the [local workbench](observatory.md) on loopback. Choose `observatory` to follow an action, `refunds` to edit a policy or `pilot` to step through a review.
+Launch the [local workbench](observatory.md) on loopback. Choose `observatory` to follow an action, `refunds` to edit a policy, `pilot` to step through a review or `store` to let an agent shop within a customer's limit.
 
 ```text
-graft studio [--view {observatory,refunds,pilot}]
+graft studio [--view {observatory,refunds,pilot,store}]
 ```
 
 ### `graft doctor`

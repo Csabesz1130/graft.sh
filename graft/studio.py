@@ -1,4 +1,4 @@
-"""Loopback-only, single-user Studio. Every simulation uses a fresh synthetic ledger."""
+"""Loopback-only, single-user Studio. Simulations use a fresh synthetic ledger; the test store keeps one."""
 
 from __future__ import annotations
 
@@ -20,18 +20,28 @@ ASSETS = {
     "/pilot": ("pilot.html", "text/html"),
     "/pilot.js": ("pilot.js", "text/javascript"),
     "/pilot.css": ("pilot.css", "text/css"),
+    "/store": ("store.html", "text/html"),
+    "/store.js": ("store.js", "text/javascript"),
+    "/store.css": ("store.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
     "/app.css": ("app.css", "text/css"),
 }
-ROUTES = {"/observatory": {"mode"}, "/simulate": {"scenario", "source"}, "/recovery": {"scenario", "fault"}}
+ROUTES = {"/observatory": {"mode"}, "/simulate": {"scenario", "source"}, "/recovery": {"scenario", "fault"},
+          "/store": {"action", "value"}}
 
 
-def run(path, data):
+def run(path, data, server=None):
     if type(data) is not dict or set(data) != ROUTES[path] or any(type(v) is not str for v in data.values()):
         raise ValueError("unexpected fields")
     if path == "/observatory":
         from graft.observatory import simulate
         return simulate(data["mode"])
+    if path == "/store":
+        from graft.store import Store
+        # Unlike the simulations, the shop remembers its orders until the server stops or the page resets it.
+        if data["action"] == "reset" or not hasattr(server, "store"):
+            server.store = Store()
+        return server.store.call("view" if data["action"] == "reset" else data["action"], data["value"])
     name = data["scenario"]
     if path == "/recovery":
         if data["fault"] not in ("race", "lost-reply"):
@@ -99,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(n)
             if len(raw) != n:
                 raise ValueError("truncated request")
-            result = run(self.path, strict_json(raw.decode("utf-8")))
+            result = run(self.path, strict_json(raw.decode("utf-8")), self.server)
         except (ValueError, KeyError, TypeError, RecursionError, AttributeError, PermissionError):
             return self.send({"error": "Check the selected scenario and the policy fields."}, status=400)
         except Exception:

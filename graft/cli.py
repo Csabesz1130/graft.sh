@@ -83,7 +83,7 @@ def _parser() -> argparse.ArgumentParser:
     simulation.configure(sub)
     hardening.configure(sub)
     studio = sub.add_parser("studio", help="open the private, loopback-only transaction workbench")
-    studio.add_argument("--view", choices=("observatory", "refunds", "pilot"), default="observatory")
+    studio.add_argument("--view", choices=("observatory", "refunds", "pilot", "store"), default="observatory")
     check_policy = sub.add_parser("audit-policy", help="audit a data-only policy or a trusted domain sandbox")
     check_policy.add_argument("--policy", type=Path)
     check_policy.add_argument("--reference", type=Path)
@@ -1261,7 +1261,7 @@ def _studio(args: argparse.Namespace) -> int:
         return 2
     if args.view == "observatory":
         return serve()
-    return serve("/studio" if args.view == "refunds" else "/pilot")
+    return serve("/studio" if args.view == "refunds" else "/" + args.view)
 
 
 COMMANDS = {**dict.fromkeys(enterprise.COMMANDS, enterprise.command),

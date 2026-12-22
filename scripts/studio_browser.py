@@ -46,7 +46,7 @@ for name in assets:
 print(len(assets))
 """
     count = int(subprocess.check_output([sys.executable, "-I", "-c", code], cwd=folder, timeout=15))
-    check(count == 9, "incomplete Studio distribution")
+    check(count == 12, "incomplete Studio distribution")
     return count
 
 
@@ -104,6 +104,31 @@ def inspect_refunds(page, folder):
     ], cwd=folder, timeout=15)
     report = json.loads(result)
     check(report["valid"] and report["records"] == 4, "recovery chain did not verify")
+
+
+def inspect_store(page, images):
+    """A price rise after approval stops the agent. The same agent buys once the price is back within the limit."""
+    page.get_by_role("button", name="Approve").click()
+    expect(page.locator("#approval")).to_contain_text("$50.00")
+    page.get_by_role("button", name="Change price").click()
+    expect(page.locator("#current")).to_contain_text("$79.00")
+    page.locator("#agent").click()
+    expect(page.locator("#records .badge")).to_have_text(["STOPPED"])
+    expect(page.locator("#charges")).to_have_text("0 charges made")
+    page.get_by_role("button", name="Open record for order-1").click()
+    page.locator("#verify").click()
+    expect(page.locator("#verdict")).to_have_text("Genuine and unchanged")
+    page.screenshot(path=images / "store.png", full_page=True)
+    source = page.locator("#source")
+    source.fill(source.input_value().replace('"amount": 79000000', '"amount": 49000000'))
+    page.locator("#verify").click()
+    expect(page.locator("#verdict")).to_contain_text("Do not trust this record")
+    page.locator("#price").fill("48")
+    page.get_by_role("button", name="Change price").click()
+    page.locator("#agent").click()
+    expect(page.locator("#records .badge")).to_have_text(["STOPPED", "PAID"])
+    expect(page.locator("#charges")).to_have_text("1 charge made")
+    check_layout(page, images, "store")
 
 
 def check_layout(page, images, mode):
@@ -176,6 +201,8 @@ def inspect(page, url, images, folder):
         page.locator("#advance").click()
     expect(page.locator("#items .badge")).to_have_text(["DENIED", "CONFIRMED", "DENIED"])
     expect(page.locator("#balance")).to_have_text("$50.00 remaining")
+    page.goto(url + "store")
+    inspect_store(page, images)
     check(not errors, str(errors))
 
 
@@ -206,6 +233,7 @@ def main():
                 print("GRAFT_BROWSER_SUMMARY " + json.dumps({
                     "chrome": browser.version, "modes": list(CASES), "exports_verified": 3, "widths": len(WIDTHS),
                     "packaged_assets": asset_count, "recovery": ["race", "lost-reply"], "pilot_decisions": 3,
+                    "store_decisions": 2,
                     "layouts": len(WIDTHS) * len(CASES), "signed_step_up_from_injection": True,
                     "external_requests": 0, "page_errors": 0,
                 }, sort_keys=True))
