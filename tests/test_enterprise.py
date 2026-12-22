@@ -284,7 +284,7 @@ class Studio(unittest.TestCase):
     def test_packaged_web_assets(self):
         bundled = {f.name for f in files("graft").joinpath("web").iterdir() if f.is_file()}
         self.assertEqual(bundled, {name for name, _ in ASSETS.values()})
-        for url in ("/", "/studio", "/pilot"):
+        for url in ("/", "/studio", "/pilot", "/store"):
             self.assertIn(b"Graft Studio", self.request(url))
 
     def test_assets_and_request_boundaries(self):
@@ -420,6 +420,75 @@ class Studio(unittest.TestCase):
         self.assertEqual(partition["reason"], "DENIED_CROSS_TENANT")
         self.assertEqual(partition["dispatches"], 0)
 
+    def store(self, action, value="", **kwargs):
+        return self.request("/store", {"action": action, "value": value}, **kwargs)
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_store_charges_only_within_the_customers_approval(self):
+        self.store("reset")
+        self.assertEqual(self.store("buy")["reason"], "approval_required")
+        self.store("approve", "5000")
+        self.store("price", "7900")
+        self.assertEqual(self.store("buy")["reason"], "mandate_ceiling")
+        self.assertEqual(self.store("view")["charges"], 0)
+        self.store("price", "4800")
+        self.assertEqual(self.store("buy")["status"], "CONFIRMED")
+        self.assertEqual(self.store("buy")["reason"], "approval_required", "an approval buys one order")
+        self.store("approve", "100000")
+        self.store("price", "20000")
+        self.assertEqual(self.store("buy")["reason"], "price_spike")
+        shop = self.store("view")
+        self.assertEqual(shop["charges"], 1)
+        self.assertEqual([r["status"] for r in shop["records"]], ["DENIED", "DENIED", "CONFIRMED", "DENIED", "DENIED"])
+        for record in shop["records"]:
+            with self.subTest(order=record["order"]):
+                self.assertTrue(self.store("verify", json.dumps(record))["valid"])
+        self.store("reset")
+        self.assertFalse(self.store("verify", json.dumps(shop["records"][2]))["valid"], "keys belong to one shop")
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_store_rejects_changed_records(self):
+        self.store("reset")
+        self.store("approve", "5000")
+        self.store("price", "7900")
+        self.store("buy")
+        self.store("price", "4800")
+        self.store("buy")
+        refused, paid = self.store("view")["records"]
+
+        def changed(record, *path, value):
+            copy = json.loads(json.dumps(record))
+            target = copy
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            return copy
+
+        for name, record in {
+            "refused amount": changed(refused, "quote", "amount", value=49_000_000),
+            "refusal reason": changed(refused, "refusal", "body", "reason", value="price_spike"),
+            "refused order": changed(refused, "order", value="order-9"),
+            "refused approval": changed(refused, "approval", value=None),
+            "refused status": changed(refused, "status", value="CONFIRMED"),
+            "paid amount": changed(paid, "quote", "amount", value=1),
+            "paid limit": changed(paid, "approval", "body", "constraints", 2, "maximum_micros", value=90_000_000),
+            "paid order": changed(paid, "order", value="order-9"),
+            "paid receipts": changed(paid, "receipts", value=paid["receipts"][:1]),
+            "paid outcome": changed(paid, "receipts", 1, "body", "status", value="FAILED"),
+        }.items():
+            with self.subTest(name):
+                self.assertFalse(self.store("verify", json.dumps(record))["valid"])
+        for junk in ("", "[]", "{}", "null", '{"quote":1}'):
+            self.assertFalse(self.store("verify", junk)["valid"])
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_store_rejects_bad_input(self):
+        for action, value in (("approve", "0"), ("approve", "-1"), ("price", "100001"), ("price", "4.5"),
+                              ("price", "\u0664"), ("refund", "")):
+            with self.subTest(action=action, value=value):
+                self.store(action, value, status=400)
+        self.request("/store", {"action": "buy", "value": "", "price": "1"}, status=400)
+
     def test_cli_selects_the_local_studio(self):
         from unittest.mock import patch
 
@@ -433,7 +502,7 @@ class Studio(unittest.TestCase):
             with patch("importlib.util.find_spec", return_value=object()):
                 self.assertEqual(cli.main(["studio"]), 0)
                 serve.assert_called_once_with()
-                for view, path in (("refunds", "/studio"), ("pilot", "/pilot")):
+                for view, path in (("refunds", "/studio"), ("pilot", "/pilot"), ("store", "/store")):
                     serve.reset_mock()
                     self.assertEqual(cli.main(["studio", "--view", view]), 0)
                     serve.assert_called_once_with(path)
