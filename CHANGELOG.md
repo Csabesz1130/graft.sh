@@ -28,6 +28,7 @@ Payments and tools
 
 Evidence
 
+- `graft.ifc.verify_read` also accepts `stnr-receipt-v2` from newer Steiner builds.
 - Held-out looks are counted across the runs recorded in a project. A second rebase on the same held-out cases gets a
   weaker bound, and so does one after a conflict whose report showed the held-out results.
 - A suite with `confidence` shows both one-sided bounds on the loss. A suite too small for the gate ever to fail is

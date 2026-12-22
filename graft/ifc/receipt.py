@@ -1,4 +1,4 @@
-"""Steiner stnr-receipt-v1, with exact byte ranges and out-of-band trust anchors."""
+"""Steiner stnr-receipt-v1 and v2, with exact byte ranges and out-of-band trust anchors."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ INTEGRITY = ("UNTRUSTED_EXTERNAL", "VERIFIED_USER", "AUTHORITATIVE_CODE_POLICY")
 LABEL_DOMAIN = b"graft ifc labels v1\n"
 MAX_BYTES = 1 << 20
 MAX_SPANS = 4096
+VERSIONS = ("stnr-receipt-v1", "stnr-receipt-v2")
 INVALID = (ValueError, KeyError, TypeError, RecursionError, OverflowError)
 
 
@@ -268,8 +269,9 @@ def _verify(raw, leaves, trust, session, labels):
     if hybrid:
         fields.append("pq_pubkey")
     body = record(item["body"], fields)
+    leveled = body["version"] == "stnr-receipt-v2"
     if (
-        body["version"] != "stnr-receipt-v1" or body["pubkey"] != trust.reader.hex()
+        body["version"] not in VERSIONS or (leveled and not native) or body["pubkey"] != trust.reader.hex()
         or not isinstance(session, str) or not session or body["session"] != session
         or not isinstance(body["kid"], str) or not body["kid"]
         or body["scope_policy_sha256"] != trust.scope_policy_sha256
@@ -281,7 +283,9 @@ def _verify(raw, leaves, trust, session, labels):
     spans = _ranges(leaves)
     artifacts = {s[0] for s in spans}
     root = merkle_root(spans)
-    revealed = body["revealed"] = record(body["revealed"], ("leaves", "merkle_root"))
+    revealed = body["revealed"] = record(
+        body["revealed"], ("leaves", "merkle_root", "levels") if leveled else ("leaves", "merkle_root"),
+    )
     cites = body["citations"] = record(body["citations"], ("checked", "verified", "out_of_scope"))
     tokens = body["tokens"] = record(body["tokens"], ("tokenizer", "turns", "emitted", "ledger_prefix"))
     if (
@@ -290,6 +294,12 @@ def _verify(raw, leaves, trust, session, labels):
         or _number(cites["out_of_scope"]) != 0 or not isinstance(tokens["tokenizer"], str)
     ):
         raise ValueError("incomplete or inconsistent read evidence")
+    if leveled:
+        # How much of each range was shown: 1 its name, 2 an excerpt, 3 its text. Any of them is a read.
+        levels = revealed["levels"]
+        if type(levels) is not list or len(levels) != len(spans) or any(type(n) is not int or not 1 <= n <= 3
+                                                                       for n in levels):
+            raise ValueError("incomplete or inconsistent read evidence")
     _number(tokens["turns"])
     _number(tokens["emitted"])
     if tokens["ledger_prefix"] is not None:
