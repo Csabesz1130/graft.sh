@@ -76,8 +76,25 @@ def export(page, folder):
     page.locator("#proof summary").click()
 
 
+def inspect_proof(page):
+    page.locator('button[data-view="proof"]').click()
+    expect(page.locator("#proof")).to_be_visible()
+
+    page.locator("#verify-chain").click()
+    expect(page.locator("#verification")).to_contain_text("Verified")
+
+    page.locator("#chain-source").fill("[]")
+    page.locator("#verify-chain").click()
+    expect(page.locator("#verification")).to_contain_text("Rejected")
+
+    page.locator('button[data-view="activity"]').click()
+    expect(page.locator("#activity")).to_be_visible()
+    expect(page.locator("#proof")).to_be_hidden()
+
+
 def inspect_refunds(page, folder):
     expect(page.locator("#rows .badge")).to_have_text(["DENIED", "CONFIRMED", "DENIED"])
+    inspect_proof(page)
     page.locator('[data-view="policy"]').click()
     source = page.locator("#source")
     draft = json.loads(source.input_value())
