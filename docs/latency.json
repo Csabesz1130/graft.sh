@@ -1,0 +1,61 @@
+{
+  "benchmarks": {
+    "ledger_reserve": {
+      "expected_result": "RESERVED",
+      "max_us": 23885.264,
+      "mean_us": 2014.37,
+      "min_us": 1467.624,
+      "p50_us": 1655.708,
+      "p95_us": 2744.042,
+      "p99_us": 7870.437,
+      "path": "graft.ledger.Ledger.reserve durable unique reservation",
+      "samples": 500,
+      "unit": "microseconds",
+      "warmup": 50
+    },
+    "rule_evaluate_allow": {
+      "expected_result": "",
+      "max_us": 14.412,
+      "mean_us": 1.276,
+      "min_us": 1.162,
+      "p50_us": 1.242,
+      "p95_us": 1.342,
+      "p99_us": 1.553,
+      "path": "graft.policy.Rule.evaluate allow path",
+      "samples": 500,
+      "unit": "microseconds",
+      "warmup": 50
+    },
+    "signer_issue": {
+      "expected_result": "DISPATCHED authorization envelope",
+      "max_us": 73.12,
+      "mean_us": 60.259,
+      "min_us": 59.069,
+      "p50_us": 59.569,
+      "p95_us": 66.924,
+      "p99_us": 68.754,
+      "path": "graft.evidence.Signer.issue authorization receipt",
+      "samples": 500,
+      "unit": "microseconds",
+      "warmup": 50
+    }
+  },
+  "environment": {
+    "cpu_count": 4,
+    "implementation": "CPython",
+    "machine": "x86_64",
+    "perf_counter": {
+      "adjustable": false,
+      "monotonic": true,
+      "resolution_seconds": 1e-09
+    },
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "python": "3.12.3",
+    "sqlite": "3.45.1",
+    "unit": "microseconds"
+  },
+  "samples": 500,
+  "schema": "graft-latency/1",
+  "warmup": 50
+}
