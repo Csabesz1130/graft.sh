@@ -473,15 +473,125 @@ class Protect(unittest.TestCase):
             self.start()(object(), 5)
         self.assertEqual(self.sent, [])
 
-    def test_a_changed_policy_is_refused_at_start(self):
+    def test_a_booking_needs_no_amount(self):
+        def book(patient, slot):
+            self.sent.append(slot)
+            return self.answer(slot)
+
+        def start(**changes):
+            (self.root / "bookings.json").write_text(json.dumps({
+                **POLICY, "id": "bookings", "unit": "count", "limit": 2, "window_seconds": 86400,
+                "rules": {"book": {"role": "desk", "maximum": 1}}, **changes}))
+            return protect(book, policy=self.root / "bookings.json", ledger=self.root / "ledger.sqlite",
+                           key=lambda args: f"{args['patient']}/{args['slot']}", account="patient")
+
+        good, self.answer = {"outcome": "confirmed", "reference": "apt_1"}, self.lose
+        tool = start()
+        with self.assertLogs("graft.protect", "WARNING"):
+            tool("ann", "09:00")
+        self.answer = lambda slot: good
+        self.check(tool("ann", "09:00"), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        [found] = tool.reconcile(lambda item: good if item["key"] == "ann/09:00" else None)
+        self.check(found, "CONFIRMED")
+        self.check(tool("ann", "10:00"), "CONFIRMED")
+        self.check(tool("ann", "11:00"), "DENIED", "cumulative_limit")
+        self.check(tool("bob", "11:00"), "CONFIRMED")
+        self.assertEqual(self.sent, ["09:00", "10:00", "11:00"])
+        self.answer = lambda slot: {**good, "amount": 2}
+        with self.assertLogs("graft.protect", "WARNING"):
+            self.check(tool("bob", "12:00"), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        with self.assertRaisesRegex(ValueError, "pass amount="):
+            start(id="paid", unit="USD.cent")
+        with self.assertRaisesRegex(ValueError, "USD.cent, EUR.cent, count"):
+            start(unit="booking")
+
+    def test_a_changed_policy_needs_a_higher_version(self):
         self.start()("A", 100)
-        self.write(RULE, limit=8000, version=2)
-        with self.assertRaisesRegex(ValueError, "Restore that file"):
+        self.write(RULE, limit=8000)
+        with self.assertRaisesRegex(ValueError, "raise the version"):
             self.start()
         # A new ID would give every account its whole limit again and leave pending payments unsettled.
         self.write(RULE, id="refunds-2")
-        with self.assertRaisesRegex(ValueError, "Restore that file"):
+        with self.assertRaisesRegex(ValueError, "Restore the ID"):
             self.start()
+        self.write(RULE, version=2, unit="EUR.cent")
+        with self.assertRaisesRegex(ValueError, "cannot change the unit"):
+            self.start()
+        self.write(RULE)
+        self.check(self.start()("A", 100), "CONFIRMED")
+
+    def test_a_new_version_keeps_what_was_used_and_decided(self):
+        first = self.start()
+        self.check(first("B", 5001), "DENIED", "amount_out_of_range")
+        self.check(first("A", 4000), "CONFIRMED")
+        for version, limit in ((2, 6000), (3, 7000)):
+            self.write({**RULE, "maximum": 6000}, version=version, limit=limit)
+            with self.assertLogs("graft.protect", "WARNING"):
+                tool = self.start()
+            self.check(tool(f"over-{version}", limit - 4000 + 1), "DENIED", "cumulative_limit")
+        self.start()    # the same version again changes nothing
+        self.check(tool("A", 4000), "CONFIRMED")
+        self.check(tool("B", 5001), "DENIED", "amount_out_of_range")
+        self.check(tool("C", 3000), "CONFIRMED")
+        self.assertEqual([order for order, *_ in self.sent], ["A", "C"])
+        self.write(RULE, version=2, limit=6000)
+        with self.assertRaisesRegex(ValueError, "version 3 .* is active"):
+            self.start()
+
+    def test_a_worker_with_the_old_version_sends_nothing_new(self):
+        old = self.start()
+        old("A", 100)
+        self.write(RULE, version=2)
+        new = self.start()
+        new("B", 100)
+        self.check(old("A", 100), "CONFIRMED")
+        self.check(old("B", 100), "CONFIRMED")
+        with self.assertRaisesRegex(Conflict, "version 2 .* restart this worker"):
+            old("C", 100)
+        self.assertEqual(len(self.sent), 2)
+
+    def test_an_action_sent_under_the_old_version_is_settled_under_it(self):
+        self.write({**RULE, "postconditions": {"captured": True}})
+        old = self.start()
+        good, self.answer = self.answer, self.lose
+        self.check(old("A", 4000), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.write(RULE, version=2, limit=6000)
+        new = self.start()
+        self.answer = good
+        self.check(new("A", 4000), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.check(new("B", 2001), "DENIED", "cumulative_limit")
+        self.assertEqual([item["key"] for item in new.unresolved()], ["A"])
+        self.skipped = IN_FLIGHT_SECONDS
+        # The version it was sent under wants a fact in the confirmation, the new one does not.
+        [open_] = new.reconcile(lambda item: good(item["amount"]))
+        self.check(open_, "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        [done] = new.reconcile(lambda item: {**good(item["amount"]), "facts": {"captured": True}})
+        self.check(done, "CONFIRMED")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_reply_that_arrives_after_the_change_is_recorded(self):
+        good = self.answer
+
+        def deploy(amount):
+            self.write(RULE, version=2)
+            self.deployed = self.start()
+            return good(amount)
+
+        old, self.answer = self.start(), deploy
+        self.check(old("A", 100), "CONFIRMED")
+        self.assertEqual(self.deployed.unresolved(), [])
+
+    def test_a_change_during_the_checks_stops_the_send(self):
+        def account(args):
+            self.write(RULE, version=2)
+            self.start()
+            return "shop"
+
+        old = self.start(account=account)
+        with self.assertRaises(Conflict):
+            old("A", 100)
+        self.assertEqual(self.sent, [])
+        self.check(self.start()("A", 100), "CONFIRMED")
 
     def test_tools_with_their_own_policies_share_a_ledger(self):
         def refund_all(order, amount):
@@ -506,6 +616,7 @@ class Protect(unittest.TestCase):
     def test_signed_record(self):
         keys, proof = self.root / "keys", self.root / "proof"
         self.start(keys=keys)("A", 100)
+        self.write(RULE, version=2)
         self.answer = self.lose
         with self.assertLogs("graft.protect", "WARNING"):
             self.start(keys=keys)("B", 100)

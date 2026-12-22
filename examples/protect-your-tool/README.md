@@ -61,6 +61,10 @@ def refund_order(order_id: str, amount_cents: int, reason: str = "", idempotency
 5. **Arguments that do not matter.** List free text and request IDs in `ignore`. Everything else is part of the
    action. The amount must be in the policy's unit, so refuse other currencies before you call the tool.
 
+A booking or an order without a payment works the same way. Give the policy the unit `count` and leave `amount` out.
+Each action then counts as one, `limit` is how many an account may have in the window, and the reply needs no amount.
+If the other system keeps no ID of yours, let `lookup` search it by what the key is made of, such as patient and time.
+
 Give the ledger an absolute path, as `HERE` does. The ledger is the only memory of what was paid. With a relative path,
 starting from another directory opens a new, empty one, and the same order can be paid again.
 
@@ -92,6 +96,16 @@ only if your function passed it on. If the provider has no record, return `None`
 no longer arrive. An action sent in the last two minutes can only be confirmed, also when the call timed out. Raise
 `min_age` if a request to your provider can take longer to arrive.
 
+## Change the policy later
+
+Edit `policy.json`, raise its `version` and restart your workers. The first one to start puts the new version in force
+and logs it. What each account has used still counts, recorded answers stay, and an action that was unresolved is
+settled under the version that allowed it. A worker that still runs the old version raises `Conflict` for a new action
+and sends nothing, so restart all of them. To go back, give the old rules a higher version. A file with other contents
+and the same or a lower version is refused at start.
+
+## Keep a signed record
+
 For a signed record, install the `sign` extra and pass `keys=HERE / "refund-keys"`. The keys are readable only by you.
 `refund_order.export("proof")` returns the root and writes the files for the command below, with the root in place of
 `ROOT`. Run `reconcile` first: the chain verifies only when nothing is unresolved.
@@ -109,5 +123,5 @@ graft verify-chain proof/chain.json --tenant protected-tool --trust proof/trust.
 - A deleted or restored ledger. Back it up and never copy a live SQLite file on its own.
 - Workers on several hosts. The SQLite ledger must be on one host's local disk.
 - Human approval. A rule can deny amounts above `approval_above`, but approving one needs the gateway.
-- Async functions, and changing or renaming the policy on a ledger that already has history. Both are refused with an
+- Async functions, and a new ID or unit for the policy of a ledger that already has history. Both are refused with an
   error.

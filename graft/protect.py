@@ -54,14 +54,16 @@ LATE = "confirmed_after_failed"
 log = logging.getLogger(__name__)
 
 
-def protect(fn=None, /, *, policy, ledger, key, amount, account, case=None, ignore=(), keys=None):
+def protect(fn=None, /, *, policy, ledger, key, account, amount=None, case=None, ignore=(), keys=None):
     """Return `fn` with every call checked, recorded and never sent twice for one business key.
 
-    policy   path of a graft-policy/1 file with a rule named after the function
+    policy   path of a graft-policy/1 file with a rule named after the function. To change it later, raise its
+             version and restart the workers. What an account already used still counts
     ledger   path of the SQLite ledger, created with owner-only permissions. Share it between workers on one host.
              Use an absolute path: a relative one in another working directory is a new, empty ledger
     key      names the thing that may happen once, such as the order. Never a request ID, a ticket or a time
-    amount   whole number in the policy's unit
+    amount   whole number in the policy's unit. Leave it out for a policy in `count`, such as one for bookings or
+             orders: every action then counts as one, and the reply needs no amount
     account  whose cumulative limit the amount counts against. Look it up rather than let the agent choose it
     case     looks up the trusted facts, given the arguments. Required when the rule checks any: returns a dict
              with the fields the rule needs from facts, state, created and owed. Never fill it from model text
@@ -134,7 +136,7 @@ def _not_ordinary(fn):
 
 def _load(path):
     try:
-        return compile_policy(read_policy(Path(path)))
+        return read_policy(Path(path))
     except ImportError as exc:
         from graft.extras import install_hint
 
@@ -148,7 +150,13 @@ class _Protected:
                             "synchronous one, and call it from async code with asyncio.to_thread")
         self.fn, self.sources, self.case, self.ignore = fn, sources, case, frozenset(ignore)
         self.tool, self.signature = fn.__name__, inspect.signature(fn)
-        self.policy = _load(policy)
+        self.counted = sources["amount"] is None
+        document = _load(policy)
+        self.policy = compile_policy(document)
+        if self.counted:
+            if self.policy.unit != "count":
+                raise ValueError(f"the policy is in {self.policy.unit}, pass amount=. Only a count needs none")
+            sources["amount"] = lambda args: 1
         self.rule = self.policy.rules.get(self.tool)
         if self.rule is None:
             raise ValueError(f"the policy has no rule named {self.tool}, it has {', '.join(self.policy.rules)}")
@@ -175,16 +183,53 @@ class _Protected:
         if not self.ledger.db.postgres:
             _warn_if_shared(Path(self.ledger.db.target), 0o077)
         with self.ledger.atomic(TENANT) as (sql, _):
-            pinned = self.ledger.fact(sql, TENANT, "policy", self.policy.name)
-            # Limits count per policy ID, so a renamed policy would start every account again from zero.
-            prefix = self.tool + "/"
-            other = sql.one(
-                "SELECT tx FROM graft_tx WHERE tenant=? AND substr(idem,1,?)=? AND context NOT LIKE ? LIMIT 1",
-                TENANT, len(prefix), prefix, f'%"policy_sha256":"{self.policy.sha256}"%',
+            self._activate(sql, document)
+
+    def _versions(self, sql):
+        """Every version of this policy the ledger has used, oldest first. The last one is active."""
+        documents = self.ledger.fact(sql, TENANT, "policy-documents", self.policy.name, [])
+        return [compile_policy(document) for document in documents]
+
+    def _activate(self, sql, document):
+        """Pin the policy of a new ledger, or replace the active version with a higher one.
+
+        Exposure stays: limits count the transactions of an account, whichever version allowed them. Workers that
+        still run the old version are refused before they send anything, and can record the reply to a request that
+        is already on its way.
+        """
+        new, versions = self.policy, self._versions(sql)
+        binding = [OWNER, new.version, new.sha256]
+        pinned = self.ledger.fact(sql, TENANT, "policy", new.name)
+        known = [policy.sha256 for policy in versions] or [new.sha256]
+        # Limits count per policy ID, so a renamed policy would start every account again from zero.
+        prefix = self.tool + "/"
+        if sql.one(
+            "SELECT tx FROM graft_tx WHERE tenant=? AND substr(idem,1,?)=?" + " AND context NOT LIKE ?" * len(known)
+            + " LIMIT 1", TENANT, len(prefix), prefix, *(f'%"policy_sha256":"{sha}"%' for sha in known),
+        ):
+            raise ValueError(f"this ledger has calls of {self.tool} under another policy ID. Restore the ID")
+        if pinned == binding and versions:
+            return
+        if versions:
+            old = versions[-1]
+            if new.version <= old.version:
+                raise ValueError(f"version {old.version} of policy {new.name} is active on this ledger and this file "
+                                 "differs from it. Restore that file, or raise the version to put this one in force")
+            if new.unit != old.unit:
+                raise ValueError(f"the amounts in this ledger are in {old.unit}, a new version cannot change the unit")
+            self.ledger.put(sql, TENANT, "policy-retired", old.sha256, pinned)
+            sql.run(
+                "UPDATE graft_budget SET ceiling=?, seconds=? WHERE tenant=? AND bucket IN (SELECT bucket FROM "
+                "graft_tx WHERE tenant=? AND (" + " OR ".join(["context LIKE ?"] * len(known)) + "))",
+                new.limit, new.window, TENANT, TENANT, *(f'%"policy_sha256":"{sha}"%' for sha in known),
             )
-        if other or pinned and pinned != [OWNER, self.policy.version, self.policy.sha256]:
-            raise ValueError(f"policy {self.policy.name} differs from the one this ledger was created with. Restore "
-                             "that file. graft cannot migrate a ledger with history yet, see POLICY_SPEC.md")
+            log.warning("policy %s: version %d replaces version %d", new.name, new.version, old.version)
+        elif pinned and pinned != binding:
+            raise ValueError(f"this ledger was created with another version of policy {new.name} and has no copy of "
+                             "it. Restore that file")
+        documents = self.ledger.fact(sql, TENANT, "policy-documents", new.name, [])
+        self.ledger.put(sql, TENANT, "policy-documents", new.name, [*documents, document])
+        self.ledger.put(sql, TENANT, "policy", new.name, binding)
 
     def _bind(self, args, kwargs):
         try:
@@ -268,17 +313,17 @@ class _Protected:
         reason = OPEN if row["status"] in HELD else row["reason"]
         return self._answer(key, row["status"], reason, row["tx"], reference, replay)
 
-    def _gateway(self, account, provider=None):
+    def _gateway(self, account, provider=None, *, policy=None):
         """Three separate principals, scoped to one account and valid for this call."""
-        now = int(time.time())
+        now, policy = int(time.time()), policy or self.policy
         credentials = {
             kid: (Principal(TENANT, kid, kid + "-agent", SERVICE, self.rule.role, frozenset({scope}), SERVICE,
                             now + 3600, frozenset({account}), per_minute=10**9), self.secrets[kid])
             for kid, scope in (("intake", "admin"), ("caller", "execute/" + self.tool), ("operator", "reconcile"))
         }
-        grant = PolicyGrant.pin(OWNER, TENANT, SERVICE, self.policy, 0, now + 7200)
+        grant = PolicyGrant.pin(OWNER, TENANT, SERVICE, policy, 0, now + 7200)
         authority = Authority(self.ledger, SERVICE, credentials, grants=[grant])
-        return Gateway(authority, self.policy, provider, mode=self.mode)
+        return Gateway(authority, policy, provider, mode=self.mode)
 
     def _sign(self, kid, scope, payload):
         return sign_request(self.secrets[kid], kid, uuid.uuid4().hex, int(time.time()), SERVICE, scope, payload)
@@ -302,10 +347,13 @@ class _Protected:
         key, amount = self._pick("key", named), self._pick("amount", named)
         with self.ledger.atomic(TENANT) as (sql, _):
             slot = self._slot(sql, key)
+            active = self.ledger.fact(sql, TENANT, "policy", self.policy.name)
         identifier(slot)
         intent = digest(named)
         if known := self._recorded(key, slot, intent):
             return known
+        if active[2] != self.policy.sha256:
+            raise Conflict(f"version {active[1]} of policy {self.policy.name} is active, restart this worker with it")
         account, found = self._pick("account", named), self._look_up(named)
         if found.get("state") == "closed":
             return self._answer(key, "DENIED", "resource_unavailable")
@@ -321,7 +369,7 @@ class _Protected:
             return self.fn(*bound.args, **bound.kwargs)
 
         def provider(tenant, tx, tool, _):
-            return self._reply(tx, amount, slot, send)
+            return self._reply(tx, amount, slot, send, self.rule)
 
         gateway = self._gateway(account, provider)
         # A new record per attempt, so facts from an interrupted one are never reused.
@@ -349,7 +397,7 @@ class _Protected:
             return None     # the ledger is unavailable, which is why the outcome could not be recorded
         return known if known and (known["status"] == "CONFIRMED" or known["reason"] == LATE) else None
 
-    def _reply(self, tx, amount, slot, ask):
+    def _reply(self, tx, amount, slot, ask, rule):
         """Turn the owner's reply into the gateway's evidence shape. The gateway still decides what it proves."""
         try:
             reply = ask()
@@ -362,12 +410,13 @@ class _Protected:
                 reply.close()
             log.warning("%s: the function returned a coroutine that never ran. It must be synchronous", slot)
         if type(reply) is dict and reply.get("outcome") == "confirmed":
-            ack = {"transaction": tx, "outcome": "confirmed", "amount": reply.get("amount"),
+            ack = {"transaction": tx, "outcome": "confirmed",
+                   "amount": reply.get("amount", amount if self.counted else None),
                    "reference": reply.get("reference"), "facts": reply.get("facts", {})}
         elif type(reply) is dict and reply.get("outcome") == "declined" and reply.get("authoritative", True) is True:
             ack = {"transaction": tx, "outcome": "not_applied", "authoritative": True, "amount": amount,
                    "reference": reply.get("reference", "declined")}
-        status = validate_ack(ack, tx, amount, self.rule.postconditions)
+        status = validate_ack(ack, tx, amount, rule.postconditions)
         if status == "UNKNOWN":
             log.warning("%s: expected outcome, reference and amount %s in the reply, the outcome is unknown",
                         slot, amount)
@@ -425,11 +474,15 @@ class _Protected:
     def _reconcile(self, item, lookup, min_age):
         tx = item["transaction"]
         with self.ledger.atomic(TENANT) as (sql, _):
-            slot = self.ledger._get(sql, TENANT, tx)["idem"]
+            row, versions = self.ledger._get(sql, TENANT, tx), self._versions(sql)
+        # Settled under the version that allowed it, which may have asked for other facts in the confirmation.
+        slot, sent_under = row["idem"], json.loads(row["context"])["policy_sha256"]
+        policy = next(policy for policy in versions if policy.sha256 == sent_under)
         try:
-            self._gateway(item["account"]).reconcile(
+            self._gateway(item["account"], policy=policy).reconcile(
                 self._sign("operator", "reconcile", {"tx": tx}), tx,
-                lambda *_: self._reply(tx, item["amount"], slot, lambda: lookup(dict(item))), min_age=min_age,
+                lambda *_: self._reply(tx, item["amount"], slot, lambda: lookup(dict(item)),
+                                         policy.rules[self.tool]), min_age=min_age,
             )
         except Conflict as exc:
             log.warning("%s: not settled, %s", slot, exc)

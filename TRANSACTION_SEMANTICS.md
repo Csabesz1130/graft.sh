@@ -72,7 +72,7 @@ itself settle more than once.
 | Confirmation after FAILED | FAILED stays, and a CONFLICT event and record are stored | List with `Ledger.conflicts`, then check for a second payment and correct it with the provider |
 | Lost database connection at commit | Commit status may be unknown | Read by the same business key and reconcile before any new action |
 | Signing or storage failure | No unrestricted fallback | Restore service, inspect pending claims and reconcile external effects |
-| Incompatible policy or amount unit | New writes are refused | No migration tool ships. Keep the active version on this ledger |
+| Incompatible policy or amount unit | New writes are refused | Keep the active version on this ledger. Only `graft.protect` can put a higher version in force |
 
 `Ledger.uncertain` commits UNKNOWN and RECONCILIATION_REQUIRED together. `Ledger.recover` puts
 abandoned dispatches and older UNKNOWN rows into the same queue. Recovery never performs a provider

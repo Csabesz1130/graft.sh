@@ -212,7 +212,7 @@ def warnings(policy):
 def compile_policy(data):
     _keys(data, ("format", "id", "version", "unit", "limit", "window_seconds", "rules"))
     if data["format"] != FORMAT or data["unit"] not in UNITS:
-        raise ValueError("unsupported format or unit")
+        raise ValueError(f"unsupported format or unit, use {FORMAT} and one of {', '.join(UNITS)}")
     name = identifier(data["id"])
     version, limit, window = integer(data["version"]), integer(data["limit"]), integer(data["window_seconds"], 0)
     if type(data["rules"]) is not dict or not 1 <= len(data["rules"]) <= 128:

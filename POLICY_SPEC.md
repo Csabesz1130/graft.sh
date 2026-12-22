@@ -82,9 +82,14 @@ python3 -B -m graft audit-policy --policy candidate.json --reference old.json --
 Migration accepts a replacement rules map, limit or window, increments the version and emits a candidate
 plus a semantic diff. Review it offline. A deployed resource is pinned by digest. Drain outstanding
 transactions before changing policy. The ledger refuses silent changes of unit, cap or window on an
-existing budget. Live migration and rollback across versions require an operator procedure that preserves
-historical exposure and an independently stored policy registry. No such procedure or tool ships with
-Graft.
+existing budget. For a `Gateway` you run yourself, live migration and rollback across versions require an
+operator procedure that preserves historical exposure and an independently stored policy registry. No such
+procedure or tool ships with Graft.
+
+[`graft.protect`](examples/protect-your-tool/README.md#change-the-policy-later) is the exception. It opens no
+case that outlives a call, so it can replace its own policy when the file has a higher version and the same ID
+and unit. The new limit and window apply to everything the account has used. Transactions sent under an earlier
+version are settled under that version.
 
 ## Counterexamples and bounded verification
 
