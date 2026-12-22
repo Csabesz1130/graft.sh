@@ -31,7 +31,16 @@
 <div id="steps"></div><button id="step" class="primary">Next call</button></section>
 <section id="shadow" class="view" hidden><h2>Shadow review</h2><div id="flags"></div></section>
 <section id="tasks" class="view" hidden><h2>Closure checks</h2><div id="obligations"></div></section>
-<section id="proof" class="view" hidden><h2>Signed evidence</h2><div id="receipts"></div>
+<section id="proof" class="view" hidden><h2>Signed evidence</h2>
+<article>
+<h3>Verify this run</h3>
+<p>Check a downloaded chain against this run’s tenant, root and signing keys. Editing the chain leaves those anchors unchanged. Use the CLI for independent production keys.</p>
+<label for="chain-source">Canonical chain JSON</label>
+<textarea id="chain-source" spellcheck="false" autocomplete="off"></textarea>
+<div class="actions"><button id="verify-chain" class="primary">Verify chain</button>
+<output id="verification" aria-live="polite"></output></div>
+</article>
+<div id="receipts"></div>
 <button id="download" class="primary">Download chain</button></section>
 <section id="recovery" class="view" hidden>
 <div class="toolbar"><h2>Test the gateway</h2>

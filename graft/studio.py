@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.resources import files
 from importlib.util import find_spec
@@ -23,12 +25,30 @@ ASSETS = {
     "/app.js": ("app.js", "text/javascript"),
     "/app.css": ("app.css", "text/css"),
 }
-ROUTES = {"/observatory": {"mode"}, "/simulate": {"scenario", "source"}, "/recovery": {"scenario", "fault"}}
+ROUTES = {
+    "/observatory": {"mode"}, "/simulate": {"scenario", "source"}, "/recovery": {"scenario", "fault"},
+    "/verify": {"chain", "trust", "tenant", "root"},
+}
+SECURITY = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; "
+                               "base-uri 'none'; form-action 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
 
 
 def run(path, data):
     if type(data) is not dict or set(data) != ROUTES[path] or any(type(v) is not str for v in data.values()):
         raise ValueError("unexpected fields")
+    if path == "/verify":
+        from graft import evidence
+
+        chain = evidence.decode(data["chain"].encode())
+        trust = evidence.Trust.parse(data["trust"].encode())
+        valid = evidence.verify_chain(chain, trust, data["tenant"], root=data["root"], require_confirmed=True)
+        return {"valid": valid, "confirmed_records": len(chain) if valid else 0}
     if path == "/observatory":
         from graft.observatory import simulate
         return simulate(data["mode"])
@@ -47,29 +67,100 @@ def run(path, data):
     return report
 
 
+def local(headers, port):
+    host = f"127.0.0.1:{port}"
+    return (
+        headers.get_all("Host") == [host]
+        and headers.get_all("Origin", ["http://" + host]) == ["http://" + host]
+        and headers.get_all("Sec-Fetch-Site", ["none"]) in (["none"], ["same-origin"])
+    )
+
+
+def asset(path):
+    if path == "/packs":
+        return {k: {"title": v.title, "policy": v.spec(k)} for k, v in PACKS.items()}, "application/json", 200
+    if path == "/capabilities":
+        return {"z3": find_spec("z3") is not None}, "application/json", 200
+    if path not in ASSETS:
+        return {"error": "Unknown asset."}, "application/json", 404
+    name, mime = ASSETS[path]
+    return STATIC.joinpath(name).read_bytes(), mime, 200
+
+
+def request_size(headers):
+    sizes = headers.get_all("Content-Length", [])
+    if ("Transfer-Encoding" in headers or len(sizes) != 1 or not sizes[0].isascii()
+            or not sizes[0].isdecimal() or len(sizes[0]) > 10):
+        raise ValueError("expected a single content length")
+    return int(sizes[0])
+
+
+def post(path, raw):
+    try:
+        return run(path, strict_json(raw.decode("utf-8"))), 200
+    except (ValueError, KeyError, TypeError, RecursionError, AttributeError, PermissionError):
+        return {"error": "Check the selected scenario and the policy fields."}, 400
+    except Exception:
+        return {"error": "Simulation unavailable. Check the local dependencies."}, 503
+
+
+async def app(scope, receive, send):
+    """ASGI HTTP entry point for a single-user loopback server without a forwarding proxy."""
+    if scope["type"] != "http":
+        raise ValueError("HTTP only")
+    headers = Message()
+    for key, value in scope["headers"]:
+        headers[key.decode("ascii")] = value.decode("latin1")
+    server, client = scope.get("server"), scope.get("client")
+    path = scope["path"]
+    value, mime, status = {"error": "Local requests only."}, "application/json", 403
+    if (server and client and server[0] == client[0] == "127.0.0.1" and scope.get("scheme", "http") == "http"
+            and local(headers, server[1])):
+        if scope["method"] == "GET":
+            value, mime, status = asset(path)
+        elif (scope["method"] == "POST" and path in ROUTES and headers.get_content_type() == "application/json"
+              and len(headers.get_all("Content-Type", [])) == 1):
+            try:
+                n = request_size(headers)
+                if not 0 < n <= 32768:
+                    value, status = {"error": "Send between 1 and 32768 bytes."}, 413
+                else:
+                    raw = bytearray()
+                    while True:
+                        event = await receive()
+                        if event["type"] == "http.disconnect":
+                            return
+                        chunk = event.get("body", b"")
+                        if event["type"] != "http.request" or len(raw) + len(chunk) > n:
+                            raise ValueError("unexpected request")
+                        raw.extend(chunk)
+                        if not event.get("more_body"):
+                            break
+                    if len(raw) != n:
+                        raise ValueError("truncated request")
+                    value, status = await asyncio.to_thread(post, path, raw)
+            except ValueError:
+                value, status = {"error": "Invalid request framing."}, 400
+    body = value if isinstance(value, bytes) else canonical(value)
+    outgoing = {**SECURITY, "Content-Type": mime + "; charset=utf-8", "Content-Length": str(len(body))}
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(k.lower().encode(), v.encode()) for k, v in outgoing.items()]})
+    await send({"type": "http.response.body", "body": body})
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 5
 
     def ok(self):
-        host = f"127.0.0.1:{self.server.server_port}"
-        return (
-            self.headers.get_all("Host") == [host]
-            and self.headers.get_all("Origin", ["http://" + host]) == ["http://" + host]
-            and self.headers.get("Sec-Fetch-Site") in (None, "none", "same-origin")
-        )
+        return local(self.headers, self.server.server_port)
 
     def send(self, value, mime="application/json", status=200):
         # Canonical field order is preserved when the workbench exports a signed chain.
         data = value if isinstance(value, bytes) else canonical(value)
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'self'; frame-ancestors 'none'; object-src 'none'; "
-                         "base-uri 'none'; form-action 'none'")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        for key, content in SECURITY.items():
+            self.send_header(key, content)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -77,34 +168,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.ok():
             return self.send({"error": "Local requests only."}, status=403)
-        if self.path == "/packs":
-            return self.send({k: {"title": v.title, "policy": v.spec(k)} for k, v in PACKS.items()})
-        if self.path == "/capabilities":
-            return self.send({"z3": find_spec("z3") is not None})
-        if self.path not in ASSETS:
-            return self.send({"error": "Unknown asset."}, status=404)
-        name, mime = ASSETS[self.path]
-        self.send(STATIC.joinpath(name).read_bytes(), mime)
+        self.send(*asset(self.path))
 
     def do_POST(self):
-        if not self.ok() or self.path not in ROUTES or self.headers.get_content_type() != "application/json":
+        if (not self.ok() or self.path not in ROUTES or self.headers.get_content_type() != "application/json"
+                or len(self.headers.get_all("Content-Type", [])) != 1):
             return self.send({"error": "Use local JSON requests only."}, status=403)
         try:
-            sizes = self.headers.get_all("Content-Length", [])
-            if "Transfer-Encoding" in self.headers or len(sizes) != 1 or not sizes[0].isdecimal():
-                raise ValueError("expected a single content length")
-            n = int(sizes[0])
+            n = request_size(self.headers)
             if not 0 < n <= 32768:
                 return self.send({"error": "Send between 1 and 32768 bytes."}, status=413)
             raw = self.rfile.read(n)
             if len(raw) != n:
                 raise ValueError("truncated request")
-            result = run(self.path, strict_json(raw.decode("utf-8")))
-        except (ValueError, KeyError, TypeError, RecursionError, AttributeError, PermissionError):
-            return self.send({"error": "Check the selected scenario and the policy fields."}, status=400)
-        except Exception:
-            return self.send({"error": "Simulation unavailable. Check the local dependencies."}, status=503)
-        self.send(result)
+        except ValueError:
+            return self.send({"error": "Invalid request framing."}, status=400)
+        result, status = post(self.path, raw)
+        self.send(result, status=status)
 
 
 def serve(view="/"):

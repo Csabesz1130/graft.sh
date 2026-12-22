@@ -5,6 +5,7 @@ const node = (tag, text, cls="") => {
   const n = document.createElement(tag); n.textContent = text; n.className = cls; return n;
 };
 let packs, report, step = 0, generation = 0, experiment = 0;
+let verification = 0;
 const drafts = [];
 function amount(n, unit = report.policy.unit) {
   if (unit === "USD.cent" || unit === "USD.micro" || unit === "EUR.cent")
@@ -76,6 +77,10 @@ function paint() {
     el("flags").append(card);
   }
   el("obligations").replaceChildren();
+  if(report.handoff) {
+    el("obligations").append(node("h3","Emergency handoff · "+report.handoff.state),
+      node("p","Closure "+report.handoff.closure.status+". An independent reviewer must confirm the handoff."));
+  }
   for(const entry of report.obligations) {
     const card=node("article","");
     card.append(node("h3",entry.resource),node("p","Before action · "+entry.before.status+" → After review · "+
@@ -83,6 +88,10 @@ function paint() {
     el("obligations").append(card);
   }
   const panel=el("receipts");
+  ++verification;
+  el("chain-source").value=JSON.stringify(evidence.receipts);
+  el("verify-chain").disabled=!evidence.valid;
+  el("verification").textContent=evidence.valid ? "" : "No signed chain in this run.";
   panel.replaceChildren(node("p",evidence.valid ? "Complete chain verified against the two ephemeral simulation keys." :
     "No complete signed chain available."),node("pre","Merkle root  "+(evidence.root || "—")+
       "\nAuthorization  "+evidence.public_key+"\nExecution  "+evidence.execution_public_key));
@@ -197,6 +206,21 @@ async function run(reset=false, remember=true) {
     if(gen === generation) el("error").textContent = e.message + " Previous results remain unchanged.";
   } finally { if(gen === generation) el("run").disabled=false; }
 }
+async function verifyChain() {
+  const request = ++verification, output = el("verification");
+  const {root, trust} = report.evidence;
+  output.textContent="Checking…";
+  try {
+    const response = await fetch("/verify", {method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({chain:el("chain-source").value,trust:JSON.stringify(trust),root,tenant:report.tenant})});
+    const result = await response.json();
+    if(request !== verification) return;
+    output.textContent=response.ok && result.valid ? "Verified · "+result.confirmed_records+" signed records" :
+      response.status >= 500 ? "Verifier unavailable." : "Rejected · Check the chain and the selected run.";
+  } catch {
+    if(request === verification) output.textContent="Verifier unavailable.";
+  }
+}
 async function start() {
   packs=await (await fetch("/packs")).json();
   for(const [key,p] of Object.entries(packs)) el("pack").add(new Option(p.title,key));
@@ -207,6 +231,8 @@ async function start() {
   el("run").onclick=()=>run();
   el("reset").onclick=()=>run(true);
   el("filter").onchange=table;
+  el("verify-chain").onclick=verifyChain;
+  el("chain-source").oninput=()=>{ ++verification; el("verification").textContent=""; };
   el("history").onchange=()=>{
     const draft=drafts[Number(el("history").value)];
     el("pack").value=draft.scenario; el("source").value=draft.source;
