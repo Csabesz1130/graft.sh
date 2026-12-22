@@ -1,0 +1,12 @@
+{
+  "amount": 20000,
+  "used": 0,
+  "role": "support",
+  "state": "open",
+  "age": 86400,
+  "facts": {"paid": true, "disputed": false},
+  "approved": true,
+  "fulfilled": [],
+  "eligible": ["cash_refund"],
+  "provider": {}
+}

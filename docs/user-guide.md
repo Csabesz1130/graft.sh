@@ -379,7 +379,7 @@ It records the genome id, both models with their fingerprints, the graft, every 
 Read it for what it does and does not establish:
 
 - **Exact, for the genome.** Every case was checked by a deterministic verifier. Run `graft verify <target> --graft` and you get the same result, as far as your serving engine is deterministic at temperature 0.
-- **Statistical, beyond it.** For held-out cases the report gives a one-sided exact binomial bound: "with 95% confidence, the new model passes at least X% of cases drawn the way these were". With all of 11 held-out cases passing, X is 76%; with all of 300, 99%. The number of held-out cases decides how strong a statement you get. If the rebase consulted the held-out cases more than once, the bound is computed at a stricter level so that it still holds.
+- **Statistical, beyond it.** For held-out cases the report gives a one-sided exact binomial bound: "with 95% confidence, the new model passes at least X% of cases drawn the way these were". With all of 11 held-out cases passing, X is 76%; with all of 300, 99%. The number of held-out cases decides how strong a statement you get. Each time a rebase consults the held-out cases, the next bound on them is weaker, because the search may have been steered by what they showed. So the bound is computed at a stricter level for every look: this run's, and those of earlier runs recorded in this project that shared a held-out case. An earlier run that ended in a conflict before its training cases all passed counts once, because its report shows the held-out results. The certificate gives the count. It cannot count runs you deleted, runs in another project or people reading the cases, and a case with a new id counts as a new case.
 - **Nothing, for requests unlike your cases.** No certificate can speak for situations the genome does not contain.
 
 A certificate with `"passed": false` is a conflict report, not a release.
@@ -516,7 +516,9 @@ min_resolved = 50        # percent of held-out conversations the model must reso
 path = "genome/suites/<name>.jsonl"
 min_gain = 0.0
 max_loss = 0.02
-confidence = 0.95        # optional: fail only when the paired one-sided lower bound on true loss exceeds max_loss
+confidence = 0.95        # optional: fail only when the paired one-sided lower bound on true loss exceeds max_loss.
+                         # A pass means no such loss was detected, not that there is none: the report gives the upper
+                         # bound too. A suite too small for this gate ever to fail is refused before the run
 
 [modal]                  # graft rebase --runner modal; see "Rebase on a Modal GPU"
 gpu = "L4"               # or --gpu

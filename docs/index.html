@@ -143,7 +143,7 @@
   <div class="wrap">
     <img class="banner" src="assets/graft-banner.svg" alt="graft.sh">
     <h1>Should this agent issue the refund?</h1>
-    <p class="sub">Check the policy before a payment, verify what happened and carry tested behavior to your next model. Graft runs on your machine.</p>
+    <p class="sub">For teams whose agents can issue refunds, credits or payments. Check the policy before a payment, verify what happened and carry tested behavior to your next model. Graft runs on your machine.</p>
     <a class="btn primary" href="#standalone">Try Graft Studio</a>
     <a class="btn" href="#stable">Install 0.9.2</a>
   </div>
@@ -168,6 +168,8 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install '.[product]'
 graft studio</pre></div>
+    <p><a href="https://github.com/Csabesz1130/graft.sh/blob/main/examples/protect-your-tool/README.md">Put your own refund function behind graft</a> with about ten lines of Python.</p>
+    <p>Use inside your company is free. A commercial license is needed only for <a href="https://github.com/Csabesz1130/graft.sh#what-the-license-allows-in-plain-words">products that compete with graft</a>.</p>
     <p><a href="https://github.com/Csabesz1130/graft.sh/blob/main/docs/standalone.md">Read the installation and feature guide</a></p>
   </div>
 </section>
@@ -349,6 +351,7 @@ lora        train an adapter on replies the checks accept          <span class="
 <pre class="block">git clone https://github.com/csabesz1130/graft.sh &amp;&amp; cd graft.sh/examples/support-desk
 python3 mock_models.py &amp;            <span class="c"># an "old" model and a "new base" at one OpenAI-compatible address</span>
 graft rebase --target new-base
+kill %1                             <span class="c"># stop the stand-in models</span>
 
 <span class="c"># genome 0d148ae2   5 rules, 52 cases</span>
 <span class="c"># zero-shot         13/52 cases   1 of 5 rules hold</span>

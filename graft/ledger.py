@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS graft_fact (
  tenant TEXT, namespace TEXT, name TEXT, payload TEXT NOT NULL, PRIMARY KEY (tenant,namespace,name)
 )
 """
+# The HTTPS adapter allows up to 30 seconds for each network step, so one call can outlast 30 seconds.
+IN_FLIGHT_SECONDS = 120
 HELD = ("RESERVED", "DISPATCHED", "UNKNOWN", "RECONCILIATION_REQUIRED")
 EDGES = {
     "PROPOSED": {"VALIDATED", "DENIED"},
@@ -154,7 +156,7 @@ class Database:
             db.execute("PRAGMA trusted_schema=OFF")
             if read_only:
                 return db
-            if db.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower() != "wal":
+            if self._wal(db) != "wal":
                 raise Conflict("SQLite WAL unavailable")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("PRAGMA temp_store=MEMORY")
@@ -163,6 +165,18 @@ class Database:
         except BaseException:
             db.close()
             raise
+
+    @staticmethod
+    def _wal(db):
+        # SQLite does not wait for a lock when the mode changes, so workers starting on a new file would crash.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                return db.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower()
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY or time.monotonic() > deadline:
+                    raise
+            time.sleep(0.02)
 
     @contextmanager
     def transaction(self):
@@ -385,21 +399,24 @@ class Ledger:
             raise Conflict("unknown transaction")
         return row
 
+    @staticmethod
+    def _proves(row, status, proof):
+        return (
+            type(proof) is dict
+            and proof.get("transaction") == row["tx"]
+            and type(proof.get("amount")) is int
+            and proof["amount"] == row["amount"]
+            and proof.get("outcome") == ("confirmed" if status == "CONFIRMED" else "not_applied")
+            and (status != "FAILED" or proof.get("authoritative") is True)
+            and isinstance(proof.get("reference"), str)
+            and bool(proof["reference"].strip())
+        )
+
     def _move(self, sql, tenant, now, row, status, proof=None):
         if status not in EDGES.get(row["status"], ()):
             raise Conflict("illegal transition")
         if status in ("CONFIRMED", "FAILED"):
-            outcome = "confirmed" if status == "CONFIRMED" else "not_applied"
-            if (
-                type(proof) is not dict
-                or proof.get("transaction") != row["tx"]
-                or type(proof.get("amount")) is not int
-                or proof.get("amount") != row["amount"]
-                or proof.get("outcome") != outcome
-                or (status == "FAILED" and proof.get("authoritative") is not True)
-                or not isinstance(proof.get("reference"), str)
-                or not proof["reference"].strip()
-            ):
+            if not self._proves(row, status, proof):
                 raise ValueError("matching authoritative provider evidence required")
         elif proof is not None:
             raise ValueError("unexpected proof on nonterminal edge")
@@ -428,23 +445,63 @@ class Ledger:
             row = self._get(sql, tenant, tx)
             if row["status"] == "EXPIRED":
                 return Decision(tx, "EXPIRED", "", row["version"], True)
-            if row["version"] != integer(expected) or status == "EXPIRED":
-                raise Conflict("invalid version or explicit expiry")
-            decision = self._move(sql, tenant, now, row, status, proof)
-            if on_change:
-                on_change(sql, now, json.loads(row["context"]))
-            return decision
+            if not self._late(sql, tenant, now, row, proof):
+                if row["version"] != integer(expected) or status == "EXPIRED":
+                    raise Conflict("invalid version or explicit expiry")
+                decision = self._move(sql, tenant, now, row, status, proof)
+                if on_change:
+                    on_change(sql, now, json.loads(row["context"]))
+                return decision
+        raise Conflict("confirmation after a recorded failure")
 
-    def uncertain(self, tenant, tx, *, expected, on_change=None):
-        """Record a lost reply and enqueue a lookup in the same commit, retaining exposure."""
+    def uncertain(self, tenant, tx, *, expected, on_change=None, proof=None):
+        """Record a lost reply and enqueue a lookup in the same commit, retaining exposure.
+
+        proof is a provider reply that was not good enough to settle. It matters only if it contradicts a failure.
+        """
         with self.atomic(tenant) as (sql, now):
             row = self._get(sql, tenant, tx)
-            if row["version"] != integer(expected) or row["status"] != "DISPATCHED":
-                raise Conflict("stale dispatch")
-            decision = self._require_lookup(sql, tenant, now, row)
-            if on_change:
-                on_change(sql, now, json.loads(row["context"]))
-            return decision
+            if not self._late(sql, tenant, now, row, proof):
+                if row["version"] != integer(expected) or row["status"] != "DISPATCHED":
+                    raise Conflict("stale dispatch")
+                decision = self._require_lookup(sql, tenant, now, row)
+                if on_change:
+                    on_change(sql, now, json.loads(row["context"]))
+                return decision
+        raise Conflict("confirmation after a recorded failure")
+
+    def _late(self, sql, tenant, now, row, proof):
+        """Keep a confirmation that contradicts FAILED. The caller must commit before it raises."""
+        if row["status"] != "FAILED" or not self._proves(row, "CONFIRMED", proof):
+            return False
+        hashed = digest(proof)
+        key = digest([row["tx"], hashed])
+        if self.fact(sql, tenant, "conflict", key) is None:
+            self._event(sql, tenant, now, row["tx"], "CONFLICT", "confirmed_after_failed")
+            self.put(sql, tenant, "conflict", key, {
+                "tx": row["tx"], "bucket": row["bucket"], "amount": row["amount"],
+                "reference": proof["reference"][:160], "proof_sha256": hashed, "recorded": now,
+            })
+        return True
+
+    def conflicts(self, tenant):
+        """Payments the provider confirmed after this ledger recorded FAILED. The money moved and is not in exposure."""
+        with self.atomic(tenant) as (sql, _):
+            return self._conflicts(sql, tenant)
+
+    @staticmethod
+    def _conflicts(sql, tenant):
+        rows = sql.run(
+            "SELECT payload FROM graft_fact WHERE tenant=? AND namespace='conflict' ORDER BY name", tenant
+        ).fetchall()
+        return sorted((json.loads(row["payload"]) for row in rows), key=lambda row: row["recorded"])
+
+    @staticmethod
+    def _in_flight(sql, tenant, tx, now, min_age):
+        """Whether the request may still reach the provider. Counted from the send, not from the last status:
+        a timeout marks the row for lookup within a second, while the request is still on its way."""
+        sent = sql.one("SELECT stamp FROM graft_event WHERE tenant=? AND tx=? AND status='DISPATCHED'", tenant, tx)
+        return now - sent["stamp"] < integer(min_age)
 
     def _require_lookup(self, sql, tenant, now, row):
         if row["status"] == "DISPATCHED":
@@ -452,8 +509,12 @@ class Ledger:
             row = self._get(sql, tenant, row["tx"])
         return self._move(sql, tenant, now, row, "RECONCILIATION_REQUIRED")
 
-    def recover(self, tenant, after=60):
-        """Mark abandoned dispatches for lookup, never automatically send them again."""
+    def recover(self, tenant, after=IN_FLIGHT_SECONDS):
+        """Mark abandoned dispatches for lookup, never automatically send them again.
+
+        Keep after above the longest provider call. Marking does not make a row older: reconcile counts its
+        min_age from the send.
+        """
         with self.atomic(tenant) as (sql, now):
             pending = sql.run(
                 "SELECT * FROM graft_tx WHERE tenant=? AND status IN ('DISPATCHED','UNKNOWN') AND updated<=? "

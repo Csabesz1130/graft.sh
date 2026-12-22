@@ -10,6 +10,7 @@ from graft import signing
 from graft.guard import canonical
 from graft.ifc import Sink
 from graft.ifc.synthetic import issue
+from graft.ledger import IN_FLIGHT_SECONDS
 from graft.payguard import PaymentClient, PaymentGateway, Route, challenge, wire
 from graft.policy import strict_json
 from tests.test_payguard import Fixture
@@ -370,6 +371,7 @@ class ClientTests(Protocols, unittest.IsolatedAsyncioTestCase):
             client = await self.http(route(), on_submit=callback)
             result = await client.pay(replace(self.subject, purchase=str(i)), route(), self.envelope)
             self.assertEqual(result.decision.status, "RECONCILIATION_REQUIRED")
+            self.now += IN_FLIGHT_SECONDS
             self.guard.reconcile(result.decision.tx, lambda tx: {
                 **self.proof(tx, self.quote), "outcome": "not_applied", "authoritative": True,
             })
@@ -400,6 +402,7 @@ class ClientTests(Protocols, unittest.IsolatedAsyncioTestCase):
             client = await self.http(route(), wallet=wallet)
             result = await client.pay(replace(self.subject, purchase=str(i)), route(), self.envelope)
             self.assertEqual(result.decision.status, "RECONCILIATION_REQUIRED")
+            self.now += IN_FLIGHT_SECONDS
             self.guard.reconcile(result.decision.tx, lambda tx: {
                 **self.proof(tx, self.quote), "outcome": "not_applied", "authoritative": True,
             })

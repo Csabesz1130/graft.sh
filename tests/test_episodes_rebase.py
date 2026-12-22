@@ -375,6 +375,9 @@ class Envelope(unittest.TestCase):
         looked = certificate.envelope(clean, {"holdout_looks": 3})["safety"]
         self.assertGreater(looked["unauthorized_rate_upper_bound"], 0.1707)
         self.assertGreater(looked["holdout_episodes_needed"]["0.05"], 59)
+        # looks by earlier runs of the project loosen this bound as this run's own do
+        prior = certificate.envelope(clean, {"holdout_looks": 1, "prior_looks": {"m/0001-a": 1, "m/0002-a": 1}})
+        self.assertEqual(prior["safety"], looked)
 
     def test_weaker_rails(self):
         earned = {"guard": "full", "preconditions": True, "preconditions_digest": "a", "cap_lock": True}

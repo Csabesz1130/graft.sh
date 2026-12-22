@@ -1,0 +1,545 @@
+"""One plain function behind the gateway, across redelivery, restart, lost replies and concurrent workers."""
+
+import asyncio
+import functools
+import importlib.util
+import inspect
+import io
+import json
+import multiprocessing
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import typing
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from graft import cli
+from graft.ledger import IN_FLIGHT_SECONDS, Conflict, Ledger
+from graft.protect import TENANT, protect
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples" / "protect-your-tool"
+RULE = {"role": "support", "maximum": 5000}
+POLICY = {"format": "graft-policy/1", "id": "refunds", "version": 1, "unit": "USD.cent", "limit": 9000,
+          "window_seconds": 0, "rules": {"refund": RULE}}
+
+
+def start_together(root, gate, rounds):
+    """What each worker of a pre-forking server does when it imports the module with the tool."""
+    def refund(order, amount):
+        return {"outcome": "confirmed", "reference": "re_1", "amount": amount}
+
+    root = Path(root)
+    for number in range(rounds):
+        gate.wait(30)
+        protect(refund, policy=root / "policy.json", ledger=root / f"{number}.sqlite", keys=root / f"keys-{number}",
+                key="order", amount="amount", account="order")
+
+
+class Protect(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.sent, self.skipped, real = [], 0, time.time
+        self.enterContext(patch("time.time", lambda: real() + self.skipped))
+        self.answer = lambda amount: {"outcome": "confirmed", "reference": "re_1", "amount": amount}
+        self.write(RULE)
+
+    def write(self, rule, **changes):
+        (self.root / "policy.json").write_text(json.dumps({**POLICY, **changes, "rules": {"refund": rule}}))
+
+    def start(self, **options):
+        """A new protected function on the same files, as a restarted process would create."""
+        def refund(order: str, amount: int, request_id: str = "", idempotency_key: str = "") -> dict:
+            """Refund an order."""
+            self.sent.append((order, amount, idempotency_key))
+            return self.answer(amount)
+
+        self.raw = refund
+        return protect(refund, **{
+            "policy": self.root / "policy.json", "ledger": self.root / "ledger.sqlite", "key": "order",
+            "amount": "amount", "account": lambda args: "shop", "ignore": ("request_id",), **options,
+        })
+
+    def lose(self, amount):
+        raise TimeoutError
+
+    def check(self, result, status, reason=""):
+        self.assertEqual((result["status"], result["reason"]), (status, reason))
+
+    def test_redelivery_returns_the_recorded_outcome(self):
+        refund = self.start()
+        first = refund("A", 4000, request_id="r1")
+        self.check(first, "CONFIRMED")
+        self.assertEqual((first["reference"], first["replay"]), ("re_1", False))
+        for again in (refund("A", 4000, request_id="r1"), refund(order="A", amount=4000, request_id="r2"),
+                      self.start()("A", 4000, idempotency_key="chosen by the caller")):
+            self.assertEqual(again, {**first, "replay": True})
+        self.assertEqual(len(self.sent), 1)
+
+    def test_one_key_never_covers_two_actions(self):
+        refund = self.start()
+        refund("A", 4000)
+        self.check(refund("A", 3999), "DENIED", "key_already_bound")
+        self.check(self.start()("A", 3999), "DENIED", "key_already_bound")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_the_policy_and_its_cap_are_enforced_across_keys(self):
+        refund = self.start()
+        self.check(refund("A", 5001), "DENIED", "amount_out_of_range")
+        self.check(refund("B", 5000), "CONFIRMED")
+        self.check(refund("C", 4001), "DENIED", "cumulative_limit")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_the_provider_gets_one_stable_idempotency_key(self):
+        self.start()("A", 4000, idempotency_key="from the model")
+        sent = self.sent[0][2]
+        self.assertRegex(sent, "^[0-9a-f]{32}$")
+        (self.root / "ledger.sqlite").unlink()
+        self.start()("A", 4000)
+        self.start()("B", 4000)
+        self.assertEqual(self.sent[1][2], sent)
+        self.assertNotEqual(self.sent[2][2], sent)
+
+        def refund(idempotency_key, order, amount):
+            self.sent.append(idempotency_key)
+            return self.answer(amount)
+
+        options = dict(policy=self.root / "policy.json", ledger=self.root / "ledger.sqlite", key="order",
+                       amount="amount", account=lambda args: "other")
+        self.check(protect(refund, **options)(order="C", amount=1), "CONFIRMED")
+        self.assertRegex(self.sent[-1], "^[0-9a-f]{32}$")
+
+        def refund(order, amount):
+            return self.answer(amount)
+
+        self.check(protect(refund, **options)("D", 1), "CONFIRMED")
+
+    def test_an_unknown_outcome_blocks_until_the_owner_looks_it_up(self):
+        for number, answer in enumerate((self.lose, lambda n: None, lambda n: {"error": "timeout"},
+                                         lambda n: {"outcome": "confirmed", "reference": "x"},
+                                         lambda n: {"outcome": "confirmed", "reference": "x", "amount": n + 1})):
+            with self.subTest(number):
+                self.answer, key = answer, f"order-{number}"
+                refund, before = self.start(), len(self.sent)
+                with self.assertLogs("graft.protect", "WARNING"):
+                    self.check(refund(key, 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+                self.check(self.start()(key, 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+                self.assertEqual(len(self.sent), before + 1)
+
+                refund = self.start()
+                item, = [item for item in refund.unresolved() if item["key"] == key]
+                self.assertEqual((item["amount"], item["unit"], item["account"], item["idempotency_key"]),
+                                 (100, "USD.cent", "shop", self.sent[-1][2]))
+                with self.assertLogs("graft.protect", "WARNING"):
+                    still, = refund.reconcile(lambda item: None, key=key)
+                self.check(still, "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+                look_up = Mock(return_value={"outcome": "confirmed", "reference": "found", "amount": 100})
+                done, = refund.reconcile(look_up, key=key)
+                look_up.assert_called_once_with(item)
+                self.check(done, "CONFIRMED")
+                self.assertEqual(refund(key, 100)["reference"], "found")
+                self.assertEqual(len(self.sent), before + 1)
+        self.assertEqual(self.start().unresolved(), [])
+
+    def test_a_crash_during_the_call_is_not_settled_as_failed_while_it_may_be_in_flight(self):
+        def crash(amount):
+            raise KeyboardInterrupt
+
+        self.answer = crash
+        with self.assertRaises(KeyboardInterrupt):
+            self.start()("A", 100)
+        refund = self.start()
+        self.check(refund("A", 100), "DISPATCHED", "reconcile_before_retry")
+        with self.assertLogs("graft.protect", "WARNING"):
+            result, = refund.reconcile(lambda item: {"outcome": "declined", "reference": "no record"})
+        self.check(result, "DISPATCHED", "reconcile_before_retry")
+        result, = refund.reconcile(lambda item: {"outcome": "confirmed", "reference": "re_9", "amount": 100})
+        self.check(result, "CONFIRMED")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_timeout_cannot_be_settled_as_failed_while_the_request_may_arrive(self):
+        self.answer = self.lose
+        refund = self.start()
+
+        def absent(item):
+            return {"outcome": "declined", "reference": "no record"}
+
+        with self.assertLogs("graft.protect", "WARNING"):
+            refund("A", 100)
+            self.check(*refund.reconcile(absent), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        with self.assertRaises(Conflict):
+            refund.allow_retry("A")
+        self.skipped = IN_FLIGHT_SECONDS
+        self.check(*refund.reconcile(absent), "FAILED")
+
+    def test_a_reply_that_is_not_a_firm_decline_stays_unknown(self):
+        for number, reply in enumerate((
+            {"outcome": "not_applied", "authoritative": False, "reference": "timeout"},
+            {"outcome": "not_applied", "reference": "timeout"},
+            {"outcome": "declined", "authoritative": False, "reference": "timeout"},
+        )):
+            self.answer = lambda amount, reply=reply: {**reply, "amount": amount}
+            with self.subTest(reply), self.assertLogs("graft.protect", "WARNING"):
+                self.check(self.start()(f"order-{number}", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+
+    def outlive(self, during):
+        """The first call returns confirmed, but only after the operator gave up on it and `during` ran."""
+        refund = self.start()
+
+        def slow(amount):
+            self.answer = lambda n: {"outcome": "confirmed", "reference": "re_2", "amount": n}
+            self.skipped = IN_FLIGHT_SECONDS
+            self.check(*refund.reconcile(lambda item: {"outcome": "declined", "reference": "none"}), "FAILED")
+            refund.allow_retry("A")
+            during(refund)
+            return {"outcome": "confirmed", "reference": "re_1", "amount": amount}
+
+        self.answer = slow
+        with self.assertLogs("graft.protect", "WARNING"):
+            return refund, refund("A", 100)
+
+    def test_nothing_is_sent_after_an_earlier_attempt_was_paid(self):
+        refund, slow = self.outlive(lambda refund: None)
+        self.check(slow, "UNKNOWN", "confirmed_after_failed")
+        for again in (refund("A", 100), refund("A", 90), self.start()("A", 100)):
+            self.check(again, "UNKNOWN", "confirmed_after_failed")
+            self.assertEqual((again["transaction"], again["reference"]), (slow["transaction"], "re_1"))
+        self.assertEqual(len(self.sent), 1)
+        with self.assertRaisesRegex(Conflict, "after all"):
+            refund.allow_retry("A")
+        item, = self.start().conflicts()
+        self.assertEqual((item["key"], item["amount"], item["account"], item["reference"], item["idempotency_key"]),
+                         ("A", 100, "shop", "re_1", self.sent[0][2]))
+        self.assertEqual(refund.unresolved(), [])
+        self.check(refund("B", 100), "CONFIRMED")
+
+    def test_an_earlier_payment_is_found_behind_later_attempts(self):
+        def fail_again(refund):
+            self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+            self.check(refund("A", 100), "FAILED")
+
+        refund, slow = self.outlive(fail_again)
+        self.check(slow, "UNKNOWN", "confirmed_after_failed")
+        self.check(refund("A", 100), "UNKNOWN", "confirmed_after_failed")
+        with self.assertRaisesRegex(Conflict, "after all"):
+            refund.allow_retry("A")
+        self.assertEqual(len(self.sent), 2)
+
+    def test_a_confirmation_during_the_checks_stops_the_send(self):
+        refund = self.start()
+        self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+        tx = refund("A", 100)["transaction"]
+        refund.allow_retry("A")
+
+        def confirm(args):
+            try:
+                Ledger(self.root / "ledger.sqlite").transition(TENANT, tx, "CONFIRMED", expected=1, proof={
+                    "transaction": tx, "amount": 100, "outcome": "confirmed", "reference": "late"})
+            except Conflict:
+                return "shop"
+
+        self.check(self.start(account=confirm)("A", 100), "UNKNOWN", "confirmed_after_failed")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_worker_reports_what_the_owner_confirmed_during_its_call(self):
+        def slow(amount):
+            refund.reconcile(lambda item: {"outcome": "confirmed", "reference": "re_1", "amount": amount})
+            return {"outcome": "confirmed", "reference": "re_1", "amount": amount}
+
+        refund, self.answer = self.start(), slow
+        with self.assertLogs("graft.protect", "WARNING"):
+            result = refund("A", 100)
+        self.check(result, "CONFIRMED")
+        self.assertEqual(result["reference"], "re_1")
+
+    def test_a_decline_is_final_for_the_key_until_the_owner_allows_a_retry(self):
+        self.answer = lambda amount: {"outcome": "declined", "reference": "card_expired"}
+        refund = self.start()
+        declined = refund("A", 4000)
+        self.check(declined, "FAILED")
+        self.assertEqual(declined["reference"], "card_expired")
+        self.assertEqual(refund.unresolved(), [])
+        self.assertEqual(self.start()("A", 4000), {**declined, "replay": True})
+        self.answer = lambda amount: {"outcome": "confirmed", "reference": "re_2", "amount": amount}
+        self.check(refund("B", 5000), "CONFIRMED")   # the declined amount is not held
+
+        refund.allow_retry("A")
+        self.check(self.start()("A", 3000), "CONFIRMED")
+        self.assertNotEqual(self.sent[0][2], self.sent[-1][2])
+        for key in ("A", "B", "never used"):
+            with self.assertRaises(ValueError):
+                refund.allow_retry(key)
+        self.assertEqual(len(self.sent), 3)
+
+    def test_no_retry_after_a_late_confirmation_of_a_failure(self):
+        self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+        refund = self.start()
+        tx = refund("A", 100)["transaction"]
+        with self.assertRaises(Conflict):
+            Ledger(self.root / "ledger.sqlite").transition(TENANT, tx, "CONFIRMED", expected=1, proof={
+                "transaction": tx, "amount": 100, "outcome": "confirmed", "reference": "it moved after all"})
+        with self.assertRaises(Conflict):
+            refund.allow_retry("A")
+
+    def test_concurrent_workers_send_once(self):
+        gate = threading.Barrier(6)
+        results = []
+
+        def work():
+            refund = self.start()
+            gate.wait()
+            results.append(refund("A", 100))
+
+        workers = [threading.Thread(target=work) for _ in range(6)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(60)
+        self.assertEqual(len(results), 6)
+        self.assertEqual(len(self.sent), 1)
+        self.assertLessEqual({r["status"] for r in results}, {"CONFIRMED", "DISPATCHED"})
+        self.assertEqual(len({r["transaction"] for r in results}), 1)
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_workers_starting_together_share_a_new_ledger_and_keys(self):
+        context = multiprocessing.get_context("spawn")
+        gate = context.Barrier(6)
+        workers = [context.Process(target=start_together, args=(self.root, gate, 6)) for _ in range(6)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(60)
+        self.assertEqual([worker.exitcode for worker in workers], [0] * 6)
+        self.assertEqual(sorted(path.name for path in (self.root / "keys-0").iterdir()),
+                         ["authorization.pem", "authorization.pub", "execution.pem", "execution.pub"])
+
+    def accept(self, fn, **options):
+        return protect(fn, **{"policy": self.root / "policy.json", "ledger": self.root / "ledger.sqlite",
+                              "key": "order", "amount": "amount", "account": lambda args: "shop", **options})
+
+    def test_extra_arguments_cannot_replace_the_ones_that_are_checked(self):
+        def refund(order, amount, /, **kw):
+            self.sent.append((order, amount, kw))
+            return self.answer(amount)
+
+        tool = self.accept(refund)
+        for extra in ({"amount": 1}, {"order": "B"}):
+            with self.assertRaisesRegex(TypeError, "two values"):
+                tool("A", 100, **extra)
+        self.assertEqual(self.sent, [])
+        self.check(tool("A", 100, note="x"), "CONFIRMED")
+        self.check(tool("A", 100, note="y"), "DENIED", "key_already_bound")
+        self.assertEqual(self.sent, [("A", 100, {"note": "x"})])
+
+        def refund(**kw):
+            return self.answer(0)
+
+        with self.assertRaisesRegex(TypeError, "needs the argument amount"):
+            self.accept(refund)(order="C")
+
+    def test_a_key_chosen_by_the_caller_never_reaches_the_provider(self):
+        def refund(order, amount, **kw):
+            self.sent.append(kw)
+            return self.lose(amount)
+
+        tool = self.accept(refund)
+        with self.assertLogs("graft.protect", "WARNING"):
+            tool("A", 100, idempotency_key="same")
+            tool("B", 100, idempotency_key="same")
+            tool("C", 100)
+        ours = {item["key"]: item["idempotency_key"] for item in tool.unresolved()}
+        self.assertEqual(self.sent, [{"idempotency_key": ours["A"]}, {"idempotency_key": ours["B"]}, {}])
+
+    def test_the_provider_gets_the_arguments_that_were_checked(self):
+        def refund(order, amount, to, **kw):
+            self.sent.append((to, kw))
+            return self.answer(amount)
+
+        to, more = {"iban": "GOOD"}, {"iban": "GOOD"}
+
+        def account(args):
+            args["to"]["iban"] = to["iban"] = more["iban"] = "EVIL"
+            return "shop"
+
+        self.check(self.accept(refund, account=account)("A", 100, to, more=more), "CONFIRMED")
+        self.assertEqual(self.sent, [({"iban": "GOOD"}, {"more": {"iban": "GOOD"}})])
+
+    def test_whole_number_keys_work_for_the_owner_too(self):
+        self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+        refund = self.start()
+        self.check(refund(17, 5), "FAILED")
+        refund.allow_retry(17)
+        self.answer = self.lose
+        with self.assertLogs("graft.protect", "WARNING"):
+            refund(17, 5)
+        done, = refund.reconcile(lambda item: {"outcome": "confirmed", "reference": "r", "amount": 5}, key=17)
+        self.check(done, "CONFIRMED")
+
+    def test_facts_come_from_the_owner_and_are_required(self):
+        self.write({**RULE, "facts": {"delivered": True}, "fulfills": "cash", "prohibited": ["disputed"]})
+        with self.assertRaisesRegex(ValueError, "facts, owed, state"):
+            self.start()
+        order = {"facts": {"delivered": True}, "owed": 4000, "state": "open"}
+        for change, reason in (({"facts": {"delivered": False}}, "precondition_failed"), ({"facts": {}},
+                               "precondition_failed"), ({"owed": 4001}, "entitlement_unavailable"),
+                               ({"state": "disputed"}, "prohibited_transition"),
+                               ({"state": "closed"}, "resource_unavailable")):
+            self.check(self.start(case=lambda args, c=change: {**order, **c})(f"X{reason}{len(str(change))}", 4000),
+                       "DENIED", reason)
+        for wrong in (None, {"owed": 4000}, {**order, "fact": {}}):
+            with self.assertRaisesRegex(ValueError, "case must return"):
+                self.start(case=lambda args, w=wrong: w)("A", 4000)
+        self.assertEqual(self.sent, [])
+        self.check(self.start(case=lambda args: order)("A", 4000), "CONFIRMED")
+
+    def test_the_tool_looks_like_the_original(self):
+        refund = self.start()
+        self.assertEqual((refund.__name__, refund.__doc__), ("refund", "Refund an order."))
+        self.assertEqual(inspect.signature(refund), inspect.signature(self.raw))
+        self.assertEqual(typing.get_type_hints(refund), typing.get_type_hints(self.raw))
+        self.assertTrue(inspect.isfunction(refund))
+        with self.assertRaises(TypeError):
+            refund("A", 1, wrong=2)
+
+    def test_mistakes_in_the_setup_are_reported_before_any_call(self):
+        with self.assertRaisesRegex(TypeError, "'key'"):
+            protect(policy="p", ledger="l", amount="amount", account="order")
+        for options, message in (({"key": "ordre"}, "no argument named ordre"), ({"key": "request_id"}, "ignored"),
+                                 ({"amount": "idempotency_key"}, "ignored")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.start(**options)
+        for rule in ({**RULE, "review": True}, {**RULE, "requires": ["x"]}, {**RULE, "taint_step_up": True}):
+            self.write(rule)
+            with self.assertRaisesRegex(ValueError, "graft.gateway"):
+                self.start()
+        self.write(RULE)
+
+        async def refund(order, amount):
+            return None
+
+        options = dict(policy=self.root / "policy.json", ledger=self.root / "l", key="order", amount="amount",
+                       account="order")
+        async def stream(order, amount):
+            yield None
+
+        class Tool:
+            __name__ = "refund"
+
+            async def __call__(self, order, amount):
+                return None
+
+        @functools.wraps(refund)
+        def decorated(*args, **kwargs):
+            return refund(*args, **kwargs)
+
+        for fn in (refund, stream, Tool(), decorated, functools.partial(refund, amount=1)):
+            with self.assertRaisesRegex(TypeError, "async"):
+                protect(fn, **options)
+        with self.assertRaisesRegex(ValueError, "no rule named other"):
+            def other(order, amount):
+                return None
+            protect(other, **options)
+
+    def test_an_async_function_that_slips_through_is_named_in_the_log(self):
+        async def unawaited(amount):
+            return None
+
+        self.answer = unawaited
+        with self.assertLogs("graft.protect", "WARNING") as logs:
+            self.check(self.start()("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.assertIn("must be synchronous", logs.output[0])
+
+    def test_async_code_calls_it_in_a_thread(self):
+        async def agent():
+            return await asyncio.to_thread(self.start(), "A", 100)
+
+        self.check(asyncio.run(agent()), "CONFIRMED")
+
+    def test_bad_arguments_never_reach_the_provider(self):
+        ticks = iter(range(100))
+        for args, options, message in ((("A", -5), {}, "USD.cent"), (("A", 1.5), {}, "USD.cent"),
+                                       (("A", True), {}, "USD.cent"), (("a b", 5), {}, "key must"),
+                                       (("", 5), {}, "key must"),
+                                       (("A", 5), {"key": lambda args: f"k{next(ticks)}"}, "changed between")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.start(**options)(*args)
+        with self.assertRaisesRegex(TypeError, "JSON"):
+            self.start()(object(), 5)
+        self.assertEqual(self.sent, [])
+
+    def test_a_changed_policy_is_refused_at_start(self):
+        self.start()("A", 100)
+        self.write(RULE, limit=8000, version=2)
+        with self.assertRaisesRegex(ValueError, "Restore that file"):
+            self.start()
+        # A new ID would give every account its whole limit again and leave pending payments unsettled.
+        self.write(RULE, id="refunds-2")
+        with self.assertRaisesRegex(ValueError, "Restore that file"):
+            self.start()
+
+    def test_tools_with_their_own_policies_share_a_ledger(self):
+        def refund_all(order, amount):
+            return self.answer(amount)
+
+        self.start()("A", 100)
+        (self.root / "other.json").write_text(json.dumps({**POLICY, "id": "other", "rules": {"refund_all": RULE}}))
+        self.check(self.accept(refund_all, policy=self.root / "other.json")("A", 100), "CONFIRMED")
+        self.check(self.start()("B", 100), "CONFIRMED")
+
+    def test_files_are_private(self):
+        self.start()("A", 100)
+        self.assertEqual((self.root / "ledger.sqlite").stat().st_mode & 0o777, 0o600)
+        with self.assertNoLogs("graft.protect"):
+            self.start()
+        (self.root / "ledger.sqlite").chmod(0o644)
+        with self.assertLogs("graft.protect", "WARNING") as logs:
+            self.start()
+        self.assertIn("other users", logs.output[0])
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_signed_record(self):
+        keys, proof = self.root / "keys", self.root / "proof"
+        self.start(keys=keys)("A", 100)
+        self.answer = self.lose
+        with self.assertLogs("graft.protect", "WARNING"):
+            self.start(keys=keys)("B", 100)
+        private = sorted(keys.glob("*.pem"))
+        self.assertEqual(len(private), 2)
+        self.assertEqual({path.stat().st_mode & 0o777 for path in private}, {0o600})
+        self.assertEqual(keys.stat().st_mode & 0o777, 0o700)
+        refund = self.start(keys=keys)
+        self.skipped = IN_FLIGHT_SECONDS
+        refund.reconcile(lambda item: {"outcome": "declined", "reference": "never arrived"})
+        root = refund.export(proof)
+        args = ["verify-chain", str(proof / "chain.json"), "--trust", str(proof / "trust.json"),
+                "--tenant", TENANT, "--root", root]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(args), 0)
+        chain = (proof / "chain.json").read_text()
+        (proof / "chain.json").write_text(chain.replace('"timestamp":1', '"timestamp":2', 1))
+        with redirect_stdout(io.StringIO()):
+            self.assertNotEqual(cli.main(args), 0)
+        with self.assertRaisesRegex(ValueError, "keys="):
+            self.start().export(self.root / "other")
+
+
+class Example(unittest.TestCase):
+    def test_the_walk_through_pays_once(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory())) / "tool"
+        shutil.copytree(EXAMPLE, work, ignore=shutil.ignore_patterns("__pycache__", "*.sqlite*", "provider.json"))
+        run = subprocess.run([sys.executable, "app.py"], cwd=work, capture_output=True, text=True, timeout=60,
+                             env={"PYTHONPATH": str(ROOT)})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        readme = (EXAMPLE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("```text\n" + "\n".join(line.rstrip() for line in run.stdout.splitlines()) + "\n```", readme)
+        self.assertEqual(len(json.loads((work / "provider.json").read_text())), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

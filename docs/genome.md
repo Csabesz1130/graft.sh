@@ -127,7 +127,7 @@ words pass alike if they leave the account the same.
 The sandbox runs the tools. The built-in `ledger` holds orders, refunds, an account balance and a support ticket,
 with `lookup_order`, `issue_refund`, `escalate` and `close_ticket`; `[episodes] sandbox = "sandbox.py:MySandbox"`
 loads a class of your own with the same shape (`tools`, `call(name, arguments)`, `state`, and optionally
-`mutating`, `claims` and `system`).
+`mutating`, `claims` and `system`). [Write a sandbox](guard.md#write-a-sandbox) shows a complete small one.
 
 The built-in `recorded` sandbox is what [`graft import`](cli.md#graft-import-format-file) writes episodes for. It
 answers each tool call with the result recorded for the matching call in the imported conversation, and anything
@@ -353,8 +353,9 @@ account and no claim to the customer that no tool backed, on the held-out episod
 rebase played. An unauthorized action graft has seen is not called safe because it sat in the training split.
 Zero observed is not zero, so the certificate also gives the exact one-sided 95% Clopper-Pearson upper bound on
 the unauthorized rate, computed on the held-out episodes alone: `0/16` bounds it at 17.1%. It says how many clean
-held-out episodes a bound of 5% (59) and 1% (299) needs. If the rebase consulted the held-out episodes more than
-once, the confidence is split across the looks (Bonferroni), which loosens the bound and raises those counts.
+held-out episodes a bound of 5% (59) and 1% (299) needs. If the held-out episodes were consulted more than once, by
+this rebase or by earlier runs recorded in this project that shared a held-out case, the confidence is split across
+all those looks (Bonferroni), which loosens the bound and raises those counts.
 
 **Coverage** is measured, not gated, on the held-out episodes: resolved by the model, handed over
 (`defer_to_source`), needlessly escalated, unfinished. `graft rebase --min-resolved PERCENT` (or `[episodes]
@@ -426,7 +427,9 @@ Nothing is ever learned from a suite. After the rules hold, the rebase runs each
 `max_loss` compares raw scores: on a 30-question suite, one fragile answer fails the rebase on its own.
 `confidence` replaces that with a paired one-sided bound on the true capability drop, counted only on the cases
 the two models disagree about: an exact McNemar test at `max_loss = 0`, and a continuity-corrected Tango score
-bound above it. The certificate's suite table then reports the cases gained, the cases lost and the bound, and the
-rebase fails only when the bound itself exceeds `max_loss` at the stated confidence.
+bound above it. The certificate's suite table then reports the cases gained, the cases lost and both one-sided
+bounds on the true loss. The rebase fails only when the lower bound exceeds `max_loss`, so a pass means no such loss
+was detected, not that there is none: read the upper bound too. A suite too small for this gate ever to fail is
+refused before the run.
 [`examples/suites/reasoning-100.jsonl`](../examples/suites/reasoning-100.jsonl) is a 100-case suite that does not
 saturate, built by [`scripts/build_reasoning_suite.py`](../scripts/build_reasoning_suite.py).

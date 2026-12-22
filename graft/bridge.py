@@ -113,14 +113,22 @@ def _meta(metadata):
     return Request(**metadata["auth"]), metadata["key"]
 
 
+def _next(status, reason):
+    if status in PENDING or reason == "reconciliation_required":
+        return "Reconcile the current request before proposing another."
+    if status == "FAILED":
+        return "The provider did not apply it. Review before proposing a new transaction."
+    return {
+        "approval_required": "Obtain independent approval for a new proposal.",
+        "entitlement_unavailable": "Review the outstanding obligation.",
+        "cumulative_limit": "Check the remaining allowance.",
+    }.get(reason, "This request is refused. Fix the listed condition and propose it with a new key.")
+
+
 def _decision(gateway, metadata, message):
     result = gateway.call(*_meta(metadata), message)
     if result["status"] not in DECISIONS:
-        result["next"] = {
-            "approval_required": "Obtain independent approval for a new proposal.",
-            "entitlement_unavailable": "Review the outstanding obligation.",
-            "cumulative_limit": "Check the remaining allowance.",
-        }.get(result.get("reason"), "Reconcile the current request before proposing another.")
+        result["next"] = _next(result["status"], result.get("reason"))
     return result
 
 

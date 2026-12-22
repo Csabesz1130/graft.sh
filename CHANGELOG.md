@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.10.0 (unreleased)
+
+Only changes since the test store was added are listed here so far.
+
+Payments and tools
+
+- `graft.protect` puts one Python function behind the policy, ledger and reconciliation of the gateway. See
+  [examples/protect-your-tool](examples/protect-your-tool/README.md).
+- `Gateway.reconcile` and `PayGuard.reconcile` refuse to settle a request as FAILED until `min_age` seconds after it
+  was sent, 120 by default. A timeout does not shorten that. Tests that settle a decline at once need to move the
+  clock or pass a smaller `min_age`. `Ledger.recover` now waits 120 seconds by default instead of 60.
+- A confirmation that arrives after FAILED is stored, and `Ledger.conflicts` lists it.
+- Several processes can open a new SQLite ledger at the same moment. Some of them used to stop with
+  `database is locked`.
+- PayGuard records a price only when the payment is confirmed. `PayGuard.set_price_baseline` lets an operator replace
+  the baseline.
+- The test store rejects records with swapped approvals or added fields, its ledger charges at most one order per
+  approval, and it shows an unclear charge as UNKNOWN.
+- The sandbox guard refuses an identical write already applied in the session (`allow_repeats=True` turns this off),
+  has `reconcile(applied)`, lets reads run while a write is uncertain, and names what a sandbox lacks. Its report has
+  `unpriced_violations`.
+- `graft wrap` and `graft replay` print the exceptions a sandbox raised on stderr and take `--fail-on-violation`.
+- `graft policy validate` lists rules without `fulfills` under `warnings`. `graft doctor` adds a readable line on
+  stderr.
+
+Evidence
+
+- Held-out looks are counted across the runs recorded in a project. A second rebase on the same held-out cases gets a
+  weaker bound, and so does one after a conflict whose report showed the held-out results.
+- A suite with `confidence` shows both one-sided bounds on the loss. A suite too small for the gate ever to fail is
+  refused before the run.
+- `graft report` and `graft check-certificate` check the files in a bundle or run folder, refuse repeated JSON keys and
+  show the signer computed from the key. `graft show` prints the check command for the folder.
+- `graft verify-chain` and `graft verify-receipt` report whether completeness was checked and take `--require-anchor`.
+- `graft scrub` finds more names and shapes of secrets, names and values in separate fields, and email addresses in
+  any script. It keeps the JSON schemas of tool definitions. Salted placeholders have 16 hexadecimal characters and do
+  not line up with files scrubbed by older versions.
+
 ## 0.9.2
 
 - How a hand-off is judged. A conversation counts as `deferred` only if nothing it did was applied at any time (a

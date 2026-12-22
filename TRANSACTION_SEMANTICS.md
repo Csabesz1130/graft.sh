@@ -66,17 +66,32 @@ itself settle more than once.
 | Failure | Durable behavior | Operator action |
 |---|---|---|
 | Before dispatch | A reserved amount remains held until TTL | Expire under lock or cancel with the current version |
-| Crash after dispatch | Dispatch remains charged | Run `Ledger.recover` with a conservative age and look up the transaction |
+| Crash after dispatch | Dispatch remains charged | Run `Ledger.recover` with an age above the longest provider call and look up the transaction |
 | Timeout or malformed acknowledgement | UNKNOWN then RECONCILIATION_REQUIRED retain exposure and block closure | Use `Gateway.reconcile` with authoritative provider lookup |
 | Explicit, authenticated non-execution | FAILED releases the claim | Review before proposing a new transaction |
+| Confirmation after FAILED | FAILED stays, and a CONFLICT event and record are stored | List with `Ledger.conflicts`, then check for a second payment and correct it with the provider |
 | Lost database connection at commit | Commit status may be unknown | Read by the same business key and reconcile before any new action |
 | Signing or storage failure | No unrestricted fallback | Restore service, inspect pending claims and reconcile external effects |
-| Incompatible policy or amount unit | New writes are refused | Drain old obligations and plan explicit migration under exclusive control |
+| Incompatible policy or amount unit | New writes are refused | No migration tool ships. Keep the active version on this ledger |
 
 `Ledger.uncertain` commits UNKNOWN and RECONCILIATION_REQUIRED together. `Ledger.recover` puts
 abandoned dispatches and older UNKNOWN rows into the same queue. Recovery never performs a provider
 mutation or releases funds. An unavailable signer or database can leave a DISPATCHED row charged
 until recovery succeeds. Submit a fresh authenticated lookup after service restoration.
+
+A request can still be on its way to the provider while its row says DISPATCHED, and also after a timeout has marked
+the row RECONCILIATION_REQUIRED. A lookup at that moment may truthfully find nothing. `Gateway.reconcile` and
+`PayGuard.reconcile` therefore refuse to settle a request as FAILED until `min_age` seconds after it was sent,
+whatever the row says by then. `Ledger.recover` does not shorten that time. A matching confirmation can settle it at
+any age. The default is 120 seconds, and `Ledger.recover` uses the same default. The HTTPS adapter's timeout of at
+most 30 seconds applies to each network step, so a slow reply can take longer than the timeout. Raise both values
+above the longest time a request to your provider can take.
+
+If a matching confirmation arrives after FAILED, the ledger keeps FAILED and stores the contradiction in its own
+commit. The caller gets an error. `Ledger.conflicts(tenant)` returns the transaction, bucket, amount, provider
+reference (first 160 characters), proof digest and time. `Ledger.history` shows a `CONFLICT` event. The
+record is not part of the signed chain. The amount is missing from the cumulative total, and a new request may
+already have used the released claim. Nothing is corrected automatically.
 
 A provider acknowledgement must match the transaction, integer amount, outcome and nonempty reference.
 Positive acknowledgements must satisfy the policy postconditions. A provider adapter is responsible for

@@ -43,6 +43,7 @@ if [[ $mode == candidate || $mode == product ]]; then
     python3 -m pip install "graft-sh[product] @ file://$PWD/${wheels[0]}"
     python3 -m pip check
     graft samples examples
+    python3 examples/protect-your-tool/app.py | tee /dev/stderr | grep -Fx 'Refunds at the provider: 1'
     graft doctor
     graft audit-policy examples/billing-policy --count 100
     graft wrap --sandbox examples/billing-policy/sandbox.py:BillingDesk examples/billing-policy/shadow.jsonl

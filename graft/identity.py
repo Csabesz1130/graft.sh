@@ -192,7 +192,7 @@ class Authority:
             or self.ledger.fact(sql, tenant, "revoked", kid)
         ):
             raise PermissionError("expired, inactive or revoked")
-        # A stale worker cannot change the active revision. Activation after bootstrap is operator-only.
+        # A stale worker cannot change the active revision. No tool ships to activate the next one.
         binding = [grant.authority, grant.version, grant.policy_sha256]
         active = self.ledger.fact(sql, tenant, "policy", grant.name)
         if active is None:

@@ -103,7 +103,11 @@ def _yaml(text):
 
 def _keys(data, required, optional=()):
     if type(data) is not dict or set(required) - data.keys() or data.keys() - set(required) - set(optional):
-        raise ValueError(f"expected {required} with optional {optional}")
+        if type(data) is not dict:
+            raise ValueError("expected a map of fields")
+        missing, unknown = sorted(set(required) - data.keys()), sorted(data.keys() - set(required) - set(optional))
+        raise ValueError(". ".join(f"{label} {', '.join(names)}" for label, names in (
+            ("missing", missing), ("unknown", unknown), ("optional", sorted(optional))) if names))
 
 
 def _names(values):
@@ -189,11 +193,20 @@ class Policy:
             f"Required facts {dict(r.facts)}. Verified prerequisites {list(r.requires)}. "
             f"Blocked states {list(r.prohibited)}. Postconditions {dict(r.postconditions)}. "
             f"Obligation {r.fulfills or 'none'}."
+            + ("" if r.fulfills else " A repeat under a new business key is limited only by the account caps.")
             + (f" 60-second account cap {r.rolling_60}." if r.rolling_60 else "")
             + (f" Lifetime account cap {r.lifetime}." if r.lifetime else "")
             + (" Require a verified receipt and post-taint approval." if r.taint_step_up else "")
             for name, r in self.rules.items()
         ]
+
+
+def warnings(policy):
+    """Valid choices that permit something an author may not expect."""
+    return [
+        f"{name} has no `fulfills` obligation, so a second call for the same resource under a new business key "
+        "is limited only by the account caps" for name, rule in policy.rules.items() if not rule.fulfills
+    ]
 
 
 def compile_policy(data):

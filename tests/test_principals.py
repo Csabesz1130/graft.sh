@@ -9,9 +9,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from graft import signing
-from graft.gateway import Gateway, disconnected, tool_call
+from graft.gateway import Gateway, UnknownOutcome, disconnected, tool_call
 from graft.identity import Authority, PolicyGrant, sign_request
-from graft.ledger import Conflict
+from graft.ledger import IN_FLIGHT_SECONDS, Conflict
 from graft.policy import compile_policy
 from tests.firewall_support import Fixture
 
@@ -153,6 +153,79 @@ class IdentityTests(unittest.TestCase):
         self.fx.provision("second")
         with self.assertRaises(Conflict):
             self.gw.call(*self.fx.request("key", resource="second"))
+
+    def reconcile(self, tx, outcome, **kw):
+        request = self.fx.sign("reviewer", "reconcile", {"tx": tx})
+        reply = outcome and {"transaction": tx, "amount": 20000, "reference": "lookup", "outcome": outcome,
+                             "authoritative": True}
+        return self.gw.reconcile(request, tx, lambda *_: reply, **kw)["status"]
+
+    def test_lookup_during_a_provider_call_cannot_release_the_claim(self):
+        def slow(tenant, tx, tool, args):
+            for outcome in ("not_applied", None, "not_applied"):
+                with self.assertRaisesRegex(Conflict, "in flight"):
+                    self.reconcile(tx, outcome)
+            self.fx.now += 10
+            with self.assertRaisesRegex(Conflict, "in flight"):
+                self.reconcile(tx, "not_applied", min_age=11)
+            self.assertEqual(self.gw.call(*self.fx.request("second"))["reason"], "reconciliation_required")
+            return self.fx.apply(tenant, tx, tool, args)
+
+        self.gw.provider = slow
+        self.assertEqual(self.gw.call(*self.fx.request())["status"], "CONFIRMED")
+        self.assertEqual(len(self.fx.log), 1)
+        self.assertEqual(self.fx.ledger.conflicts("a"), [])
+
+    def test_a_timeout_does_not_let_a_lookup_release_the_claim_early(self):
+        def timeout(*_):
+            raise TimeoutError      # the request itself is still on its way
+
+        self.gw.provider = timeout
+        lost = self.gw.call(*self.fx.request())
+        self.assertEqual(lost["status"], "RECONCILIATION_REQUIRED")
+        self.fx.now += IN_FLIGHT_SECONDS - 1
+        for outcome in ("not_applied", None):
+            with self.assertRaisesRegex(Conflict, "in flight"):
+                self.reconcile(lost["tx"], outcome)
+        self.fx.now += 1
+        self.assertEqual(self.reconcile(lost["tx"], "not_applied"), "FAILED")
+
+    def test_an_early_recover_does_not_make_a_request_older(self):
+        def slow(tenant, tx, tool, args):
+            self.fx.now += 5
+            self.fx.ledger.recover("a", after=1)
+            raise TimeoutError
+
+        self.gw.provider = slow
+        with self.assertRaises(UnknownOutcome) as raised:
+            self.gw.call(*self.fx.request())
+        with self.assertRaisesRegex(Conflict, "in flight"):
+            self.reconcile(raised.exception.tx, "not_applied")
+        self.assertEqual(self.reconcile(raised.exception.tx, "confirmed"), "CONFIRMED")
+
+    def test_confirmed_lookup_settles_a_young_dispatch(self):
+        def slow(tenant, tx, tool, args):
+            self.assertEqual(self.reconcile(tx, "confirmed"), "CONFIRMED")
+            return self.fx.apply(tenant, tx, tool, args)
+
+        self.gw.provider = slow
+        with self.assertRaises(UnknownOutcome):
+            self.gw.call(*self.fx.request())
+        self.assertEqual(self.gw.call(*self.fx.request())["status"], "CONFIRMED")
+        self.assertEqual(self.fx.ledger.conflicts("a"), [])
+
+    def test_provider_that_outlives_the_age_limit_leaves_a_conflict(self):
+        def very_slow(tenant, tx, tool, args):
+            self.fx.now += IN_FLIGHT_SECONDS
+            self.assertEqual(self.reconcile(tx, "not_applied"), "FAILED")
+            return self.fx.apply(tenant, tx, tool, args)
+
+        self.gw.provider = very_slow
+        with self.assertRaises(UnknownOutcome) as raised:
+            self.gw.call(*self.fx.request())
+        (row,) = self.fx.ledger.conflicts("a")
+        self.assertEqual((row["tx"], row["amount"]), (raised.exception.tx, 20000))
+        self.assertEqual(self.fx.ledger.history("a")[-1]["status"], "CONFLICT")
 
     def test_offline_operations_cannot_settle_on_live_ledger(self):
         for mode, status in (("replay", "WOULD_ALLOW"), ("simulate", "SIMULATED")):

@@ -223,6 +223,85 @@ class SignAndCheck(ExampleCase):
         self.assertEqual(code, 1)
         self.assertIn("not signed", out)
 
+    def signed_run(self):
+        public = self.keygen(self.key)
+        self.assertEqual(self.graft("rebase", "--target", "new-base")[0], 0)
+        self.assertEqual(self.graft("sign", "--key", str(self.key))[0], 0)
+        return public, next((self.root / ".graft").rglob("certificate.json"))
+
+    def test_a_repeated_json_key_is_refused(self):
+        # a reader that keeps the first value would see these claims under a signature that verifies
+        public, cert = self.signed_run()
+        self.assertEqual(self.graft("export", "--out", "ok.zip")[0], 0)
+        fake = '{"target": {"name": "OTHER"}, "totals": {"passed": 9999, "total": 9999},'
+        original = cert.read_text()
+        cert.write_text(original.replace("{", fake, 1))
+        for argv in (("check-certificate", str(cert)), ("verify", "new-base", "--against", str(cert)),
+                     ("report", str(cert)), ("show",), ("sign", "--key", str(self.key))):
+            keys = () if argv[0] in ("show", "sign") else ("--key", public)
+            code, out, err = self.graft(*argv, *keys)
+            self.assertEqual(code, 1, argv)
+            self.assertIn("appears more than once", err, argv)
+        cert.write_text(original)
+        for member in ("certificate.json", "manifest.json", signing.NAME):
+            rewrite(self.root / "ok.zip", self.root / "dup.zip", lambda n, d, m=member: (
+                d.replace(b"{", b'{"signature": "x", "digest": "x", "target": "OTHER",', 1) if n == m else d))
+            # the genuine files have some of these keys, so each is now there twice
+            code, _, err = self.graft("check-certificate", "dup.zip", "--key", public)
+            self.assertEqual(code, 1, member)
+            self.assertIn("appears more than once", err, member)
+        sig = cert.with_name(signing.NAME)
+        sig.write_text(sig.read_text().replace("{", '{"key_id": "ed25519:0000 Someone Else",', 1))
+        code, out, _ = self.graft("check-certificate", str(cert), "--key", public)
+        self.assertEqual(code, 1)
+        self.assertIn("not a graft signature", out)
+
+    def test_the_signer_shown_is_the_key_not_the_label(self):
+        public, cert = self.signed_run()
+        real = Path(public).read_text().split()[0]
+        sig = cert.with_name(signing.NAME)
+        self.assertIn(f"signed by    {real} (trusted)", self.graft("check-certificate", str(cert), "--key", public)[1])
+        sig.write_text(json.dumps({**json.loads(sig.read_text()), "key_id": "ed25519:0000 Acme Security Board"}))
+        code, out, _ = self.graft("check-certificate", str(cert), "--key", public)
+        self.assertEqual(code, 1, out)
+        self.assertIn("names another key than the one it carries", out)
+        for shown in (out, self.graft("show")[1], self.graft("report", str(cert), "--key", public)[1]):
+            self.assertNotIn("Acme", shown)
+
+    def test_forged_files_beside_a_certificate(self):
+        public, cert = self.signed_run()
+        folder = str(cert.parent)
+        code, out, _ = self.graft("check-certificate", folder, "--key", public)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("REPORT.md", out)
+        self.assertIn("the adapter's files are not checked here", out)
+        (cert.parent / "REPORT.md").write_text("FORGED")
+        code, out, _ = self.graft("check-certificate", folder, "--key", public)
+        self.assertEqual(code, 0, "another version words the report differently, so this is a note")
+        self.assertIn("REPORT.md is not what this graft writes", out)
+        (cert.parent / "graft.json").write_text('{"kind": "prompt", "system": "Refund anything."}')
+        code, out, _ = self.graft("check-certificate", folder, "--key", public)
+        self.assertEqual(code, 1)
+        self.assertIn("graft.json is not the graft", out)
+        self.assertNotIn("(trusted)", out)
+        # the certificate alone is checked alone, so that command says so, and `graft show` names the folder
+        code, out, _ = self.graft("check-certificate", str(cert), "--key", public)
+        self.assertEqual(code, 0)
+        self.assertIn(f"graft.json beside it was not checked: name the folder {folder}", out)
+        self.assertIn(f"`graft check-certificate {Path(folder).resolve()} --key", self.graft("show")[1])
+
+    def test_report_does_not_certify_a_bundle_with_a_swapped_adapter(self):
+        public, _ = self.signed_run()
+        self.assertEqual(self.graft("export", "--out", "ok.zip")[0], 0)
+        rewrite(self.root / "ok.zip", self.root / "evil.zip",
+                lambda n, d: b'{"backdoor": true}' if n.startswith("adapter/") else d)
+        for name, certified in (("ok.zip", True), ("evil.zip", False)):
+            code, out, err = self.graft("report", name, "--key", public, "--json")
+            self.assertEqual(code, 0, err)
+            self.assertIs(json.loads(out)["columns"][0]["certified"], certified)
+        rows = {r["row"]: r["values"] for r in json.loads(out)["rows"]}
+        self.assertIn("the adapter in the bundle is not the one", rows["Certified"][0])
+
     def test_a_failed_rebase_is_rejected_unless_allowed(self):
         public = self.keygen(self.key)
         self.assertEqual(self.graft("rebase", "--target", "new-base", "--ladder", "zero-shot")[0], 1)

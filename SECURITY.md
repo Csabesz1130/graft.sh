@@ -33,6 +33,10 @@ label, the export bundle payload checks or `graft verify --against --key`.
   checked, the name is not), and a GGUF file, which is made after the certificate. Check the served model with
   `graft verify <model> --against <bundle>`.
 - `graft verify --against` checks a signature only with `--key`.
+- On the v0.10 development branch, `graft check-certificate` and `graft report` also check a run folder's
+  `graft.json` against its certificate, refuse JSON that names a key twice, and show the signer computed from the
+  public key instead of the name written in `certificate.sig`. They do not check an adapter's files in a run
+  folder: `graft show` and an export bundle do.
 
 ## Other notes
 

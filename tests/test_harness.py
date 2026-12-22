@@ -87,7 +87,8 @@ class HarnessIdentity(unittest.TestCase):
 
     def test_legacy_certificate_requires_new_evidence_only_when_pinned(self):
         path = self.root / "cert.json"
-        body = {"passed": True}
+        # the sections every certificate has had since the first version, and no harness
+        body = {"passed": True, "genome": {}, "source": {}, "target": {}, "graft": {}, "totals": {}}
         path.write_text(json.dumps({**body, "digest": genome.digest(body)}))
         self.assertEqual(graft("check-certificate", str(path), cwd=self.root)[0], 0)
         self.assertEqual(graft("check-certificate", str(path), "--harness-sha256", "0" * 64, cwd=self.root)[0], 1)

@@ -10,7 +10,13 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from graft.ledger import Budget, Conflict, Ledger
+from graft.ledger import IN_FLIGHT_SECONDS, Budget, Conflict, Ledger
+
+
+def open_together(root, gate, rounds):
+    for number in range(rounds):
+        gate.wait(30)
+        Ledger(Path(root) / f"new-{number}.sqlite")
 
 
 def crash_after_commit(path):
@@ -89,7 +95,9 @@ class LedgerContract:
 
     def test_lost_provider_response(self):
         call = self.reserve(dispatch=True)
-        self.now += 90
+        self.now += IN_FLIGHT_SECONDS - 1
+        self.assertEqual(self.ledger.recover("alpha"), [], "the provider call may still be running")
+        self.now += 1
         self.ledger = self.open()
         (lookup,) = self.ledger.recover("alpha")
         self.assertEqual((lookup.tx, lookup.status), (call.tx, "RECONCILIATION_REQUIRED"))
@@ -187,6 +195,34 @@ class LedgerContract:
         self.assertEqual(self.used(), 0)
         self.assertEqual(self.reserve("retry").status, "RESERVED")
 
+    def test_confirmation_after_failure_is_kept_for_the_operator(self):
+        call = self.reserve(dispatch=True)
+        failed = {**self.evidence(call, outcome="not_applied"), "authoritative": True}
+        self.move(call, "FAILED", failed)
+        for proof in (None, failed, {**self.evidence(call), "amount": 1}):
+            with self.subTest(proof=proof), self.assertRaises(Conflict):
+                self.move(call, "CONFIRMED", proof)
+        self.assertEqual(self.ledger.conflicts("alpha"), [])
+        self.now += 5
+        for settle in (
+            lambda: self.move(call, "CONFIRMED", self.evidence(call)),
+            lambda: self.ledger.uncertain("alpha", call.tx, expected=call.version, proof=self.evidence(call)),
+        ):
+            with self.assertRaisesRegex(Conflict, "after a recorded failure"):
+                settle()
+        self.ledger = self.open()
+        (row,) = self.ledger.conflicts("alpha")
+        self.assertEqual((row["tx"], row["amount"], row["reference"], row["recorded"]),
+                         (call.tx, 20000, "provider-123", self.now))
+        self.assertEqual(self.ledger.conflicts("beta"), [])
+        self.assertEqual([(e["tx"], e["status"], e["reason"]) for e in self.ledger.history("alpha")][-2:],
+                         [(call.tx, "FAILED", ""), (call.tx, "CONFLICT", "confirmed_after_failed")])
+        with self.assertRaises(Conflict):
+            self.move(call, "CONFIRMED", {**self.evidence(call), "reference": "provider-456"})
+        self.assertEqual(len(self.ledger.conflicts("alpha")), 2)
+        self.assertEqual(self.reserve(dispatch=True).status, "FAILED")
+        self.assertEqual(self.used(), 0)
+
     def test_clock_regression_and_budget_migration_refused(self):
         self.reserve(ttl=1)
         self.now -= 1
@@ -268,6 +304,16 @@ class SQLiteContract(LedgerContract, unittest.TestCase):
         with self.assertRaises((Conflict, OSError)):
             self.reserve("other")
         self.assertFalse(self.target.exists())
+
+    def test_workers_starting_together_share_a_new_file(self):
+        context = multiprocessing.get_context("spawn")
+        gate = context.Barrier(6)
+        workers = [context.Process(target=open_together, args=(self.temp.name, gate, 8)) for _ in range(6)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(60)
+        self.assertEqual([worker.exitcode for worker in workers], [0] * 6)
 
     def test_disconnected_rejects_a_replacement_database(self):
         from graft.gateway import disconnected

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from graft import __version__
+from graft import __version__, certificate, extras
 from tests.support import ExampleCase, graft
 
 
@@ -78,6 +78,45 @@ class Fresh(unittest.TestCase):
         self.assertIn("no models in graft.toml yet", out)
         code, out, _ = self.graft("log")
         self.assertIn("no rebase has run here yet", out)
+
+
+class CheckCertificate(unittest.TestCase):
+    def test_malformed_files_are_an_error_not_a_traceback(self):
+        shape = {"genome": {}, "source": {}, "target": {}, "graft": {}, "totals": {}, "passed": True, "digest": "x"}
+        bodies = {"a list": "[1]", "a wrong type": json.dumps({**shape, "totals": [1]}),
+                  "a field missing": '{"passed": true, "digest": 1}', "deep": "[" * 100_000 + "]" * 100_000,
+                  "a lone surrogate": json.dumps({**shape, "run": "\ud800"}),
+                  "a repeated key": '{"passed": false, "passed": true}'}
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, text in bodies.items():
+                with self.subTest(label):
+                    (Path(tmp) / "w.json").write_text(text)
+                    code, _, err = graft("check-certificate", "w.json", cwd=Path(tmp))
+                    self.assertEqual(code, 1)
+                    self.assertTrue(err.startswith("error: "), err)
+                    self.assertNotIn("Traceback", err)
+
+    def test_a_lone_surrogate_is_not_intact(self):
+        self.assertFalse(certificate.intact({"a": "\ud800", "digest": "x"}))
+
+
+class InstallHints(unittest.TestCase):
+    def test_studio_without_signing_prints_a_command_that_works(self):
+        from importlib import util
+        from unittest import mock
+        with mock.patch.object(util, "find_spec", side_effect=lambda name, find=util.find_spec: (
+                None if name == "cryptography" else find(name))):
+            code, _, err = graft("studio", cwd=Path.cwd())
+        self.assertEqual(code, 2)
+        self.assertIn(extras.install_hint("studio"), err)
+
+    def test_a_development_checkout_is_named(self):
+        from unittest import mock
+        with mock.patch.object(extras, "__version__", "0.10.0.dev1"):
+            hint = extras.install_hint("policy", "smt")
+        checkout = Path(extras.__file__).resolve().parent.parent
+        self.assertIn(f"cd {checkout} && ", hint)
+        self.assertIn("'.[policy,smt]'", hint)
 
 
 class Example(ExampleCase):

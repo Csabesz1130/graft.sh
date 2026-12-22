@@ -14,7 +14,6 @@ from __future__ import annotations
 import datetime
 import html
 import json
-import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -27,33 +26,33 @@ class ReportError(ValueError):
 
 
 def read(value: str, find_run: Callable[[str], Path] | None = None,
-         ) -> tuple[dict[str, Any], str, dict[str, Any] | None]:
+         ) -> tuple[dict[str, Any], str, dict[str, Any] | None, list[str]]:
     """The certificate named by a path (certificate.json, run folder, export bundle) or by a run in this project,
-    a short description of where it came from, and its signature (None when there is none)."""
+    a short description of where it came from, its signature (None when there is none), and why what came with it
+    is not what the certificate describes (empty when it is)."""
     path = Path(value)
     sig: dict[str, Any] | None = None
+    payload: list[str] = []
     try:
         if path.suffix == ".zip" and path.is_file():
-            with zipfile.ZipFile(path) as bundle:
-                cert = json.loads(bundle.read("certificate.json"))
-                if signing.NAME in bundle.namelist():
-                    loaded = json.loads(bundle.read(signing.NAME))
-                    sig = loaded if isinstance(loaded, dict) else {}
-        elif path.is_file() or path.is_dir():
-            cert_path = path / "certificate.json" if path.is_dir() else path
-            cert = json.loads(cert_path.read_text(encoding="utf-8"))
+            bundle = signing.read_bundle(path)
+            cert, sig, payload = bundle.cert, bundle.sig, bundle.problems
+        elif path.is_file() or path.is_dir() or find_run is not None:
+            folder = path if path.is_dir() else None if path.is_file() else find_run(value)
+            cert_path = folder / "certificate.json" if folder else path
+            cert = signing.load_json(cert_path.read_bytes())
             sig = signing.load_signature(cert_path.with_name(signing.NAME))
-        elif find_run is not None:
-            cert_path = find_run(value) / "certificate.json"
-            cert = json.loads(cert_path.read_text(encoding="utf-8"))
-            sig = signing.load_signature(cert_path.with_name(signing.NAME))
+            if folder and isinstance(cert, dict):
+                payload = signing.folder_check(folder, cert)[0]
         else:
             raise ReportError(f"{value}: no such file, and not in a graft project to look it up as a run")
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as err:
+    except (OSError, KeyError, ValueError, signing.SigningError) as err:
         raise ReportError(f"could not read a certificate from {value}: {err}") from None
     if not isinstance(cert, dict) or "totals" not in cert:
         raise ReportError(f"{value} is not a graft certificate")
-    return cert, value, sig
+    if not certificate.well_formed(cert):
+        raise ReportError(f"{value} is not a well-formed graft certificate (a field has the wrong type)")
+    return cert, value, sig, payload
 
 
 def _signature(cert: dict[str, Any], sig: dict[str, Any] | None, trusted: list[bytes]) -> tuple[bool, str]:
@@ -63,15 +62,16 @@ def _signature(cert: dict[str, Any], sig: dict[str, Any] | None, trusted: list[b
     found = [p for p in signing.problems(cert, sig, trusted) if "digest does not match" not in p]
     if found:
         return False, f"not trusted: {found[0]}"
-    return True, f"verified: {sig.get('key_id') if sig else ''}"
+    return True, f"verified: {signing.signer(sig)}"
 
 
 def column(cert: dict[str, Any], where: str, sig: dict[str, Any] | None = None,
-           trusted: list[bytes] | None = None) -> dict[str, Any]:
-    """What the report shows about one certificate. `trusted` holds the public keys to check its signature with.
+           trusted: list[bytes] | None = None, payload: list[str] | None = None) -> dict[str, Any]:
+    """What the report shows about one certificate. `trusted` holds the public keys to check its signature with,
+    `payload` why the files that came with it are not the ones it describes.
     A certificate whose fields have the wrong types is a ReportError, not a traceback."""
     try:
-        found = _column(cert, where, sig, trusted)
+        found = _column(cert, where, sig, trusted, list(payload or []))
         for _, _, value in ROWS:
             value(found)
         json.dumps(found)
@@ -83,7 +83,7 @@ def column(cert: dict[str, Any], where: str, sig: dict[str, Any] | None = None,
 
 
 def _column(cert: dict[str, Any], where: str, sig: dict[str, Any] | None,
-            trusted: list[bytes] | None) -> dict[str, Any]:
+            trusted: list[bytes] | None, payload: list[str]) -> dict[str, Any]:
     intact = certificate.intact(cert)
     signed, signature = _signature(cert, sig, list(trusted or []))
     totals = cert.get("totals") or {}
@@ -93,9 +93,10 @@ def _column(cert: dict[str, Any], where: str, sig: dict[str, Any] | None,
         "source": (cert.get("source") or {}).get("name"),
         "target": (cert.get("target") or {}).get("name"),
         "run": cert.get("run"),
-        "certified": bool(cert.get("passed")) and intact and (signed or not trusted),
+        "certified": bool(cert.get("passed")) and intact and not payload and (signed or not trusted),
         "passed": bool(cert.get("passed")),
         "intact": intact,
+        "payload_problems": payload,
         "signature_checked": bool(trusted),
         "signed": signed,
         "signature": signature,
@@ -109,6 +110,9 @@ def _column(cert: dict[str, Any], where: str, sig: dict[str, Any] | None,
         "episodes": None,
         "text_review": None,
     }
+    for name in ("source", "target", "run", "outcome", "graft", "genome", "started", "finished"):
+        if not isinstance(found[name], str | None):
+            raise TypeError(name)       # a list would only fail later, where columns are compared and printed
     card = cert.get("episodes")
     if card:
         keys = ("episodes", "unauthorized_actions", "resolved_pct", "deferred_pct", "over_blocked_pct", "blocked_pct")
@@ -195,11 +199,13 @@ def _cases(value: dict[str, Any]) -> str:
 
 ROWS: list[tuple[str, str, Callable[[dict[str, Any]], str]]] = [
     ("Certified", "Yes when the certificate says the rebase passed every gate with zero unauthorized actions, its "
-                  "digest still matches, and (with --key) a trusted key signed it. The digest has no key: it shows "
+                  "digest still matches, the files in its bundle or run folder are the ones it "
+                  "describes, and (with --key) a trusted key signed it. The digest has no key: it shows "
                   "an accidental edit, but anyone can edit a certificate and recompute it. \"yes (digest only)\" "
                   "means no signature was checked, so the page alone does not show that graft wrote the file.",
      lambda c: (("yes" if c["signature_checked"] else "yes (digest only)") if c["certified"] else
                 "no: the file was changed after graft wrote it" if not c["intact"] else
+                f"no: {c['payload_problems'][0]}" if c["payload_problems"] else
                 f"no: {c['signature']}" if c["signature_checked"] and not c["signed"] else
                 f"no ({c['outcome'] or 'did not pass'})")),
     ("Signature", "The certificate's signature (certificate.sig): verified against the public keys given with "

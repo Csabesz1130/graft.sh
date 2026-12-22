@@ -51,7 +51,10 @@ decision = gateway.call(request, business_key, message)
 ```
 
 This example assumes the operator has already configured the authority,
-provisioned the resource and installed the policy. Supply a separate bound
+provisioned the resource and installed the policy. `authenticate_service_request`
+stands for your own service. It resolves the user and signs the proposal with
+`graft.identity.sign_request`. [`graft/protect.py`](../graft/protect.py) does each of
+these steps in one process, without IFC. Supply a separate bound
 snapshot to each worker handling a session. The gateway's existing
 `resource`, `amount`, `unit` argument schema stays closed. If a resource
 represents an address change, bind its identifier to an immutable record

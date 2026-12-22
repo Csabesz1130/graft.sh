@@ -12,7 +12,7 @@ from graft import signing
 from graft.gateway import UnknownOutcome, validate_ack
 from graft.guard import digest
 from graft.ifc.receipt import pinned as check_public
-from graft.ledger import HELD, Budget, Conflict, Decision, identifier
+from graft.ledger import HELD, IN_FLIGHT_SECONDS, Budget, Conflict, Decision, identifier, integer
 
 from .model import Limits, Mandate, Quote, Subject
 
@@ -71,15 +71,15 @@ def _cycle(sql, tenant, payer, payee, cutoff):
     ) is not None
 
 
-def _price(ledger, sql, tenant, quote):
-    return ledger.fact(sql, tenant, "payguard_price", quote.endpoint)
+def _price(ledger, sql, tenant, endpoint):
+    return ledger.fact(sql, tenant, "payguard_price", endpoint)
 
 
-def _observe(ledger, sql, tenant, quote):
-    price = _price(ledger, sql, tenant, quote)
+def _observe(ledger, sql, tenant, endpoint, amount):
+    price = _price(ledger, sql, tenant, endpoint)
     # A sequence of smaller increases may not ratchet the baseline upward.
-    if price is None or quote.amount < price:
-        ledger.put(sql, tenant, "payguard_price", quote.endpoint, quote.amount)
+    if price is None or amount < price:
+        ledger.put(sql, tenant, "payguard_price", endpoint, amount)
 
 
 class _DuplicateReference(Conflict):
@@ -132,11 +132,26 @@ class PayGuard:
                 self.ifc.gate.pin(ledger, sql, self.policy_sha256, persist=True)
 
     def observe(self, quote):
-        """Operator-only price history seeding. An untrusted caller cannot choose or reset this floor."""
+        """Operator-only price history seeding. It can only lower the baseline."""
+        self._check_price(quote)
+        with self.ledger.atomic(self.tenant) as (sql, _):
+            _observe(self.ledger, sql, self.tenant, quote.endpoint, quote.amount)
+
+    def set_price_baseline(self, quote):
+        """Operator-only replacement, up or down, for example after a genuine price increase. Returns the old value."""
+        self._check_price(quote)
+        with self.ledger.atomic(self.tenant) as (sql, now):
+            old = _price(self.ledger, sql, self.tenant, quote.endpoint)
+            self.ledger.put(sql, self.tenant, "payguard_price", quote.endpoint, quote.amount)
+            # There is no transaction, so the event carries the endpoint digest in its place.
+            self.ledger._event(
+                sql, self.tenant, now, quote.endpoint, "PRICE_BASELINE", f"from={old} to={quote.amount}",
+            )
+        return old
+
+    def _check_price(self, quote):
         if not isinstance(quote, Quote) or quote.currency != self.limits.currency:
             raise ValueError("unexpected quote or currency")
-        with self.ledger.atomic(self.tenant) as (sql, _):
-            _observe(self.ledger, sql, self.tenant, quote)
 
     def _flow(self, sql, now, subject, product, arguments, *, probe=False):
         if self.ifc is None:
@@ -240,7 +255,7 @@ class PayGuard:
                 tenant, product,
             ):
                 return "reconciliation_required"
-            baseline = _price(ledger, sql, tenant, quote)
+            baseline = _price(ledger, sql, tenant, quote.endpoint)
             if baseline is not None and quote.amount > self.limits.price_factor * baseline:
                 return "price_spike"
             task_used = int(sql.one(
@@ -256,6 +271,8 @@ class PayGuard:
                 key, task, task_used, baseline, context["mandate_sha256"], context["ifc_sha256"], now,
             ])
             snapshot["authorized_at"] = now
+            # Settlement, possibly by an operator much later, needs the endpoint to record the price paid.
+            snapshot["endpoint"] = quote.endpoint
             return ""
 
         def claim(sql, tx):
@@ -263,7 +280,6 @@ class PayGuard:
                 "INSERT INTO graft_payment VALUES (?,?,?,?,?,?,?)",
                 tenant, tx, task, product, subject.agent, quote.payee, challenge,
             )
-            _observe(ledger, sql, tenant, quote)
 
         try:
             decision = ledger.reserve(
@@ -296,6 +312,9 @@ class PayGuard:
                     if self.ledger.fact(sql, self.tenant, "payguard_reference", key):
                         raise _DuplicateReference
                     self.ledger.put(sql, self.tenant, "payguard_reference", key, decision.tx)
+                    # Only a price that was paid is history. Rows from older versions recorded it at dispatch.
+                    if state == "CONFIRMED" and "endpoint" in context:
+                        _observe(self.ledger, sql, self.tenant, context["endpoint"], amount)
 
                 return self.ledger.transition(
                     self.tenant, decision.tx, state, expected=decision.version, proof=ack, on_change=record,
@@ -307,7 +326,7 @@ class PayGuard:
             except (TypeError, ValueError, RecursionError, OverflowError):
                 pass
         if decision.status == "DISPATCHED":
-            return self.ledger.uncertain(self.tenant, decision.tx, expected=decision.version)
+            return self.ledger.uncertain(self.tenant, decision.tx, expected=decision.version, proof=ack)
         return decision
 
     def _finish(self, decision, quote, ack):
@@ -330,9 +349,13 @@ class PayGuard:
             ack = None
         return self._finish(decision, quote, ack)
 
-    def reconcile(self, tx, lookup):
-        """Trusted operator lookup only. Never resubmit the original credential."""
-        with self.ledger.atomic(self.tenant) as (sql, _):
+    def reconcile(self, tx, lookup, *, min_age=IN_FLIGHT_SECONDS):
+        """Trusted operator lookup only. Never resubmit the original credential.
+
+        A payment sent less than min_age seconds ago may still arrive, so only a confirmation can settle it.
+        """
+        integer(min_age)
+        with self.ledger.atomic(self.tenant) as (sql, now):
             row = self.ledger._get(sql, self.tenant, identifier(tx))
             context = json.loads(row["context"])
             if (
@@ -342,8 +365,11 @@ class PayGuard:
             ):
                 raise Conflict("no matching unresolved payment")
             decision = Decision(tx, row["status"], row["reason"], row["version"])
+            in_flight = self.ledger._in_flight(sql, self.tenant, tx, now, min_age)
         try:
             ack = lookup(tx)
         except Exception:
             ack = None
+        if in_flight and validate_ack(ack, tx, row["amount"]) == "FAILED":
+            raise Conflict("request may still be in flight")
         return self._settle(decision, row["amount"], ack)

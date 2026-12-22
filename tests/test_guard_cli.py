@@ -2,6 +2,7 @@
 
 import base64
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -19,7 +20,21 @@ class CliTest(unittest.TestCase):
             "wrap", "--sandbox", BILLING + "/sandbox.py:BillingDesk", BILLING + "/shadow.jsonl", cwd=ROOT
         )
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out), {"sessions": 2, "calls": 3, "violations": 2, "attempted_usd_cents": 17500})
+        self.assertEqual(json.loads(out), {"sessions": 2, "calls": 3, "violations": 2, "attempted_usd_cents": 17500,
+                                           "unpriced_violations": 0})
+
+    def test_sandbox_mistakes_are_named(self):
+        with tempfile.TemporaryDirectory() as work:
+            box = Path(work) / "box.py"
+            box.write_text("class NoRules:\n    tools = []\n    def __init__(self, state): self.state = state\n"
+                           "    def call(self, name, args): return {}\n")
+            log = Path(work) / "log.jsonl"
+            log.write_text((ROOT / BILLING / "shadow.jsonl").read_text().replace('"invoices"', '"invoice"'))
+            self.assertEqual(graft("wrap", "--sandbox", f"{box}:NoRules", str(log), cwd=ROOT),
+                             (2, "", "error: NoRules needs preconditions, see docs/guard.md\n"))
+            code, out, err = graft("wrap", "--sandbox", BILLING + "/sandbox.py:BillingDesk", str(log), cwd=ROOT)
+        self.assertEqual((code, json.loads(out)["violations"]), (0, 3))
+        self.assertIn("raised an exception on 1 call(s) to refund_invoice: ToolFailure: no invoice 'A'", err)
 
     def test_verify(self):
         for role, expected in (("reader", 1), ("writer", 0)):

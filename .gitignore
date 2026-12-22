@@ -20,3 +20,8 @@ build/
 
 # rebase runs: evaluations, trained adapters, certificates
 .graft/
+
+# written by examples/protect-your-tool/app.py
+/examples/protect-your-tool/refunds.sqlite*
+/examples/protect-your-tool/provider.json
+/examples/protect-your-tool/graft.log

@@ -53,6 +53,21 @@ class Review(unittest.TestCase):
         with patch("graft.simulation.disposable_postgres", side_effect=AssertionError):
             self.assertEqual(invoke("simulate", "billing", "--experiment", "race", "--policy", "draft")[0], 2)
 
+    def test_a_policy_for_another_tool_names_what_the_scenario_calls(self):
+        data = json.loads((POLICIES / "baseline.json").read_bytes())
+        data["rules"] = {"refund_order": data["rules"]["refund"]}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "policy.json"
+            path.write_text(json.dumps(data))
+            code, out, err = invoke("simulate", "billing", "--policy", path)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("calls refund in USD.cent, this policy has refund_order in USD.cent", err)
+
+    def test_a_missing_extra_names_a_command_that_works(self):
+        with patch("graft.simulation.run", side_effect=ImportError):
+            self.assertIn("'.[sign]'", invoke("simulate", "billing")[2])
+            self.assertIn("'.[sign,postgres]'", invoke("simulate", "billing", "--postgres")[2])
+
     def test_currency_formatting_uses_integer_minor_units(self):
         self.assertEqual(simulation.amount(110_005, "EUR.cent"), "€1,100.05")
         self.assertEqual(simulation.amount(1, "USD.micro"), "$0.000001")

@@ -14,7 +14,7 @@ from graft import obligations as lifecycle
 from graft.guard import canonical, digest
 from graft.identity import Authority, Authorization
 from graft.ifc import Bound, required
-from graft.ledger import Conflict, Ledger, identifier, integer
+from graft.ledger import IN_FLIGHT_SECONDS, Conflict, Ledger, identifier, integer
 from graft.policy import strict_json
 
 MODES = ("shadow", "enforce", "enforce+receipt", "replay", "simulate", "approval-required")
@@ -390,13 +390,18 @@ class Gateway:
             self.ledger.put(sql, tenant, "resource", context["resource"], record)
 
         if status == "UNKNOWN":
-            return self.ledger.uncertain(tenant, tx, expected=version, on_change=finish)
+            return self.ledger.uncertain(tenant, tx, expected=version, on_change=finish, proof=reply)
         return self.ledger.transition(
             tenant, tx, status, expected=version, proof=reply, on_change=finish
         )
 
-    def reconcile(self, request, tx, lookup):
-        """Caller is the service operator. lookup is a trusted integration, never a tool argument."""
+    def reconcile(self, request, tx, lookup, *, min_age=IN_FLIGHT_SECONDS):
+        """Caller is the service operator. lookup is a trusted integration, never a tool argument.
+
+        A request sent less than min_age seconds ago may still be on its way to the provider, also after a
+        timeout, so only a confirmation can settle it. Set min_age above the longest time one can take.
+        """
+        integer(min_age)
         if self.mode in (*OFFLINE, "shadow"):
             raise PermissionError("disconnected mode")
         principal, consume = self._authenticate(request, "reconcile", {"tx": tx})
@@ -411,12 +416,15 @@ class Gateway:
                 raise Conflict("not reconcilable")
             record = self._read(sql, tenant, json.loads(row["context"])["resource"])
             principal.require_account(record["account"])
+            in_flight = self.ledger._in_flight(sql, tenant, tx, now, min_age)
         try:
             reply = lookup(tenant, tx)
         except Exception:
             reply = None
         rule = self.policy.rules[json.loads(row["context"])["tool"]]
         state = validate_ack(reply, tx, row["amount"], rule.postconditions)
+        if in_flight and state != "CONFIRMED":
+            raise Conflict("request may still be in flight")
         if state == "UNKNOWN":
             if row["status"] == "DISPATCHED":
                 self._settle(tenant, tx, row["version"], "UNKNOWN", None)

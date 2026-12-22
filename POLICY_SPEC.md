@@ -6,7 +6,8 @@ It rejects unknown keys, duplicate members, floats in numeric slots, booleans in
 and inconsistent bounds. It computes a SHA-256 digest of compact UTF-8 JSON
 with sorted keys. The declarative mode does not load Python from the policy.
 
-The CLI chooses YAML for `.yaml` and `.yml`. Install `graft-sh[policy,smt]` to use YAML and Z3.
+The CLI chooses YAML for `.yaml` and `.yml`. YAML and Z3 are optional. From a checkout, add them with
+`python3 -m pip install '.[policy,smt]'`.
 All policy files have a 256 KiB UTF-8 limit. YAML supports a single document with scalar keys, lists,
 maps, lowercase booleans and plain decimal integers. Numeric strings, timestamps, `yes`, and `on`
 remain strings. Merges, tags, anchors, aliases, more than 32 collection levels and more than 16,384
@@ -24,9 +25,16 @@ compiler enforces cross-field conditions beyond the shape checks in the JSON sch
 | facts, postconditions | Exact boolean prerequisites on trusted resource state and facts on provider confirmation |
 | review, approval_above, cumulative_approval_above | Mandatory human review, per-call threshold and shared exposure threshold |
 | max_age, prohibited | Inclusive maximum resource age in seconds and forbidden source states |
-| requires, fulfills | Verified dependency names and one exact quantity obligation to claim |
+| requires, fulfills | Verified dependency names and one exact quantity obligation to claim. A rule without `fulfills` allows repeats, see below |
 | rolling_60, lifetime | Optional additional account caps on the named tool. Both count exposure across tools in the same budget, including unresolved holds regardless of age. |
 | taint_step_up | Require a verified IFC snapshot and action-bound post-read approval for untrusted context, even on a low-risk tool. |
+
+**Without `fulfills`, the same order can be paid again.** A business key stops one request from running twice. It does
+not stop a second request for the same resource under a new key. With `fulfills`, the resource carries one obligation
+with an exact amount, and a second claim is denied with `entitlement_unavailable`. Without it, only the account caps
+limit repeats. `graft policy validate` accepts such a rule and lists it under `warnings`, and `graft explain` says so.
+Leave `fulfills` out only when repeats are intended, or when every caller derives the business key from the thing
+that may happen once, as [`graft.protect`](examples/protect-your-tool/README.md) asks for.
 
 [SymGrad](docs/symgrad.md) learns tightening overlays from labelled traces. Its proof
 applies to the overlay on a fixed prefix, including positive splits of the proposed amount.
@@ -39,6 +47,27 @@ The runtime rejects tenant mismatches, self approval, duplicate claims and closu
 The compiler rejects repeated dependencies, direct self-dependencies and internal cycles with no
 alternative producer. Names without an internal producer require external verification. The graph
 check does not guarantee that real service credentials or facts can satisfy every prerequisite.
+
+## Try a policy on one request
+
+```sh
+graft policy validate examples/refund-policy.yaml
+graft explain examples/refund-policy.yaml --tool refund --scenario examples/refund-scenario.json
+```
+
+[`refund-scenario.json`](examples/refund-scenario.json) describes one proposed call. The outcome is `confirmed`,
+because the scenario includes an approval. Set `approved` to false and it becomes `approval_required`. Copy the file
+to try your own tool.
+
+| Scenario field | Meaning |
+|---|---|
+| amount, used | This call and what the account already used, in the policy's unit |
+| role, state, age, facts | The service role, and the resource's state, age in seconds and trusted facts |
+| approved, fulfilled, eligible | Whether an independent approval exists, verified prerequisites and claimable obligations |
+| provider | Facts on the provider's confirmation, compared with `postconditions` |
+
+`graft simulate billing --policy FILE` runs the full gateway, but only with that scenario's own tool and unit.
+To compare a policy with decisions people have reviewed, use [`graft audit-policy`](docs/policy-audit.md).
 
 ## Change control
 
@@ -54,7 +83,8 @@ Migration accepts a replacement rules map, limit or window, increments the versi
 plus a semantic diff. Review it offline. A deployed resource is pinned by digest. Drain outstanding
 transactions before changing policy. The ledger refuses silent changes of unit, cap or window on an
 existing budget. Live migration and rollback across versions require an operator procedure that preserves
-historical exposure and an independently stored policy registry.
+historical exposure and an independently stored policy registry. No such procedure or tool ships with
+Graft.
 
 ## Counterexamples and bounded verification
 

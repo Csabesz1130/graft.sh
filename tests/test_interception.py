@@ -107,6 +107,24 @@ class Interception(unittest.TestCase):
         self.assertEqual(apply(request=req, key=key, **message["arguments"])["status"], "CONFIRMED")
         self.assertEqual(len(called), 1)
 
+    def test_next_step_matches_the_decision(self):
+        def ask(key, **kw):
+            code, result = bridge.rest(self.fx.gateway, rest_request(self.fx, key=key, **kw))
+            return code, result["status"], result["next"].split(".")[0]
+
+        self.fx.provision("unpaid", paid=False)
+        self.assertEqual(ask("a", resource="unpaid"), (403, "DENIED", "This request is refused"))
+        self.assertEqual(ask("b", amount=1), (403, "DENIED", "Review the outstanding obligation"))
+        self.fx.gateway.provider = lambda tenant, tx, tool, args: {
+            "transaction": tx, "amount": args["amount"], "outcome": "not_applied", "authoritative": True,
+            "reference": "refused",
+        }
+        self.assertEqual(ask("c"), (403, "FAILED", "The provider did not apply it"))
+        self.fx.gateway.provider = lambda *_: None
+        pending = "Reconcile the current request before proposing another"
+        self.assertEqual(ask("d"), (409, "RECONCILIATION_REQUIRED", pending))
+        self.assertEqual(ask("e"), (403, "DENIED", pending), "the case is still held by the earlier request")
+
     def test_forged_mcp_metadata(self):
         for name in ("tenant", "service", "approver", "agent"):
             row = self.fx.rpc()

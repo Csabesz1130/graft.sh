@@ -6,13 +6,15 @@ import http.client
 import importlib.util
 import io
 import json
+import socket
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from http.server import HTTPServer
 from importlib.resources import files
 from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
 from graft import evidence, policy
 from graft.bridge import rpc
@@ -22,7 +24,7 @@ from graft.guard import canonical
 from graft.identity import Request, sign_request
 from graft.ledger import Conflict, Ledger
 from graft.showcase import PACKS, FictionalService, isolated, run_case
-from graft.studio import ASSETS, Handler
+from graft.studio import ASSETS, Handler, local
 
 
 class Compiler(unittest.TestCase):
@@ -258,7 +260,7 @@ class Studio(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
-        cls.server = HTTPServer(("127.0.0.1", 0), QuietHandler)
+        cls.server = local(QuietHandler)
         cls.addClassCleanup(cls.server.server_close)
         worker = Thread(target=cls.server.serve_forever, kwargs={"poll_interval": 0.02})
         worker.start()
@@ -280,6 +282,12 @@ class Studio(unittest.TestCase):
             return json.loads(raw) if response.headers.get_content_type() == "application/json" else raw
         finally:
             conn.close()
+
+    def test_idle_connections_do_not_block_the_page(self):
+        with socket.create_connection(self.server.server_address), socket.create_connection(self.server.server_address):
+            started = time.monotonic()
+            self.request("/")
+        self.assertLess(time.monotonic() - started, 2.5, "each idle connection waits 5 seconds for a request")
 
     def test_packaged_web_assets(self):
         bundled = {f.name for f in files("graft").joinpath("web").iterdir() if f.is_file()}
@@ -447,14 +455,76 @@ class Studio(unittest.TestCase):
         self.assertFalse(self.store("verify", json.dumps(shop["records"][2]))["valid"], "keys belong to one shop")
 
     @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_store_ledger_refuses_a_second_order_for_one_approval(self):
+        from graft.store import Store
+
+        shop = Store()
+        shop.approve(5000)
+        used = shop.approval
+        self.assertEqual(shop.buy()["status"], "CONFIRMED")
+        shop.approval = used
+        self.assertEqual(shop.buy()["reason"], "spent_challenge")
+        self.assertEqual(shop.charges, 1)
+        shop.approve(5000)
+        self.assertNotEqual(shop.approval, used)
+        self.assertEqual(shop.buy()["status"], "CONFIRMED")
+        for record in shop.records:
+            self.assertTrue(shop.verify(json.dumps(record))["valid"])
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_store_reports_an_unclear_charge_as_unknown(self):
+        from graft.store import Store
+
+        def lost(tx, quote):
+            raise TimeoutError
+
+        def failed(tx, quote):
+            return {"transaction": tx, "amount": quote.amount, "outcome": "not_applied", "authoritative": True,
+                    "reference": "none"}
+
+        for charge, status in ((lost, "RECONCILIATION_REQUIRED"), (failed, "FAILED")):
+            with self.subTest(status):
+                shop = Store()
+                shop._charge = charge
+                shop.approve(5000)
+                self.assertEqual(shop.buy()["status"], status)
+                (record,) = shop.records
+                self.assertNotIn("refusal", record)
+                self.assertIsNone(shop.view()["approved"], "the approval is used up")
+                self.assertTrue(shop.verify(json.dumps(record))["valid"])
+                self.assertFalse(shop.verify(json.dumps({**record, "status": "CONFIRMED"}))["valid"])
+                self.assertFalse(shop.verify(json.dumps({**record, "receipts": record["receipts"][:1]}))["valid"])
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
+    def test_store_stops_showing_an_expired_approval(self):
+        from graft.store import Store
+
+        shop = Store()
+        shop.approve(5000)
+        self.assertEqual(shop.view()["approved"], 5000)
+        with patch("time.time", return_value=time.time() + 3601):
+            self.assertIsNone(shop.view()["approved"])
+            self.assertIsNone(shop.view()["expires"])
+            self.assertEqual(shop.buy()["reason"], "mandate_inactive")
+            self.assertTrue(shop.verify(json.dumps(shop.records[0]))["valid"])
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install the sign extra")
     def test_store_rejects_changed_records(self):
         self.store("reset")
+        self.store("approve", "90000")
+        self.store("price", "100000")
+        self.store("buy")
         self.store("approve", "5000")
         self.store("price", "7900")
         self.store("buy")
         self.store("price", "4800")
         self.store("buy")
-        refused, paid = self.store("view")["records"]
+        larger, refused, paid = self.store("view")["records"]
+        # The same bytes, spelled with different unused bits in the last base64 character.
+        sig = refused["refusal"]["signature"]
+        respelled = sig[:-3] + chr(ord(sig[-3]) + 1) + "=="
+        for record in (larger, refused, paid):
+            self.assertTrue(self.store("verify", json.dumps(record))["valid"])
 
         def changed(record, *path, value):
             copy = json.loads(json.dumps(record))
@@ -469,15 +539,25 @@ class Studio(unittest.TestCase):
             "refusal reason": changed(refused, "refusal", "body", "reason", value="price_spike"),
             "refused order": changed(refused, "order", value="order-9"),
             "refused approval": changed(refused, "approval", value=None),
+            "refused other approval": changed(refused, "approval", value=larger["approval"]),
+            "refused note": changed(refused, "note", value="customer agreed"),
+            "refusal note": changed(refused, "refusal", "note", value="customer agreed"),
+            "refusal signature spelling": changed(refused, "refusal", "signature", value=respelled),
             "refused status": changed(refused, "status", value="CONFIRMED"),
             "paid amount": changed(paid, "quote", "amount", value=1),
             "paid limit": changed(paid, "approval", "body", "constraints", 2, "maximum_micros", value=90_000_000),
+            "paid other approval": changed(paid, "approval", value=larger["approval"]),
+            "paid refunded": changed(paid, "refunded", value=True),
+            "paid and refused": changed(paid, "refusal", value=refused["refusal"]),
+            "paid term left out": {**paid, "quote": {k: v for k, v in paid["quote"].items() if k != "tool"}},
             "paid order": changed(paid, "order", value="order-9"),
             "paid receipts": changed(paid, "receipts", value=paid["receipts"][:1]),
             "paid outcome": changed(paid, "receipts", 1, "body", "status", value="FAILED"),
         }.items():
             with self.subTest(name):
                 self.assertFalse(self.store("verify", json.dumps(record))["valid"])
+        added = self.store("verify", json.dumps({**paid, "refunded": True}))["checks"]
+        self.assertEqual([name for name, ok in added.items() if not ok], ["fields"])
         for junk in ("", "[]", "{}", "null", '{"quote":1}'):
             self.assertFalse(self.store("verify", junk)["valid"])
 
@@ -490,8 +570,6 @@ class Studio(unittest.TestCase):
         self.request("/store", {"action": "buy", "value": "", "price": "1"}, status=400)
 
     def test_cli_selects_the_local_studio(self):
-        from unittest.mock import patch
-
         from graft import cli
 
         with patch("graft.studio.serve", return_value=0) as serve:

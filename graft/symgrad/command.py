@@ -8,6 +8,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from graft.extras import install_hint
 from graft.guard import canonical, digest
 from graft.policy import read_policy
 from graft.symgrad.patch import allows, apply_patch
@@ -84,7 +85,7 @@ def command(args):
         print(json.dumps({"directory": str(args.out), "files": sorted(files), **proof}, sort_keys=True))
         return int(proof["regressions"] > 0)
     except ImportError:
-        print("graft harden needs z3-solver. Install graft-sh[smt] and graft-sh[policy] for YAML.", file=sys.stderr)
+        print(f"graft harden needs Z3, and PyYAML for YAML files: {install_hint('smt', 'policy')}", file=sys.stderr)
         return 2
     except (ValueError, KeyError, TypeError, OSError, ArithmeticError, RecursionError) as error:
         print(f"hardening failed: {error}", file=sys.stderr)

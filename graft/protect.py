@@ -1,0 +1,468 @@
+"""Put one Python function that moves money or changes an account behind the gateway, in one process.
+
+    from pathlib import Path
+    from graft.protect import protect
+
+    HERE = Path(__file__).resolve().parent
+
+    @protect(policy=HERE / "policy.json", ledger=HERE / "refunds.sqlite", key="order_id",
+             amount="amount_cents", account=customer_of, case=look_up_order)
+    def refund_order(order_id: str, amount_cents: int, idempotency_key: str = "") -> dict:
+        reply = provider.refund(order_id, amount_cents, idempotency_key=idempotency_key)
+        return {"outcome": "confirmed", "reference": reply.id, "amount": reply.amount}
+
+The result keeps the function's name, signature and docstring, so an agent framework can register it as a tool.
+Every check is the gateway's own: policy, account limits, reservation, dispatch record and reconciliation. This
+module supplies the credentials, the order record and the business key that a service would otherwise supply.
+
+What it does not protect against:
+
+- An agent that can reach the provider another way, for example with the provider's API key and a shell, or a
+  second tool that is not wrapped. Only calls through the returned function are checked.
+- A lookup, a `case` function or a provider reply that is wrong. graft records what they say and believes them.
+- Code in the same process. That process holds both the caller's and the policy owner's keys, so separation of
+  duties is a convention here. Anything that can import your module can also open the ledger file. Run a
+  `graft.gateway.Gateway` in its own service when the agent's code is not trusted.
+- A lost or restored ledger. Business keys are remembered there and nowhere else.
+"""
+
+from __future__ import annotations
+
+import copy
+import functools
+import inspect
+import json
+import logging
+import os
+import secrets
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+from graft import signing
+from graft.gateway import Gateway, UnknownOutcome, validate_ack
+from graft.guard import canonical, digest
+from graft.identity import Authority, PolicyGrant, Principal, sign_request
+from graft.ledger import HELD, IN_FLIGHT_SECONDS, Conflict, Ledger, identifier, integer
+from graft.policy import compile_policy, read_policy
+
+TENANT, OWNER, SERVICE = "protected-tool", "policy-owner", "graft-protect"
+IDEMPOTENCY = "idempotency_key"
+OPEN = "reconcile_before_retry"
+LATE = "confirmed_after_failed"
+log = logging.getLogger(__name__)
+
+
+def protect(fn=None, /, *, policy, ledger, key, amount, account, case=None, ignore=(), keys=None):
+    """Return `fn` with every call checked, recorded and never sent twice for one business key.
+
+    policy   path of a graft-policy/1 file with a rule named after the function
+    ledger   path of the SQLite ledger, created with owner-only permissions. Share it between workers on one host.
+             Use an absolute path: a relative one in another working directory is a new, empty ledger
+    key      names the thing that may happen once, such as the order. Never a request ID, a ticket or a time
+    amount   whole number in the policy's unit
+    account  whose cumulative limit the amount counts against. Look it up rather than let the agent choose it
+    case     looks up the trusted facts, given the arguments. Required when the rule checks any: returns a dict
+             with the fields the rule needs from facts, state, created and owed. Never fill it from model text
+    ignore   arguments that do not change the action, such as a request ID or a free-text reason
+    keys     directory for two Ed25519 keys, created with owner-only permissions. Outcomes are then signed and
+             `export()` writes them for `graft verify-chain`. Needs the `sign` extra
+
+    `key`, `amount` and `account` are the name of an argument, or a function of the arguments as a dict.
+
+    `fn` returns {"outcome": "confirmed", "reference": ..., "amount": ...} or {"outcome": "declined",
+    "reference": ...}. Return "declined" only when the provider says it did not and will not act. Anything else,
+    an exception or a timeout leaves the outcome unknown. `fn` needs its own network timeout. If it has a
+    parameter called `idempotency_key`, graft supplies the value and ignores one sent by the caller. In `**kwargs`
+    graft replaces a value the caller sent, and adds none when there is none.
+
+    The returned function answers with a dict of status, reason, key, transaction, reference and replay. Annotate
+    `fn` with `-> dict`. It also has `unresolved()`, `reconcile(lookup)`, `conflicts()`, `allow_retry(key)` and
+    `export(folder)` for the operator. Do not register those as tools.
+    """
+    if fn is None:
+        return functools.partial(protect, policy=policy, ledger=ledger, key=key, amount=amount, account=account,
+                                 case=case, ignore=ignore, keys=keys)
+    tool = _Protected(fn, policy, ledger, {"key": key, "amount": amount, "account": account}, case, ignore, keys)
+
+    @functools.wraps(fn)
+    def protected(*args, **kwargs):
+        return tool.call(args, kwargs)
+
+    for name in ("unresolved", "reconcile", "conflicts", "allow_retry", "export"):
+        setattr(protected, name, getattr(tool, name))
+    return protected
+
+
+def _signer(folder):
+    from graft.evidence import Signer
+
+    folder = Path(folder)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _warn_if_shared(folder, 0o022)
+    paths = [folder / "authorization.pem", folder / "execution.pem"]
+    for path in paths:
+        public = path.with_suffix(".pub")
+        orphan = public.exists()    # read before the private key, because another worker creates that one first
+        if path.exists():
+            continue
+        if orphan:
+            raise signing.SigningError(f"{public} has no private key beside it. Restore {path.name} or move it away")
+        with tempfile.TemporaryDirectory(dir=folder) as made:
+            new = Path(made) / path.name
+            signing.keygen(new)
+            try:
+                os.link(new, path)  # complete or absent, never replaced
+            except FileExistsError:
+                continue            # a worker started at the same moment was first, use its key
+            os.link(new.with_suffix(".pub"), public)
+    return Signer.load(*paths)
+
+
+def _warn_if_shared(path, bits):
+    if os.name == "posix" and (mode := path.stat().st_mode & 0o777) & bits:
+        log.warning("%s is open to other users of this machine (mode %03o)", path, mode)
+
+
+def _not_ordinary(fn):
+    checks = (inspect.iscoroutinefunction, inspect.isgeneratorfunction, inspect.isasyncgenfunction)
+    # An async function can hide under a decorator or in an object's __call__. It would return without running.
+    layers = [layer for f in (fn, inspect.unwrap(fn)) for layer in (f, f.__call__)]
+    return any(check(layer) for check in checks for layer in layers)
+
+
+def _load(path):
+    try:
+        return compile_policy(read_policy(Path(path)))
+    except ImportError as exc:
+        from graft.extras import install_hint
+
+        raise ImportError(f"a YAML policy needs PyYAML: {install_hint('policy')}") from exc
+
+
+class _Protected:
+    def __init__(self, fn, policy, ledger, sources, case, ignore, keys):
+        if _not_ordinary(fn):
+            raise TypeError("protect() takes an ordinary function, not an async function or a generator. Write a "
+                            "synchronous one, and call it from async code with asyncio.to_thread")
+        self.fn, self.sources, self.case, self.ignore = fn, sources, case, frozenset(ignore)
+        self.tool, self.signature = fn.__name__, inspect.signature(fn)
+        self.policy = _load(policy)
+        self.rule = self.policy.rules.get(self.tool)
+        if self.rule is None:
+            raise ValueError(f"the policy has no rule named {self.tool}, it has {', '.join(self.policy.rules)}")
+        if self.rule.review or self.rule.requires or self.rule.taint_step_up:
+            raise ValueError("review, requires and taint_step_up need graft.gateway, protect() cannot satisfy them")
+        self.needs = {name for name, used in (
+            ("facts", self.rule.facts), ("state", self.rule.prohibited),
+            ("created", self.rule.max_age is not None), ("owed", self.rule.fulfills),
+        ) if used}
+        if self.needs and case is None:
+            raise ValueError(f"the rule for {self.tool} checks {', '.join(sorted(self.needs))}, pass case=")
+        params = self.signature.parameters
+        self.extra = next((name for name, p in params.items() if p.kind is p.VAR_KEYWORD), None)
+        named = {source for source in sources.values() if isinstance(source, str)}
+        if missing := (named | self.ignore) - params.keys():
+            if self.extra is None:
+                raise ValueError(f"{self.tool} has no argument named {', '.join(sorted(missing))}")
+        if hidden := named & (self.ignore | {IDEMPOTENCY}):
+            raise ValueError(f"key, amount and account cannot come from the ignored {', '.join(sorted(hidden))}")
+        self.secrets = {kid: secrets.token_bytes(32) for kid in ("intake", "caller", "operator")}
+        signer = _signer(keys) if keys is not None else None
+        self.mode = "enforce+receipt" if signer else "enforce"
+        self.ledger = Ledger(ledger, signer=signer)
+        if not self.ledger.db.postgres:
+            _warn_if_shared(Path(self.ledger.db.target), 0o077)
+        with self.ledger.atomic(TENANT) as (sql, _):
+            pinned = self.ledger.fact(sql, TENANT, "policy", self.policy.name)
+            # Limits count per policy ID, so a renamed policy would start every account again from zero.
+            prefix = self.tool + "/"
+            other = sql.one(
+                "SELECT tx FROM graft_tx WHERE tenant=? AND substr(idem,1,?)=? AND context NOT LIKE ? LIMIT 1",
+                TENANT, len(prefix), prefix, f'%"policy_sha256":"{self.policy.sha256}"%',
+            )
+        if other or pinned and pinned != [OWNER, self.policy.version, self.policy.sha256]:
+            raise ValueError(f"policy {self.policy.name} differs from the one this ledger was created with. Restore "
+                             "that file. graft cannot migrate a ledger with history yet, see POLICY_SPEC.md")
+
+    def _bind(self, args, kwargs):
+        try:
+            bound = self.signature.bind(*args, **kwargs)
+        except TypeError:
+            if IDEMPOTENCY not in self.signature.parameters:
+                raise
+            # The caller may leave out a required idempotency key, because graft supplies it.
+            bound = self.signature.bind(*args, **{**kwargs, IDEMPOTENCY: ""})
+        bound.apply_defaults()
+        extra = bound.arguments.get(self.extra, {})
+        if clash := extra.keys() & (bound.arguments.keys() - {self.extra}):
+            # Possible with positional-only parameters. The checks would read one value and the provider the other.
+            raise TypeError(f"{self.tool} got two values for {', '.join(sorted(clash))}")
+        named = {}
+        try:
+            # The provider gets a copy as well, so nothing that changes an argument later can change the action.
+            for values in (bound.arguments, extra):
+                for name, value in values.items():
+                    if value is not extra and name != IDEMPOTENCY and name not in self.ignore:
+                        named[name] = values[name] = copy.deepcopy(value)
+            return bound, json.loads(canonical(named))
+        except (TypeError, ValueError, copy.Error) as exc:
+            raise TypeError(f"{self.tool} takes only JSON values, exclude others with ignore=") from exc
+
+    def _pick(self, name, args):
+        source = self.sources[name]
+        if isinstance(source, str) and source not in args:
+            raise TypeError(f"{self.tool} needs the argument {source}")
+        value = args[source] if isinstance(source, str) else source(dict(args))
+        if not isinstance(source, str) and value != source(dict(args)):
+            raise ValueError(f"{name} must depend on the arguments only, it changed between two reads")
+        try:
+            if name == "amount":
+                return integer(value)
+            return self._name(value)
+        except ValueError as exc:
+            expected = (f"a positive whole number of {self.policy.unit}" if name == "amount"
+                        else "1 to 160 letters, digits or . _ : / -")
+            raise ValueError(f"{name} must be {expected}") from exc
+
+    @staticmethod
+    def _name(value):
+        return identifier(str(value) if type(value) is int else value)
+
+    def _slot(self, sql, key):
+        attempt = self.ledger.fact(sql, TENANT, "protect-attempt", f"{self.tool}/{key}", 1)
+        return f"{self.tool}/{key}/{attempt}"
+
+    def _idempotency(self, slot):
+        # Derived, not random: a provider can still recognize the action if this ledger is lost.
+        return digest(["graft-protect/1", self.policy.name, slot])[:32]
+
+    @staticmethod
+    def _row(sql, slot):
+        return sql.one("SELECT * FROM graft_tx WHERE tenant=? AND idem=?", TENANT, slot)
+
+    @staticmethod
+    def _answer(key, status, reason="", transaction=None, reference=None, replay=False):
+        return {"status": status, "reason": reason, "key": key, "transaction": transaction,
+                "reference": reference, "replay": replay}
+
+    def _late(self, sql, key):
+        """The conflict record of any attempt for this key that was paid after graft recorded FAILED."""
+        if not (late := {row["tx"]: row for row in self.ledger._conflicts(sql, TENANT)}):
+            return None
+        last = int(self._slot(sql, key).rpartition("/")[2])
+        rows = (self._row(sql, f"{self.tool}/{key}/{attempt}") for attempt in range(1, last + 1))
+        return next((late[row["tx"]] for row in rows if row and row["tx"] in late), None)
+
+    def _recorded(self, key, slot, intent=None, *, replay=True):
+        with self.ledger.atomic(TENANT) as (sql, _):
+            if late := self._late(sql, key):
+                return self._answer(key, "UNKNOWN", LATE, late["tx"], late["reference"], replay)
+            row = self._row(sql, slot)
+            if row is None:
+                return None
+            if intent and not json.loads(row["context"])["resource"].startswith(intent + "/"):
+                return self._answer(key, "DENIED", "key_already_bound")
+            reference = self.ledger.fact(sql, TENANT, "protect-reference", f"{row['tx']}/{row['status']}")
+        reason = OPEN if row["status"] in HELD else row["reason"]
+        return self._answer(key, row["status"], reason, row["tx"], reference, replay)
+
+    def _gateway(self, account, provider=None):
+        """Three separate principals, scoped to one account and valid for this call."""
+        now = int(time.time())
+        credentials = {
+            kid: (Principal(TENANT, kid, kid + "-agent", SERVICE, self.rule.role, frozenset({scope}), SERVICE,
+                            now + 3600, frozenset({account}), per_minute=10**9), self.secrets[kid])
+            for kid, scope in (("intake", "admin"), ("caller", "execute/" + self.tool), ("operator", "reconcile"))
+        }
+        grant = PolicyGrant.pin(OWNER, TENANT, SERVICE, self.policy, 0, now + 7200)
+        authority = Authority(self.ledger, SERVICE, credentials, grants=[grant])
+        return Gateway(authority, self.policy, provider, mode=self.mode)
+
+    def _sign(self, kid, scope, payload):
+        return sign_request(self.secrets[kid], kid, uuid.uuid4().hex, int(time.time()), SERVICE, scope, payload)
+
+    def _look_up(self, args):
+        found = self.case(dict(args)) if self.case else {}
+        if type(found) is not dict or not self.needs <= found.keys() <= {"facts", "state", "created", "owed"}:
+            raise ValueError(f"case must return a dict with {', '.join(sorted(self.needs)) or 'nothing required'}")
+        return found
+
+    def _provision(self, gateway, resource, account, found):
+        fields = {
+            "resource": resource, "account": account, "created": found.get("created", 0),
+            "facts": found.get("facts", {}), "state": found.get("state", "open"),
+            "obligations": {self.rule.fulfills: found["owed"]} if self.rule.fulfills else {},
+        }
+        gateway.provision(self._sign("intake", "admin", {**fields, "policy": self.policy.sha256}), **fields)
+
+    def call(self, args, kwargs):
+        bound, named = self._bind(args, kwargs)
+        key, amount = self._pick("key", named), self._pick("amount", named)
+        with self.ledger.atomic(TENANT) as (sql, _):
+            slot = self._slot(sql, key)
+        identifier(slot)
+        intent = digest(named)
+        if known := self._recorded(key, slot, intent):
+            return known
+        account, found = self._pick("account", named), self._look_up(named)
+        if found.get("state") == "closed":
+            return self._answer(key, "DENIED", "resource_unavailable")
+
+        def send():
+            with self.ledger.atomic(TENANT) as (sql, _):
+                if self._late(sql, key):
+                    # Recorded between the check above and this moment. Nothing has been sent yet.
+                    return {"outcome": "declined", "reference": "not_sent"}
+            for values in (bound.arguments, bound.arguments.get(self.extra, {})):
+                if IDEMPOTENCY in values:
+                    values[IDEMPOTENCY] = self._idempotency(slot)
+            return self.fn(*bound.args, **bound.kwargs)
+
+        def provider(tenant, tx, tool, _):
+            return self._reply(tx, amount, slot, send)
+
+        gateway = self._gateway(account, provider)
+        # A new record per attempt, so facts from an interrupted one are never reused.
+        resource = f"{intent}/{uuid.uuid4().hex}"
+        self._provision(gateway, resource, account, found)
+        message = {"tool": self.tool, "arguments": {"resource": resource, "amount": amount, "unit": self.policy.unit}}
+        request = self._sign("caller", "execute/" + self.tool, gateway.intent(slot, message))
+        try:
+            decision = gateway.call(request, slot, message)
+        except UnknownOutcome as exc:
+            log.warning("%s: the outcome could not be recorded", slot, exc_info=True)
+            return self._settled(key, slot, intent) or self._answer(key, "UNKNOWN", OPEN, exc.tx)
+        except Conflict:
+            # Another worker took this business key between our read and the reservation.
+            if known := self._recorded(key, slot, intent):
+                return known
+            raise
+        return self._recorded(key, slot, intent, replay=decision["replay"])
+
+    def _settled(self, key, slot, intent):
+        """What the operator recorded while the call was running. FAILED is left out: this reply may contradict it."""
+        try:
+            known = self._recorded(key, slot, intent, replay=False)
+        except Exception:
+            return None     # the ledger is unavailable, which is why the outcome could not be recorded
+        return known if known and (known["status"] == "CONFIRMED" or known["reason"] == LATE) else None
+
+    def _reply(self, tx, amount, slot, ask):
+        """Turn the owner's reply into the gateway's evidence shape. The gateway still decides what it proves."""
+        try:
+            reply = ask()
+        except Exception:
+            log.warning("%s: no usable reply, the outcome is unknown", slot, exc_info=True)
+            raise
+        ack = None
+        if inspect.isawaitable(reply):
+            if inspect.iscoroutine(reply):
+                reply.close()
+            log.warning("%s: the function returned a coroutine that never ran. It must be synchronous", slot)
+        if type(reply) is dict and reply.get("outcome") == "confirmed":
+            ack = {"transaction": tx, "outcome": "confirmed", "amount": reply.get("amount"),
+                   "reference": reply.get("reference"), "facts": reply.get("facts", {})}
+        elif type(reply) is dict and reply.get("outcome") == "declined" and reply.get("authoritative", True) is True:
+            ack = {"transaction": tx, "outcome": "not_applied", "authoritative": True, "amount": amount,
+                   "reference": reply.get("reference", "declined")}
+        status = validate_ack(ack, tx, amount, self.rule.postconditions)
+        if status == "UNKNOWN":
+            log.warning("%s: expected outcome, reference and amount %s in the reply, the outcome is unknown",
+                        slot, amount)
+        else:
+            with self.ledger.atomic(TENANT) as (sql, _):
+                self.ledger.put(sql, TENANT, "protect-reference", f"{tx}/{status}", ack["reference"])
+        return ack
+
+    def unresolved(self):
+        """Actions that may have happened. Each keeps its amount on hold and its business key blocked."""
+        marks = ",".join("?" * len(HELD))
+        with self.ledger.atomic(TENANT) as (sql, _):
+            rows = sql.run(
+                f"SELECT * FROM graft_tx WHERE tenant=? AND status IN ({marks}) ORDER BY updated,tx",
+                TENANT, *HELD,
+            ).fetchall()
+            return [{**item, "status": row["status"], "since": row["updated"]}
+                    for row in rows if (item := self._item(sql, row))]
+
+    def conflicts(self):
+        """Actions the provider confirmed after graft had recorded FAILED. The money moved.
+
+        Their business keys stay blocked, and the amounts are missing from the accounts' limits. Check whether a
+        second attempt was paid before the confirmation came in, and correct that with the provider.
+        """
+        with self.ledger.atomic(TENANT) as (sql, _):
+            found = [(late, self._item(sql, self.ledger._get(sql, TENANT, late["tx"])))
+                     for late in self.ledger._conflicts(sql, TENANT)]
+        return [{**item, "reference": late["reference"], "recorded": late["recorded"]} for late, item in found if item]
+
+    def _item(self, sql, row):
+        context = json.loads(row["context"])
+        if context["tool"] != self.tool:
+            return None
+        return {
+            "key": row["idem"].removeprefix(self.tool + "/").rpartition("/")[0],
+            "transaction": row["tx"], "idempotency_key": self._idempotency(row["idem"]),
+            "amount": row["amount"], "unit": self.policy.unit,
+            "account": self.ledger.fact(sql, TENANT, "resource", context["resource"])["account"],
+        }
+
+    def reconcile(self, lookup, *, key=None, min_age=IN_FLIGHT_SECONDS):
+        """Ask the provider what happened to each unresolved action, or to the one named by `key`.
+
+        `lookup` gets one item of `unresolved()` and answers like the function: confirmed, or declined when the
+        provider says it did not and will not act. "Not found" is not that answer while the request may still be
+        on its way, so return None. An action sent less than min_age seconds ago can only be confirmed.
+        """
+        results, key = [], None if key is None else self._name(key)
+        for item in self.unresolved():
+            if key is None or item["key"] == key:
+                results.append(self._reconcile(item, lookup, min_age))
+        return results
+
+    def _reconcile(self, item, lookup, min_age):
+        tx = item["transaction"]
+        with self.ledger.atomic(TENANT) as (sql, _):
+            slot = self.ledger._get(sql, TENANT, tx)["idem"]
+        try:
+            self._gateway(item["account"]).reconcile(
+                self._sign("operator", "reconcile", {"tx": tx}), tx,
+                lambda *_: self._reply(tx, item["amount"], slot, lambda: lookup(dict(item))), min_age=min_age,
+            )
+        except Conflict as exc:
+            log.warning("%s: not settled, %s", slot, exc)
+        return self._recorded(item["key"], slot, replay=False)
+
+    def allow_retry(self, key):
+        """Operator decision: the business key may be tried once more, also with corrected arguments.
+
+        Only after DENIED or FAILED, where nothing was applied. The next attempt gets a new idempotency key.
+        """
+        key = self._name(key)
+        with self.ledger.atomic(TENANT) as (sql, _):
+            if self._late(sql, key):
+                raise Conflict("the provider confirmed an earlier attempt after all, see conflicts()")
+            slot = self._slot(sql, key)
+            row = self._row(sql, slot)
+            if row is None or row["status"] not in ("DENIED", "FAILED"):
+                raise Conflict("only a denied or declined action can be tried again")
+            self.ledger.put(sql, TENANT, "protect-attempt", f"{self.tool}/{key}", int(slot.rpartition("/")[2]) + 1)
+
+    def export(self, folder):
+        """Write the signed record for `graft verify-chain` and return its root. Keep the root somewhere else.
+
+        The chain verifies only when nothing is unresolved, so call reconcile() first.
+        """
+        from graft.evidence import Trust, merkle
+
+        if not self.ledger.signer:
+            raise ValueError("pass keys= to protect() to keep a signed record")
+        receipts = [row["receipt"] for row in self.ledger.history(TENANT) if row["receipt"]]
+        root, signer = merkle(receipts), self.ledger.signer
+        folder = Path(folder)
+        folder.mkdir(mode=0o700)
+        (folder / "chain.json").write_bytes(canonical(receipts))
+        (folder / "trust.json").write_bytes(canonical(Trust.pair(signer.public, signer.execution_public).document()))
+        return root

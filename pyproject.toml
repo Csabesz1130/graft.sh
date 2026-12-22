@@ -56,7 +56,8 @@ version = { attr = "graft.__version__" }
 [tool.setuptools.package-data]
 graft = ["web/*.html", "web/*.css", "web/*.js"]
 graft_samples = [
-    "refund-policy.json", "refund-policy.yaml", "policy-lab.json",
+    "protect-your-tool/app.py", "protect-your-tool/policy.json", "protect-your-tool/README.md",
+    "refund-policy.json", "refund-policy.yaml", "refund-scenario.json", "policy-lab.json",
     "refund-review/*.json", "refund-review/review.jsonl", "symgrad/*.jsonl",
     "rails/*.json", "rails/policy.md", "billing-policy/sandbox.py", "billing-policy/shadow.jsonl",
     "saas-billing-ops/sandbox.py", "billing-policy/audit.py",

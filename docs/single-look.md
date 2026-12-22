@@ -35,7 +35,9 @@ Keep secrets in environment variables and review every field before publication.
    committing the result. GitHub compares against the previous main push or the pull request base.
 
 CI checks that the records are append-only and that one certificate matches one invocation, one target stage,
-the forecast's inputs and the episode count. It rejects a prediction and result in the same push.
+the forecast's inputs and the episode count. It rejects a prediction and result in the same push. It also requires
+a single look. An earlier run recorded in the project that looked at any of the same held-out cases counts as another,
+so the check then fails. Use held-out cases no recorded run has looked at.
 This is a check on published evidence. A person with access to the data can still run an unrecorded
 experiment or forge unsigned JSON. Use independent custody, trusted signing keys and execution logs
 for claims about how often a model actually saw private data. Never replay a split to replace an error.
