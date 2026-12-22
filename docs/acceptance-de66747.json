@@ -1,0 +1,125 @@
+{
+  "conclusion": "failure",
+  "head_sha": "de66747c66d08d44001abe96a22d16d7d40e60be",
+  "html_url": "https://github.com/Csabesz1130/graft.sh/actions/runs/51054491403/job/157634706196",
+  "steps": [
+    {
+      "conclusion": "success",
+      "name": "Set up job"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
+    },
+    {
+      "conclusion": "success",
+      "name": "Build a wheel from the source distribution"
+    },
+    {
+      "conclusion": "success",
+      "name": "Exercise all Studio views, recover interrupted calls and verify receipts"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run actions/upload-artifact@v7"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run both ledger contracts on a disposable Unix socket"
+    },
+    {
+      "conclusion": "success",
+      "name": "Save the tested development distributions"
+    },
+    {
+      "conclusion": "success",
+      "name": "Public runtime measurements"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run actions/upload-artifact@v7"
+    },
+    {
+      "conclusion": "failure",
+      "name": "Type and lint checks"
+    },
+    {
+      "conclusion": "success",
+      "name": "Public baseline acceptance"
+    },
+    {
+      "conclusion": "success",
+      "name": "Public CPU trainer acceptance"
+    },
+    {
+      "conclusion": "success",
+      "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
+    },
+    {
+      "conclusion": "success",
+      "name": "Complete job"
+    }
+  ],
+  "browser": {
+    "chrome": "158.0.8127.88",
+    "exports_verified": 3,
+    "external_requests": 0,
+    "layouts": 56,
+    "modes": [
+      "clean",
+      "tamper",
+      "injection",
+      "step_up",
+      "cross_tenant",
+      "x402",
+      "price_jump",
+      "timeout"
+    ],
+    "packaged_assets": 9,
+    "page_errors": 0,
+    "pilot_decisions": 3,
+    "recovery": [
+      "race",
+      "lost-reply"
+    ],
+    "signed_step_up_from_injection": true,
+    "widths": 7
+  },
+  "wheel": "graft_sh-0.10.0.dev1-py3-none-any.whl",
+  "mypy": "Found 34 errors in 9 files (checked 70 source files)",
+  "runs": {
+    "postgres_contract": {
+      "passed": 17,
+      "skipped": 0,
+      "seconds": 2.738
+    },
+    "postgres_v2": {
+      "passed": 33,
+      "skipped": 0,
+      "seconds": 3.221
+    },
+    "portfolio": {
+      "passed": 7,
+      "skipped": 0,
+      "seconds": 0.428
+    },
+    "baseline": {
+      "passed": 659,
+      "skipped": 19,
+      "seconds": 86.673
+    },
+    "train": {
+      "passed": 678,
+      "skipped": 0,
+      "seconds": 139.904
+    }
+  },
+  "acceptance_scope": "Public source. Two sealed billing checks excluded before execution.",
+  "acceptance_passes": 2,
+  "trees": {
+    "graft": "9d2d7108e5c459cfda1343ba9b92e1484a3d8633",
+    "scripts": "0fd471113c5028e64a94012a2a2c7171e63cfbd9",
+    "tests": "d2835ae28531d21bb2c0d447dcecccb3f3a0b29c",
+    "examples": "02e0c06c45929e7feddb3d2819250e94f9f0f44f"
+  }
+}

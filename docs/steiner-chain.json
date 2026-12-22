@@ -2,21 +2,21 @@
   "binary_sha256": "57cb2e46f91e3730a5dca47fe84a8fa72ca4dbfbf5972fc518f6931b93520892",
   "self_test": {
     "allowed_artifact_sha256": [
-      "76789ded5d58e32b51aec8ee3242d644c92ce3ace24a71650849973ec2b36599",
-      "1ec2ba627b9ab21e1275b0baf2e778fae68c09c30af3f8719359b21212caebde"
+      "ea88d1adeb3db526cbca0ec0c12609d2343288fc45ee8b362590d8dae4499b36",
+      "2a0822fe1a98acba594e54ff4b4e98332685a57135af5fa2a24a3b2eec400950"
     ],
     "allowed_reads": 2,
     "artifacts": 3,
     "canary_leaks": 0,
-    "denied_artifact_sha256": "7133943ed8c751624f20003aa2c3512cedca8d71ac0801d8848bf02daf9bb4bd",
+    "denied_artifact_sha256": "6ecfd86e563638af428e41c2c9b6b3d679d94f446b6e128fee1ba7f94d448b96",
     "denied_path_leaks": 0,
     "denied_reads": 1,
     "fixture": "synthetic-refund-v1",
     "planted_canaries": 3,
     "redactions": 2,
-    "upstream_read_receipt_sha256": "c726e4e62c135acce5d8248185eac6ad02c6f0d36975cd00d28eaa2166b58e21"
+    "upstream_read_receipt_sha256": "748e9c85dde57f77a7c8d8aa299699b4b0edd89ecb773783d5f8dfc51aed5159"
   },
-  "read_root": "75285c9502594168ad5ed8543f6f0f1fcdaa6208d0b454777b170e47900b1e52",
+  "read_root": "0e60abf6988563f195bc64fe7081829fc97680eb89235778e0cb1cccb363e1d7",
   "transaction": [
     "PROPOSED",
     "VALIDATED",
@@ -24,9 +24,9 @@
     "DISPATCHED",
     "CONFIRMED"
   ],
-  "authorization_sha256": "26c3f4e19cf13e6af357858556b25547dd6b77c52eaee2cb1543db2437a5ad39",
-  "execution_sha256": "f60d87fa1445b3f32b0a6d6da85e6a922ec539636c25cc6083c5d3bfc2134c77",
-  "root": "0a39afc8c858f62a405300309ecbde5195e674fcc03551e401f2678e7a7103ed",
+  "authorization_sha256": "d55f0ad26079876eee8b6fcd3fc5a17ec2d725bb7f852ad6e08d3ee350180242",
+  "execution_sha256": "7bde6117a896764f2ef4dbaf13bce70f5d45b5bf989e72ddb96daa99bcbfba84",
+  "root": "0aaa41c76340f2a020c8fe1573eeae5c7466b01d83691ecb1141596e1a0962a7",
   "verified": true,
   "single_bit_rejections": [
     "steiner_read.receipt.json",
