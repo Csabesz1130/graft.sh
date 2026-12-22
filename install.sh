@@ -4,16 +4,16 @@
 # pip and pipx use the release URL's #sha256 fragment. For uv we verify the downloaded file first.
 # GRAFT_REF=main (or another branch, tag or commit) installs from source. This needs Git and skips the
 # release digest check.
-# GRAFT_EXTRAS adds optional packages: train (torch, transformers and peft for the built-in trainer), sign, modal, or
-# a list such as train,sign.
+# GRAFT_EXTRAS adds optional packages: product (Studio, payments and the policy tools), train (torch, transformers and
+# peft for the built-in trainer), sign, modal, or a list such as train,sign.
 # Where it installs: with uv or pipx when one of them is on PATH. Otherwise into an active virtual environment
 # ($VIRTUAL_ENV), or else into a virtual environment of its own, $GRAFT_HOME (default ~/.local/share/graft/venv),
 # with the graft command linked into ~/.local/bin. It never installs into the system Python.
 set -euo pipefail
 
 # The release this installer installs by default. Change both together, from the release's SHA256SUMS.
-RELEASE=v0.9.2
-SHA256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985
+RELEASE=v0.10.0
+SHA256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df
 
 die() { echo "error: $*" >&2; exit 1; }
 

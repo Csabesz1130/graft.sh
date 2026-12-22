@@ -6,16 +6,18 @@ the Studio interface and offline examples. An application can use the library di
 
 ## Choose your installation
 
-To install version 0.10 from a checkout, run these commands using Python 3.11 or newer.
+Install the release with Python 3.11 or newer.
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install '.[product]'
+python3 -m venv ~/.venvs/graft
+. ~/.venvs/graft/bin/activate
+python3 -m pip install 'graft-sh[product] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'
 python3 -m pip check
 graft --version
 graft doctor
 ```
+
+To work on graft itself, run `python3 -m pip install '.[product]'` from the root of a checkout instead.
 
 The [standalone workflow](https://github.com/Csabesz1130/graft.sh/actions/workflows/product.yml)
 also builds a wheel from a source distribution. To install a downloaded workflow artifact without a
@@ -32,14 +34,13 @@ graft --version
 
 Use the workflow run and commit to identify a trusted build. The checksums supplied in the archive
 detect corruption. They cannot establish its origin on their own. Development snapshots can share
-a version, so use a fresh environment when comparing branches. The signed
-[0.9.2 release](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.2) predates the transaction tools.
+a version, so use a fresh environment when comparing branches.
 
-| Installation from a checkout | What it provides |
+| Extra | What it provides |
 |---|---|
-| `.` | Core CLI, policy evaluation on JSON, model verification and rebase against compatible endpoints |
-| `.[product]` | Studio, signatures, IFC, PayGuard, SymGrad, Z3, YAML, HTTP, PostgreSQL and CPU matrix export |
-| `.[all]` | Product plus local training and the optional Modal client |
+| none | Core CLI, policy evaluation on JSON, model verification and rebase against compatible endpoints |
+| `product` | Studio, signatures, IFC, PayGuard, SymGrad, Z3, YAML, HTTP, PostgreSQL and CPU matrix export |
+| `all` | Product plus local training and the optional Modal client |
 
 Use `graft doctor` to inspect available modules and disk space. Check the installed dependency versions
 with `python3 -m pip check`. The operating system, database and any model weights or credentials you choose

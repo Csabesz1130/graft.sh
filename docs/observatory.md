@@ -2,10 +2,9 @@
 
 Studio runs locally using synthetic requests, an in-memory provider and a fresh ledger for each simulation. The installed Graft package includes all four views and their assets. You can use them offline without an account, API key, model or source checkout.
 
-To install from a checkout, run these commands from its root in an activated virtual environment.
+[Install graft with the `product` extra](standalone.md#choose-your-installation), then run
 
 ```sh
-python3 -m pip install '.[studio]'
 graft studio
 ```
 

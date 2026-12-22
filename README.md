@@ -24,14 +24,13 @@ Graft ships a Python library, the `graft` CLI and a local browser workbench in o
 a refund, interrupt the provider’s reply and inspect the signed record on your own machine. The included
 examples use synthetic accounts and a local provider. They need no credentials, hosted service or GPU.
 
-These commands install **version 0.10** from a checkout. They need Python 3.11 or newer.
-The [0.9.2 release](#install) covers model rebase and verification and predates Studio.
+These commands need Python 3.11 or newer. The `product` extra adds Studio, signatures, payments and the policy
+tools to the [release wheel](#install).
 
 ```bash
-git clone https://github.com/csabesz1130/graft.sh && cd graft.sh
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install '.[product]'
+python3 -m venv ~/.venvs/graft
+. ~/.venvs/graft/bin/activate
+python3 -m pip install 'graft-sh[product] @ https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'
 graft doctor
 graft studio
 ```
@@ -66,8 +65,8 @@ independent trusted source. Graft can enforce policy only on calls that pass thr
 | Explain a denial and review a tighter policy | [Studio](docs/observatory.md) and [SymGrad](docs/symgrad.md) |
 | Change models and verify behavior | [Rebase walkthrough](#try-it-in-a-minute), [training](docs/nullspace.md) and [deployment checks](docs/cli.md#signing) |
 
-Use `.[all]` in place of `.[product]` to also install the local model training stack and optional
-Modal client. The training stack is large. The core CLI with `python3 -m pip install .` has no third-party
+Use the `all` extra in place of `product` to also install the local model training stack and optional
+Modal client. The training stack is large. The core CLI, without an extra, has no third-party
 runtime dependencies. [Installation and feature guide](docs/standalone.md) · [Trust boundaries](THREAT_MODEL.md)
 
 ## Billing results for v0.9.1
@@ -111,21 +110,20 @@ A better open-weight base model comes out every few months. Your fine-tune, your
 
 ## Install
 
-**Stable model rebase and verification (0.9.2).** For Studio, payments, policy tools and `graft.protect` use the [standalone build](#run-the-standalone-product).
-
-graft is not on PyPI. Install the [published v0.9.2 wheel](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.2)
+graft is not on PyPI. Install the [published v0.10.0 wheel](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.10.0)
 into a virtual environment with Python 3.11 or newer. It needs no Git and no GPU. pip checks the download against the
 sha256 in the URL and refuses a file that does not match.
 
 ```bash
 python3 -m venv ~/.venvs/graft
 . ~/.venvs/graft/bin/activate
-python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl#sha256=79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985'
+python3 -m pip install 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl#sha256=ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df'
 graft --version
 ```
 
-The optional extras (`train` for the built-in trainer and models loaded in process, `sign` for making keys and
-signing, `modal`) come with the same wheel: `python3 -m pip install 'graft-sh[train] @ <the URL above>'`.
+The optional extras (`product` for Studio, payments and the policy tools, `train` for the built-in trainer and models
+loaded in process, `sign` for making keys and signing, `modal`) come with the same wheel: `python3 -m pip install 'graft-sh[train] @ <the URL above>'`.
+The checksum covers graft's own wheel, not the packages an extra brings from PyPI.
 
 Or run the [installer](install.sh). It installs the same pinned wheel with uv or pipx if either is on your PATH,
 otherwise into the active virtual environment if one is active, and otherwise into a virtual environment of its own
@@ -150,9 +148,9 @@ To do this manually, run
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   cd "$tmp"
-  curl -q -fsSLO --proto '=https' 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.9.2/graft_sh-0.9.2-py3-none-any.whl'
-  echo '79dfdc8610c865e2965c3df5c08426ca27333e8a4c356acec2d4b1118b8c3985  graft_sh-0.9.2-py3-none-any.whl' | sha256sum -c -
-  uv tool install ./graft_sh-0.9.2-py3-none-any.whl
+  curl -q -fsSLO --proto '=https' 'https://github.com/Csabesz1130/graft.sh/releases/download/v0.10.0/graft_sh-0.10.0-py3-none-any.whl'
+  echo 'ee95b4cb63f4e995b33e46b17589f7925213bab9c1291ee6dbd3dd208d8ba1df  graft_sh-0.10.0-py3-none-any.whl' | sha256sum -c -
+  uv tool install ./graft_sh-0.10.0-py3-none-any.whl
   graft --version
 )
 ```
