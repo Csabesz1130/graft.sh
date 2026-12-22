@@ -11,7 +11,7 @@ PROTECTED = (
     "graft/guard.py", "graft/gateway.py", "graft/rails.py", "graft/ledger.py", "graft/trial.py",
     "graft/simulation.py", "graft/identity.py", "graft/policy.py", "graft/registration.py",
     "graft/certificate.py", "graft/episodes.py", "graft/evaluate.py", "graft/harness.py",
-    "graft/rebase.py", "graft/signing.py", "graft/verifiers.py", "graft/ifc", "graft/payguard",
+    "graft/rebase.py", "graft/signing.py", "graft/verifiers.py", "graft/ifc", "graft/payguard", "graft/protect.py",
     "graft/symgrad", "install.sh", "scripts/preregister.py", "scripts/check_preregistration.py",
 )
 

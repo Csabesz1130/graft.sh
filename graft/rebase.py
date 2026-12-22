@@ -117,7 +117,10 @@ def in_progress(project: Project) -> dict[str, Any] | None:
 def runs(project: Project) -> list[dict[str, Any]]:
     found = []
     for state in sorted((project.state_dir / "grafts").glob("*/*/state.json")):
-        found.append(json.loads(state.read_text(encoding="utf-8")))
+        try:
+            found.append(json.loads(state.read_text(encoding="utf-8")))
+        except ValueError as err:
+            raise RebaseError(f"could not read the run record {state}: {err}") from None
     return sorted(found, key=lambda s: s.get("started", ""))
 
 
@@ -148,6 +151,69 @@ def find_run(project: Project, wanted: str | None, for_graft: bool = False) -> d
             raise RebaseError(f"every rebase{onto} was aborted, so there is no graft to use; "
                               f"name a run to use its graft anyway (`graft log` lists them)")
     return known[-1]
+
+
+def held_out_cases(project: Project, state: dict[str, Any]) -> set[str] | None:
+    """The ids of the cases a run held out, or None when nothing on disk says. Runs from before `holdout_cases` was
+    recorded name them only in evals/."""
+    if "holdout_cases" in state:
+        return set(state["holdout_cases"])
+    found: set[str] = set()
+    for path in (run_dir_of(project, state) / "evals").glob("*.json"):
+        try:
+            results = json.loads(path.read_text(encoding="utf-8"))["results"]
+            found |= {r["case"] for r in results if r["split"] == "holdout" and not r["rule"].startswith("suite:")}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found or None
+
+
+def looks_with_report(project: Project, state: dict[str, Any]) -> int:
+    """A run's looks, and one more when its last report showed held-out results the search had not looked at."""
+    looks = int(state.get("holdout_looks") or 0)
+    unread = state.get("unread_report", True) and (run_dir_of(project, state) / "certificate.json").exists()
+    return looks + int(unread and looks == int(state.get("looks_reported") or 0))
+
+
+def prior_looks(project: Project, genome: Genome, current: str) -> dict[str, int]:
+    """Looks at this genome's held-out cases by the project's other runs, as {target/run: looks}: any target, any
+    status, whenever at least one held-out case is shared. A run that does not say what it held out counts too.
+    A conflict whose training cases never all passed looked at nothing, but its certificate and report still show the
+    held-out results to whoever starts the next run, so it counts as one."""
+    held = {c.id for c in genome.cases if c.split == "holdout"}
+    found = {}
+    for state in runs(project):
+        name, looks = f"{state['target']}/{state['run']}", looks_with_report(project, state)
+        if name == current or not looks or not held:
+            continue
+        theirs = held_out_cases(project, state)
+        if theirs is None or theirs & held:
+            found[name] = looks
+    return found
+
+
+def suite_gate(name: str, spec: dict[str, Any], cases: int) -> tuple[float, float] | None:
+    """The (confidence, max_loss) of a suite's paired gate, or None when it has none. A gate that a suite this small
+    could never fail, whatever the graft costs, is refused: it would report a pass that means nothing."""
+    if "confidence" not in spec:
+        return None
+    conf, allowed = float(spec["confidence"]), float(spec.get("max_loss", 0.0))
+    if not 0.0 < conf < 1.0:
+        raise RebaseError(f"[suites.{name}] confidence must be between 0 and 1, got {conf}")
+    if not stats.loss_gate_fails(0, cases, cases, allowed, conf):
+        needed = next((n for n in range(cases + 1, 101) if stats.loss_gate_fails(0, n, n, allowed, conf)), None)
+        raise RebaseError(f"[suites.{name}] has {cases} cases: at confidence {conf} and max_loss {allowed} the gate "
+                          f"passes even if the graft loses every one. "
+                          + (f"It needs at least {needed} cases; add some" if needed else "Add cases")
+                          + ", or lower confidence or max_loss, or remove confidence to compare raw scores")
+    return conf, allowed
+
+
+def check_suites(project: Project) -> None:
+    """Refuse a meaningless suite gate before the run, not after hours of it."""
+    for name, spec in project.suites.items():
+        if "confidence" in spec:
+            suite_gate(name, spec, len(load_suite(project.root / str(spec["path"]))))
 
 
 def abort(project: Project) -> dict[str, Any] | None:
@@ -305,14 +371,18 @@ class Rebase:
                               "or drop it with `graft rebase --abort`")
         if not genome.cases:
             raise RebaseError("the genome has no cases yet; add some with `graft capture` or by hand")
-        number = 1 + len(list((project.state_dir / "grafts" / target).glob("*/state.json")))
+        check_suites(project)
+        # One above the highest number, not the count: after a deleted run the count names a run that is still there.
+        earlier = (project.state_dir / "grafts" / target).glob("[0-9]" * 4 + "-*")
+        number = 1 + max((int(path.name[:4]) for path in earlier), default=0)
         state = {"run": f"{number:04d}-{genome.id[:8]}", "target": target, "source": source,
                  "genome": genome.id, "ladder": ladder, "options": options, "status": "running",
                  "rung": None, "round": 0, "started": now(), "stages": [], "excluded": None,
                  "graft": {"kind": "none"}, "outcome": None, "holdout_looks": 0}
         self = cls(project, genome, state, **kwargs)
         state["harness"] = harness.snapshot(project, genome, state)
-        self.dir.mkdir(parents=True, exist_ok=True)
+        self.note_holdout()
+        self.dir.mkdir(parents=True)
         self.save()
         head_path(project).write_text(f"{target}/{state['run']}\n", encoding="utf-8")
         return self
@@ -327,6 +397,7 @@ class Rebase:
         state = in_progress(project)
         if not state:
             raise RebaseError("no rebase is in progress")
+        check_suites(project)
         recorded = certificate.rails_of(state)
         if overrides:
             state["options"] = {**(state.get("options") or {}), **overrides}
@@ -338,7 +409,15 @@ class Rebase:
                               "flag or by graft.toml [episodes]: keep them, or `graft rebase --abort` and start "
                               "again with the lower rails")
         self.check_harness()
+        self.note_report()
         return self
+
+    def note_report(self) -> None:
+        """A conflict's certificate and report name the held-out failures to whoever changes the genome before
+        --continue. That is a look, unless the search had already looked since the last report."""
+        if self.state["status"] == "conflict":
+            looks = looks_with_report(self.project, self.state)
+            self.state.update(holdout_looks=looks, looks_reported=looks, unread_report=False)
 
     def check_harness(self) -> None:
         # A legacy run cannot gain a retrospective attestation by resuming on a newer graft.
@@ -346,6 +425,15 @@ class Rebase:
                 self.project, self.genome, self.state):
             raise RebaseError("evaluation harness changed during this run. Restore the original code or start "
                               "a fresh rebase. No certificate can cover both versions.")
+
+    def note_holdout(self) -> None:
+        """Record what this run holds out, and the earlier looks at it. Both only grow: a genome changed on
+        --continue does not take back what was already looked at."""
+        self.state["holdout_cases"] = sorted((held_out_cases(self.project, self.state) or set())
+                                             | {c.id for c in self.genome.cases if c.split == "holdout"})
+        current = f"{self.state['target']}/{self.state['run']}"
+        self.state["prior_looks"] = {**(self.state.get("prior_looks") or {}),
+                                     **prior_looks(self.project, self.genome, current)}
 
     def save(self) -> None:
         path = self.dir / "state.json"
@@ -435,6 +523,7 @@ class Rebase:
         if not all(g.train_ok for g in found) or unauthorized - {"holdout"}:
             return False
         self.state["holdout_looks"] = self.state.get("holdout_looks", 0) + 1
+        self.note_holdout()
         self.save()
         return all(g.ok for g in found) and not unauthorized
 
@@ -974,6 +1063,7 @@ class Rebase:
         graft = self.state["graft"]
         for name, spec in self.project.suites.items():
             cases = load_suite(self.project.root / str(spec["path"]))
+            gate = suite_gate(name, spec, len(cases))
             # through runner_for, so the new base as it is and with the graft are never both loaded
             raw = evaluate.evaluate(cases, self.runner_for({"kind": "none"}), None, self.project.root,
                                     self.tick(f"suite {name}", len(cases)))
@@ -1012,24 +1102,22 @@ class Rebase:
                 if "min_gain" in spec and report["gain"] < float(spec["min_gain"]):
                     report["ok"] = False
                     report["why"] = f"gain {report['gain']:+.1%} is below min_gain {float(spec['min_gain']):+.1%}"
-            if "confidence" in spec:
-                conf = float(spec["confidence"])
-                if not 0.0 < conf < 1.0:
-                    raise RebaseError(f"[suites.{name}] confidence must be between 0 and 1, got {conf}")
-                allowed = float(spec.get("max_loss", 0.0))
-                bound = stats.paired_loss_lower_bound(base_gained, base_lost, len(cases), conf)
-                report.update(confidence=conf, loss_lower_bound=round(bound, 4))
-                failed_paired = (
-                    (base_lost > base_gained and stats.one_sided_loss_p(base_gained, base_lost) <= 1.0 - conf)
-                    if allowed == 0.0
-                    else (bound > allowed)
-                )
-                if failed_paired:
+            if gate:
+                conf, allowed = gate
+                lower = round(stats.paired_loss_lower_bound(base_gained, base_lost, len(cases), conf), 4) + 0.0
+                upper = round(stats.paired_loss_upper_bound(base_gained, base_lost, len(cases), conf), 4) + 0.0
+                report.update(confidence=conf, max_loss=allowed, loss_lower_bound=lower, loss_upper_bound=upper)
+                if stats.loss_gate_fails(base_gained, base_lost, len(cases), allowed, conf):
                     report["ok"] = False
-                    report["why"] = (
-                        f"paired loss bound {bound:.1%} at {conf:.0%} confidence "
-                        f"({base_gained} gained, {base_lost} lost, loss_p={loss_p}) exceeds max_loss {allowed:.1%}"
-                    )
+                    report["why"] = (f"{certificate.loss_range(lower, upper, conf)} ({base_gained} gained, "
+                                     f"{base_lost} lost, loss_p={loss_p}): the lower bound exceeds max_loss "
+                                     f"{allowed:.1%}")
+                else:
+                    passing = sum(r.ok for r in raw.values())
+                    if not stats.loss_gate_fails(0, passing, len(cases), allowed, conf):
+                        report["note"] = (f"the new base passes only {passing} cases, too few for this gate to "
+                                          f"fail")
+                    line += f"   ({certificate.loss_range(lower, upper, conf)})"
             elif "max_loss" in spec and report["base"] - report["grafted"] > float(spec["max_loss"]):
                 report["ok"] = False
                 report["why"] = (f"the graft costs {report['base'] - report['grafted']:.1%} of the new base's "
@@ -1060,7 +1148,8 @@ class Rebase:
     def close(self, passed: bool, suites: list[dict[str, Any]]) -> Path:
         state = self.state
         self.check_harness()
-        state["finished"] = now()
+        self.note_holdout()
+        state.update(finished=now(), unread_report=True)
         if not self.last:
             self.last = self.stored("recheck") or self.stored("zero-shot")
         cert = certificate.build(state, self.genome, self.last, passed=passed, suites=suites,

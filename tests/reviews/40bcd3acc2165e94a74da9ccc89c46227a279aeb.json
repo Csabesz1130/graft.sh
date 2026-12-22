@@ -1,0 +1,11 @@
+{
+  "implementation": "Three implementers with separate files repaired the audit findings: reconcile waits from the moment of sending and late confirmations are stored as conflicts, the store record binds its approval, certificates add up earlier recorded looks at the held-out cases, scrub covers secrets under named keys. graft/protect.py puts one Python function behind the existing gateway.",
+  "integration": "One repair pass applied the cross-lane handoffs and all 29 defects the breakers reproduced, 27 in code and two partly in documentation. Tests that settled a decline at once now move the clock, because a negative answer is no longer accepted within 120 seconds of sending.",
+  "breakers": [
+    "Evaluation: look counting, suite bounds, certificates, chain completeness and scrubbing were attacked with about 990 mutated certificates. Signing and bounds held. Scrub destroyed tool schemas and token counts, and conflict runs that had shown held-out results counted as zero looks. Both were repaired.",
+    "Policy boundary: threads, eight processes, SIGKILL, clock steps and reconcile races never sent twice while a business key was held. The release side failed twice: a lost reply could be settled as FAILED within a second, and a retry could be sent after the ledger held proof of payment. Both were repaired and have regression tests.",
+    "Release path: the documented steps were followed in empty directories with a simulated wheel. Workers starting together on a new ledger crashed, async functions under a decorator were accepted without running, and the example lacked an install step. All were repaired. A real wheel, Python 3.11 and PostgreSQL were left to CI."
+  ],
+  "skeptic": "Four claims, each with a positive control, fail by assertion on the parent and pass on the candidate: repeated held-out looks weaken the bound, a lookup during a provider call cannot allow a second refund, no part of a named secret survives scrub, and an edited store record is not genuine. The store tests need cryptography and are left out when it is missing.",
+  "test": "tests/test_trust_regression.py"
+}

@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.10.0
+
+This release adds tools that check and record an agent's actions. The examples and tests use synthetic keys, accounts
+and providers.
+
+New commands and modules
+
+- `graft.gateway.Gateway` checks a proposed call against a compiled policy, reserves the amount in a durable ledger
+  (`graft.ledger`, SQLite or PostgreSQL) and only then calls the provider. It can sign the authorization and the
+  outcome. `graft proxy`, `graft mcp-guard` and `graft wrap --enterprise` expose it over REST, MCP and JSONL.
+- `graft policy` validates, compares and migrates policy files, and searches for a sequence of calls that breaks a
+  rule. `graft explain` shows the decision for one request. `graft audit-policy` compares a proposal with a reference
+  or with reviewed decisions. The searches are bounded, so read the bound and the solver status.
+- `graft studio` opens a local workbench with four views, one of them a test store where a visiting agent shops within
+  a customer's limit. It assumes one trusted local user.
+- `graft simulate`, `graft samples` and `graft doctor` run a synthetic provider, copy the offline examples and check
+  the machine.
+- `graft.ifc` ties a write to a signed Steiner read receipt and asks for a fresh approval after untrusted input. The
+  reader is trusted to label what it read.
+- `graft.payguard` compares a customer's signed limit with the charge about to be sent, with adapters for x402, Stripe
+  MPP and ACP. It is neither a wallet nor a payment processor.
+- `graft harden` proposes a tighter policy from labelled failures for a person to review.
+- The experimental `nullspace` rung fits a small adapter on CPU without gradient steps.
+- A rebase records digests of Graft's sources, the sandbox, the suite data and the commands it runs, and refuses to
+  continue if they change. Other edits to `graft.toml`, such as a suite threshold or the target model, are recorded in
+  the certificate and not refused. `graft check-certificate --harness-sha256` compares them with a digest you reviewed. They do not show what ran
+  on a remote server.
+
+Calls that move money
+
+- `graft.protect` puts one Python function behind the policy, ledger and reconciliation of the gateway. See
+  [examples/protect-your-tool](examples/protect-your-tool/README.md). A file with a higher `version` replaces its policy
+  on a ledger with history. With `resend_within`, an unresolved action is sent again under its own idempotency key while
+  the provider still remembers it.
+- `Gateway.reconcile` and `PayGuard.reconcile` refuse to settle a request as FAILED until `min_age` seconds after it
+  was sent, 120 by default. A timeout does not shorten that. Tests that settle a decline at once need to move the
+  clock or pass a smaller `min_age`. `Ledger.recover` now waits 120 seconds by default instead of 60.
+- A confirmation that arrives after FAILED is stored, and `Ledger.conflicts` lists it.
+- Several processes can open a new SQLite ledger at the same moment. Some of them used to stop with
+  `database is locked`.
+- PayGuard records a price only when the payment is confirmed. `PayGuard.set_price_baseline` lets an operator replace
+  the baseline.
+- The test store rejects records with swapped approvals or added fields, its ledger charges at most one order per
+  approval, and it shows an unclear charge as UNKNOWN.
+- The sandbox guard refuses an identical write already applied in the session (`allow_repeats=True` turns this off),
+  has `reconcile(applied)`, lets reads run while a write is uncertain, and names what a sandbox lacks. Its report has
+  `unpriced_violations`.
+- `graft wrap` and `graft replay` print the exceptions a sandbox raised on stderr and take `--fail-on-violation`.
+- `graft policy validate` lists rules without `fulfills` under `warnings`. `graft doctor` adds a readable line on
+  stderr.
+
+Evidence
+
+- `graft.ifc.verify_read` also accepts `stnr-receipt-v2` from newer Steiner builds.
+- Held-out looks are counted across the runs recorded in a project. A second rebase on the same held-out cases gets a
+  weaker bound, and so does one after a conflict whose report showed the held-out results, also with `--continue`.
+- A new run no longer takes the folder of an earlier one after another run was deleted.
+- `[trainer] replay` refuses a row when any one of its user turns repeats a genome or suite request. 0.9.2 compared whole
+  conversations, so a file it accepted can stop a rebase now.
+- With `--closure`, an answer with more than one tool call counts as no closure decision.
+- A suite with `confidence` shows both one-sided bounds on the loss. A suite too small for the gate ever to fail is
+  refused before the run.
+- `graft report` and `graft check-certificate` check the files in a bundle or run folder, refuse repeated JSON keys and
+  show the signer computed from the key. `graft show` prints the check command for the folder.
+- `graft verify-chain` and `graft verify-receipt` report whether completeness was checked and take `--require-anchor`.
+- `graft scrub` finds more names and shapes of secrets, names and values in separate fields, and email addresses in
+  most scripts. It keeps the JSON schemas of tool definitions. Salted placeholders have 16 hexadecimal characters and do
+  not line up with files scrubbed by older versions.
+
 ## 0.9.2
 
 - How a hand-off is judged. A conversation counts as `deferred` only if nothing it did was applied at any time (a

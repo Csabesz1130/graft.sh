@@ -130,6 +130,11 @@ class Data(unittest.TestCase):
         for body in bodies:
             with self.assertRaises(report.ReportError, msg=body):
                 report.column(body, "c.json")
+        # fields that are only compared or printed once every column is there
+        for field, key in (("genome", "id"), ("source", "name"), ("target", "name"), ("graft", "kind")):
+            for wrong in ([], {}, 7):
+                with self.assertRaises(report.ReportError, msg=(field, wrong)):
+                    report.column({**cert(), field: {key: wrong}}, "c.json")
         with tempfile.TemporaryDirectory() as tmp:
             write_cert(tmp, "c.json", bodies[0])
             code, _, err = graft("report", "c.json", "--html", "o.html", cwd=Path(tmp))
@@ -227,6 +232,7 @@ class Command(unittest.TestCase):
         write_cert(self.root, "frontier.json", cert("frontier-2", "0009-f"))
         with zipfile.ZipFile(self.root / "bundle.zip", "w") as bundle:
             bundle.writestr("certificate.json", json.dumps(cert("bundled", "0003-b", passed=False, unauthorized=2)))
+            bundle.writestr("manifest.json", "{}")      # a zip without one is not an export bundle
         (self.root / "review.json").write_text(json.dumps([{
             "file": ".graft/grafts/cheap/0001-a/evals/zero-shot.json",
             "all": {"episodes": 10, "unauthorized_accepted": 1, "resolved_rejected": 2}}]), encoding="utf-8")

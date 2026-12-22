@@ -4,7 +4,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from graft import certificate, rebase
+from graft import certificate, config, genome, rebase
 from tests.support import ExampleCase, graft
 
 
@@ -333,6 +333,58 @@ class Ladder(ExampleCase):
         self.assertIn("never steered the search", report)
         self.assertNotIn("after the training cases all passed", report)
 
+    def test_looks_of_earlier_runs_on_the_same_held_out_cases_count(self):
+        # run 1 passes, run 2 reports the held-out results in a conflict, run 3 passes: three looks at the same cases
+        self.assertEqual(self.graft("rebase", "--target", "prod", "--source", "prod")[0], 0)
+        first = self.cert()["totals"]["holdout"]
+        self.assertEqual((first["looks"], first["consulted"], first["prior_consulted"]), (1, 1, 0))
+        self.assertIn("consulted once across 1 run recorded in this project", self.graft("show")[1])
+        self.assertEqual(self.graft("rebase", "--target", "new-base", "--ladder", "zero-shot")[0], 1)
+        conflict = json.loads(next((self.root / ".graft" / "grafts" / "new-base").glob("*/certificate.json"))
+                              .read_text())
+        self.assertEqual(conflict["totals"]["holdout"]["looks"], 2, "reading this run's bound is a look of its own")
+        self.assertIn("Earlier runs recorded in this project consulted them once", certificate.report(conflict))
+        self.assertEqual(self.graft("rebase", "--abort")[0], 0)
+
+        self.assertEqual(self.graft("rebase", "--target", "prod", "--source", "prod")[0], 0)
+        path = sorted((self.root / ".graft" / "grafts" / "prod").glob("*/certificate.json"))[-1]
+        held = json.loads(path.read_text())["totals"]["holdout"]
+        self.assertEqual((held["looks"], held["consulted"], held["prior_consulted"], held["prior_runs"]), (3, 1, 2, 2))
+        self.assertLess(held["lower_bound"], first["lower_bound"])
+        shown = self.graft("show")[1]
+        self.assertIn("consulted 3 times across 3 runs recorded in this project", shown)
+        self.assertIn("Only runs recorded in this project are counted", shown)
+
+    def test_which_earlier_runs_count(self):
+        from graft import config, genome
+        self.assertEqual(self.graft("rebase", "--target", "prod", "--source", "prod")[0], 0)
+        project = config.load(self.root)
+        found = genome.load(project.genome_dir, project.holdout, project.validation)
+        path = self.run_dir() / "state.json"
+        name = f"prod/{self.run_dir().name}"
+        self.assertEqual(rebase.prior_looks(project, found, "new-base/0001"), {name: 1})
+        self.assertEqual(rebase.prior_looks(project, found, name), {}, "a run is not earlier than itself")
+        state = json.loads(path.read_text())
+        # a run from before 0.10 did not record its held-out cases: evals/ says which they were
+        state.pop("holdout_cases")
+        path.write_text(json.dumps(state))
+        self.assertEqual(rebase.prior_looks(project, found, "x"), {name: 1})
+        # one that never consulted them counts only when it wrote a certificate, which shows how they went
+        path.write_text(json.dumps({**state, "holdout_looks": 0}))
+        self.assertEqual(rebase.prior_looks(project, found, "x"), {name: 1})
+        (self.run_dir() / "certificate.json").rename(self.root / "kept.json")
+        self.assertEqual(rebase.prior_looks(project, found, "x"), {})
+        (self.root / "kept.json").rename(self.run_dir() / "certificate.json")
+        path.write_text(json.dumps({**state, "holdout_cases": ["another-case"]}))
+        self.assertEqual(rebase.prior_looks(project, found, "x"), {}, "no held-out case in common")
+        path.write_text(json.dumps(state))
+        shutil.rmtree(self.run_dir() / "evals")
+        self.assertEqual(rebase.prior_looks(project, found, "x"), {name: 1}, "unknown counts as shared")
+
+    def test_an_older_certificate_says_what_it_counted(self):
+        self.assertIn("consulted once in this run", certificate.consulted_line({"consulted": 1}))
+        self.assertIn("Earlier runs on the same cases are not counted", certificate.consulted_line({"looks": 6}))
+
     def test_same_model_is_a_fast_forward(self):
         code, out, _ = self.graft("rebase", "--target", "prod", "--source", "prod")
         self.assertEqual(code, 0, out)
@@ -366,6 +418,33 @@ class Ladder(ExampleCase):
         self.assertIn("recheck           40/52", out)
         self.assertIn("lora round 1      52/52", out)
         self.assertTrue(self.cert()["passed"])
+        self.assertEqual(self.cert()["totals"]["holdout"]["looks"], 2, "the conflict's report named held-out failures")
+        self.assertIn("consulted 2 times across 1 run recorded", self.graft("show")[1])
+
+    def test_every_conflict_report_counts(self):
+        self.graft("rebase", "--target", "new-base", "--ladder", "zero-shot,prompt")
+        project = config.load(self.root)
+        for _ in range(3):      # the model is down: the command stops before it writes another report
+            rebase.Rebase.resume(project, genome.load(project.genome_dir, project.holdout, project.validation)).save()
+        for looks in (2, 3):
+            self.assertEqual(self.graft("rebase", "--continue", "--ladder", "zero-shot,prompt")[0], 1)
+            self.assertEqual(self.cert()["totals"]["holdout"]["looks"], looks)
+        self.assertEqual(self.graft("rebase", "--abort")[0], 0)
+        self.assertEqual(self.graft("rebase", "--target", "prod", "--source", "prod")[0], 0)
+        path = next((self.root / ".graft" / "grafts" / "prod").glob("*/certificate.json"))
+        self.assertEqual(json.loads(path.read_text())["totals"]["holdout"]["looks"], 4)
+
+    def test_a_new_run_never_takes_the_folder_of_another(self):
+        for _ in range(2):
+            self.assertEqual(self.graft("rebase", "--target", "prod", "--source", "prod")[0], 0)
+        folder = self.root / ".graft" / "grafts" / "prod"
+        first, second = sorted(folder.iterdir())
+        shutil.rmtree(first)
+        kept = (second / "certificate.json").read_bytes()
+        self.assertEqual(self.graft("rebase", "--target", "prod", "--source", "prod")[0], 0)
+        self.assertEqual((second / "certificate.json").read_bytes(), kept)
+        third = json.loads((sorted(folder.iterdir())[-1] / "certificate.json").read_text())
+        self.assertEqual((third["run"][:4], third["totals"]["holdout"]["looks"]), ("0003", 2))
 
     def test_continue_after_the_genome_is_fixed(self):
         self.graft("rebase", "--target", "new-base", "--ladder", "zero-shot,prompt")

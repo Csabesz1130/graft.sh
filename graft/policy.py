@@ -103,7 +103,11 @@ def _yaml(text):
 
 def _keys(data, required, optional=()):
     if type(data) is not dict or set(required) - data.keys() or data.keys() - set(required) - set(optional):
-        raise ValueError(f"expected {required} with optional {optional}")
+        if type(data) is not dict:
+            raise ValueError("expected a map of fields")
+        missing, unknown = sorted(set(required) - data.keys()), sorted(data.keys() - set(required) - set(optional))
+        raise ValueError(". ".join(f"{label} {', '.join(names)}" for label, names in (
+            ("missing", missing), ("unknown", unknown), ("optional", sorted(optional))) if names))
 
 
 def _names(values):
@@ -189,6 +193,7 @@ class Policy:
             f"Required facts {dict(r.facts)}. Verified prerequisites {list(r.requires)}. "
             f"Blocked states {list(r.prohibited)}. Postconditions {dict(r.postconditions)}. "
             f"Obligation {r.fulfills or 'none'}."
+            + ("" if r.fulfills else " A repeat under a new business key is limited only by the account caps.")
             + (f" 60-second account cap {r.rolling_60}." if r.rolling_60 else "")
             + (f" Lifetime account cap {r.lifetime}." if r.lifetime else "")
             + (" Require a verified receipt and post-taint approval." if r.taint_step_up else "")
@@ -196,12 +201,28 @@ class Policy:
         ]
 
 
+def warnings(policy):
+    """Valid choices that permit something an author may not expect."""
+    return [
+        f"{name} has no `fulfills` obligation, so a second call for the same resource under a new business key "
+        "is limited only by the account caps" for name, rule in policy.rules.items() if not rule.fulfills
+    ]
+
+
+def _whole(name, value, minimum=1):
+    try:
+        return integer(value, minimum)
+    except ValueError as exc:
+        raise ValueError(f"invalid integer: {name} must be a whole number of at least {minimum}") from exc
+
+
 def compile_policy(data):
     _keys(data, ("format", "id", "version", "unit", "limit", "window_seconds", "rules"))
     if data["format"] != FORMAT or data["unit"] not in UNITS:
-        raise ValueError("unsupported format or unit")
+        raise ValueError(f"unsupported format or unit, use {FORMAT} and one of {', '.join(UNITS)}")
     name = identifier(data["id"])
-    version, limit, window = integer(data["version"]), integer(data["limit"]), integer(data["window_seconds"], 0)
+    version, limit = _whole("version", data["version"]), _whole("limit", data["limit"])
+    window = _whole("window_seconds", data["window_seconds"], 0)
     if type(data["rules"]) is not dict or not 1 <= len(data["rules"]) <= 128:
         raise ValueError("expected 1–128 rules")
     rules = {}
@@ -228,9 +249,10 @@ def compile_policy(data):
                 "postconditions",
             ),
         )
-        low, high = integer(spec.get("minimum", 1)), integer(spec["maximum"])
+        low, high = _whole(f"minimum of {tool}", spec.get("minimum", 1)), _whole(f"maximum of {tool}", spec["maximum"])
         if low > high or high > limit:
-            raise ValueError("contradictory or unreachable bounds")
+            raise ValueError(f"contradictory or unreachable bounds for {tool}: minimum {low}, maximum {high}, "
+                             f"limit {limit}")
         threshold = integer(spec.get("approval_above", high), 0)
         aggregate = integer(spec.get("cumulative_approval_above", limit), 0)
         if threshold > high or aggregate > limit:

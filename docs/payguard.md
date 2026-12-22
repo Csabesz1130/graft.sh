@@ -54,7 +54,7 @@ and keep the private user key on a separate trusted approval surface.
 
 | Input | Trusted source | Enforced binding |
 | --- | --- | --- |
-| Tenant, budget and keys | Operator registry | The tenant's limits, currency, solver setting, signing mode and enrolled user keys persist across workers. Conflicting replacements require an operator migration. |
+| Tenant, budget and keys | Operator registry | The tenant's limits, currency, solver setting, signing mode and enrolled user keys persist across workers. Conflicting replacements are refused, and no migration tool ships. See [Change a live setting](#change-a-live-setting). |
 | `Subject(human, agent, task, purchase)` | Authenticated application | The task spans vendors and sub-agents. The purchase ID names one economic operation across retries and handoffs. |
 | `Route` | Merchant catalog | Exact HTTPS URL, SKU, product class, settlement currency, counterparty and mechanism-specific destination. The route also fixes any MCP arguments. |
 | Signed intent | Trusted user surface | Tenant, human, task, merchant DNS name, SKU, class, currency, maximum per charge and validity interval. |
@@ -100,12 +100,13 @@ transaction and PostgreSQL serializes on the tenant row. Provider I/O starts aft
    [IFC evidence](ifc.md) and enforce the actual merchant domain. Reject a previously claimed challenge.
 2. Refuse a new purchase ID while the same human, merchant and SKU have an unresolved dispatch.
    This conservative lock can delay a legitimate second purchase of the same product.
-3. Reject an amount greater than `price_factor` times the lowest admitted endpoint quote. The default factor
+3. Reject an amount greater than `price_factor` times the lowest price paid at that endpoint. The default factor
    is three. Exact equality passes. Query strings and trailing slashes do not reset the price. MCP tools
    have separate histories, and ACP checkouts share a history by merchant and SKU across session IDs.
-   Operators can pre-seed trusted histories with `guard.observe(quote)`. Without history, the first price
-   still faces the signed ceiling and both budgets. Lower admitted quotes can make later legitimate increases
-   require operator review.
+   A price enters the history when its payment is confirmed. A failed or unresolved payment leaves no trace there.
+   Operators can pre-seed trusted histories with `guard.observe(quote)`, which can only lower the baseline.
+   Without history, the first price still faces the signed ceiling and both budgets. A low price that was paid can
+   block a later legitimate increase until an operator [sets a new baseline](#change-a-live-setting).
 4. Sum every open hold, regardless of age, and all confirmations in `(now - 60, now]` across the tenant.
    Sum the same task's holds and lifetime confirmations across all its vendors and agents. Both proposed
    totals must fit. Z3 independently checks feasibility of the locked integer snapshot against both limits
@@ -116,8 +117,20 @@ transaction and PostgreSQL serializes on the tenant row. Provider I/O starts aft
    `(now - cycle_seconds, now]`. Reject any closing edge including self-payment. The default is 300 seconds.
    This detects directed cycles within one registered tenant graph. Hidden aliases, off-ledger transfers and
    independent tenant graphs are outside the model. A legitimate reciprocal payment can also close a cycle.
-6. Claim the durable payment row, challenge and price history and move to `DISPATCHED`. The provider callback
+6. Claim the durable payment row and challenge and move to `DISPATCHED`. The provider callback
    runs only for that fresh dispatch. An exact replay returns the prior decision with `replay=True`.
+
+### Change a live setting
+
+One setting has an operator function. `guard.set_price_baseline(quote)` replaces the price baseline for the quote's
+endpoint, up or down, under the tenant lock. It adds a `PRICE_BASELINE` event with the old and new values to
+`ledger.history(tenant)` and returns the old value. The event is not signed and does not say who made the change.
+Never expose this function to an agent.
+
+No tool ships for the other live changes. `PayGuard` refuses to open a ledger with different limits or a different
+key for an enrolled user. The [gateway](../TRANSACTION_SEMANTICS.md) also refuses a new version of a policy the
+tenant has already used. Settle these values before you admit traffic. There is no supported way to change them on a
+live ledger.
 
 ### Bind a Steiner read
 
@@ -179,10 +192,13 @@ decision only. Callers cannot inject credentials or override merchant metadata.
 Timeouts, unverified responses, redirects, repeat 402s, duplicate provider references and cancellations after
 dispatch retain the charge in `RECONCILIATION_REQUIRED`. This includes conservative cases where the wallet may
 have failed before submitting anything. A crash or loss of storage during settlement can leave `DISPATCHED`.
-Quiesce the affected worker and run `ledger.recover(tenant, after=...)` for abandoned dispatches.
+Quiesce the affected worker and run `ledger.recover(tenant, after=...)` for abandoned dispatches. The default age is
+120 seconds. Use a longer one if a wallet, merchant and confirmation call can take longer in total.
 
 Use `guard.reconcile(tx, lookup)` with an independent, authoritative lookup keyed by the original transaction.
 A positive confirmation consumes the charge. A verified negative requires the matching amount and transaction,
 a unique reference, `"outcome": "not_applied"` and `"authoritative": true`. Release a hold only when later
-execution is impossible. A missing lookup keeps the hold. A new approved economic operation gets a new
+execution is impossible. A negative is refused until `min_age` seconds after the payment was sent, 120 by default,
+because a request that timed out can still arrive. A missing lookup keeps the hold. If a confirmation still arrives after `FAILED`,
+`ledger.conflicts(tenant)` [lists it](../TRANSACTION_SEMANTICS.md#recovery). A new approved economic operation gets a new
 purchase ID. Rotating a transport ID never authorizes another dispatch for the same purchase.

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from importlib.util import find_spec
+from threading import Lock
 
 from graft.guard import canonical
 from graft.policy import compile_policy, difference, strict_json
 from graft.showcase import PACKS, isolated
 from graft.simulation import check
 
+# Requests are read in parallel so an idle connection cannot block the page. The work stays one at a time.
+WORK = Lock()
 STATIC = files("graft").joinpath("web")
 ASSETS = {
     "/": ("observatory.html", "text/html"),
@@ -109,7 +112,9 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(n)
             if len(raw) != n:
                 raise ValueError("truncated request")
-            result = run(self.path, strict_json(raw.decode("utf-8")), self.server)
+            data = strict_json(raw.decode("utf-8"))
+            with WORK:
+                result = run(self.path, data, self.server)
         except (ValueError, KeyError, TypeError, RecursionError, AttributeError, PermissionError):
             return self.send({"error": "Check the selected scenario and the policy fields."}, status=400)
         except Exception:
@@ -117,11 +122,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send(result)
 
 
+def local(handler=Handler):
+    return ThreadingHTTPServer(("127.0.0.1", 0), handler)
+
+
 def serve(view="/"):
     from graft import signing
 
     signing._crypto()
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with local() as server:
         print(f"http://127.0.0.1:{server.server_port}{view}", flush=True)
         try:
             server.serve_forever()

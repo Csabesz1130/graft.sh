@@ -20,6 +20,12 @@ TENANT, HUMAN, AGENT, TASK = "demo-store", "customer", "visiting-agent", "buy-la
 SITE, SKU, CATEGORY = "shop.example", "desk-lamp", "home"
 CENT = 10_000  # PayGuard counts millionths of a dollar
 LIST_PRICE, HIGHEST = 4800, 100_000
+RECORD = {"order", "status", "quote", "approval"}
+# Every way a dispatched order can end, as signed in the ledger.
+ENDINGS = {
+    "CONFIRMED": ["DISPATCHED", "CONFIRMED"], "FAILED": ["DISPATCHED", "FAILED"],
+    "RECONCILIATION_REQUIRED": ["DISPATCHED", "UNKNOWN", "RECONCILIATION_REQUIRED"],
+}
 
 
 def cents(text):
@@ -41,16 +47,19 @@ class Store:
         self.guard = PayGuard(self.ledger, TENANT, {HUMAN: self.customer.public_key().public_bytes_raw()},
                               Limits(ceiling, ceiling, z3=False))
         self.price, self.approval, self.approved = LIST_PRICE, None, None
-        self.attempts, self.charges, self.records = 0, 0, []
+        self.approvals, self.attempts, self.charges, self.records = 0, 0, 0, []
 
     def view(self):
-        return {"product": "Desk lamp", "price": self.price, "approved": self.approved,
-                "charges": self.charges, "records": self.records}
+        expires = self.approval["body"]["exp"] if self.approval else None
+        active = expires is not None and time.time() < expires
+        return {"product": "Desk lamp", "price": self.price, "approved": self.approved if active else None,
+                "expires": expires if active else None, "charges": self.charges, "records": self.records[:]}
 
     def approve(self, maximum):
         """The customer's own surface. Agents get no tool for this."""
         now = int(time.time())
-        self.approval = Mandate(TENANT, HUMAN, TASK, SITE, SKU, CATEGORY, "USD", maximum * CENT,
+        self.approvals += 1  # the number keeps two approvals of the same amount distinct
+        self.approval = Mandate(TENANT, HUMAN, f"{TASK}-{self.approvals}", SITE, SKU, CATEGORY, "USD", maximum * CENT,
                                 now, now + 3600).signed(self.customer)
         self.approved = maximum
 
@@ -58,20 +67,27 @@ class Store:
         """The agent asks for the product. It cannot supply a price, a limit or an identity."""
         self.attempts += 1
         order = f"order-{self.attempts}"
+        # The signed terms name the approval. The ledger also charges at most one order per challenge.
         quote = Quote("acp", f"https://{SITE}/checkout_sessions/{order}", SKU, CATEGORY, "USD",
-                      self.price * CENT, "shop")
-        decision = self.guard.pay(Subject(HUMAN, AGENT, TASK, order), quote, self.approval, self._charge)
+                      self.price * CENT, "shop", challenge=self._challenge(self.approval))
+        task = f"{TASK}-{self.approvals}"
+        decision = self.guard.pay(Subject(HUMAN, AGENT, task, order), quote, self.approval, self._charge)
         record = {"order": order, "status": decision.status, "quote": asdict(quote), "approval": self.approval}
-        if decision.status == "CONFIRMED":
-            record["receipts"] = [row["receipt"] for row in self.ledger.history(TENANT)
-                                  if row["tx"] == decision.tx and row["receipt"]]
-            self.approval = self.approved = None  # one approval buys one order
-        else:
+        if decision.status == "DENIED":
             reason = decision.reason if self.approval else "approval_required"
             record["refusal"] = self._refuse(order, reason, quote)
+        else:
+            # The charge was attempted, whatever the answer. The approval is used up.
+            record["receipts"] = [row["receipt"] for row in self.ledger.history(TENANT)
+                                  if row["tx"] == decision.tx and row["receipt"]]
+            self.approval = self.approved = None
         self.records.append(record)
         return {"order": order, "status": decision.status,
                 "reason": record["refusal"]["body"]["reason"] if "refusal" in record else "", "price": self.price}
+
+    @staticmethod
+    def _challenge(approval):
+        return digest(approval) if approval else None
 
     def _charge(self, tx, quote):
         self.charges += 1
@@ -89,30 +105,41 @@ class Store:
 
     def verify(self, text):
         """Check an exported record against the shop's pinned keys, never against keys in the record."""
-        checks = dict.fromkeys(("approval", "terms", "signature"), False)
+        checks = dict.fromkeys(("fields", "approval", "terms", "signature"), False)
         try:
             record = strict_json(text)
-            quote = Quote(**record["quote"])
+            denied = record["status"] == "DENIED"
+            quote, approval = Quote(**record["quote"]), record["approval"]
+            # Nothing signs a field the shop did not write, so refuse any that was added or left out.
+            checks["fields"] = (
+                set(record) == RECORD | {"refusal" if denied else "receipts"} and record["quote"] == asdict(quote)
+                and (not denied or set(record["refusal"]) == {"body", "signature"})
+            )
             bound = digest(asdict(quote))
-            if record["status"] == "CONFIRMED":
-                authorization, execution = record["receipts"]
-                body, when = execution["body"], authorization["body"]["timestamp"]
+            named = quote.challenge == self._challenge(approval)
+            if not denied:
+                receipts = record["receipts"]
+                authorization, *results = receipts
+                signed = authorization["body"]
                 checks["signature"] = (
-                    all(evidence.verify_statement(r, self.trust, TENANT) for r in (authorization, execution))
-                    and body["authorization_sha256"] == digest(authorization) and body["status"] == "CONFIRMED"
-                    and all(body[k] == authorization["body"][k] for k in ("tx", *evidence.LINKED))
+                    all(evidence.verify_statement(r, self.trust, TENANT) for r in receipts)
+                    and [r["body"]["status"] for r in receipts] == ENDINGS[record["status"]]
+                    and all(r["body"]["authorization_sha256"] == digest(authorization) for r in results)
+                    and all(r["body"][k] == signed[k] for r in results for k in ("tx", *evidence.LINKED))
                 )
-                checks["terms"] = body["arguments_sha256"] == bound and self._order(record, quote)
-                checks["approval"] = self._approves(record, quote, when) == ""
+                checks["terms"] = signed["arguments_sha256"] == bound and self._order(record, quote)
+                checks["approval"] = named and self._approves(record, quote, signed["timestamp"]) == ""
             else:
-                body = record["refusal"]["body"]
-                checks["signature"] = record["status"] == "DENIED" and signing.verify(
-                    self.refuser.public_key().public_bytes_raw(), DOMAIN + canonical(body),
-                    base64.b64decode(record["refusal"]["signature"], validate=True))
+                refusal = record["refusal"]
+                body, raw = refusal["body"], base64.b64decode(refusal["signature"], validate=True)
+                # The second comparison rejects another spelling of the same signature bytes.
+                checks["signature"] = (
+                    base64.b64encode(raw).decode() == refusal["signature"]
+                    and signing.verify(self.refuser.public_key().public_bytes_raw(), DOMAIN + canonical(body), raw)
+                )
                 checks["terms"] = (body["arguments_sha256"] == bound and body["order"] == record["order"]
                                    and self._order(record, quote))
-                approval = record["approval"]
-                checks["approval"] = body["approval_sha256"] == (digest(approval) if approval else None) and (
+                checks["approval"] = named and body["approval_sha256"] == self._challenge(approval) and (
                     body["reason"] == "approval_required" if approval is None
                     else self._explains(self._approves(record, quote, body["timestamp"]), body["reason"]))
         except (PermissionError, *evidence.INVALID):
@@ -130,7 +157,7 @@ class Store:
 
     def _approves(self, record, quote, when):
         mandate = Mandate.verify(record["approval"], self.guard.user_keys[HUMAN])
-        return mandate.check(TENANT, Subject(HUMAN, AGENT, TASK, record["order"]), quote, when)
+        return mandate.check(TENANT, Subject(HUMAN, AGENT, mandate.task, record["order"]), quote, when)
 
     def call(self, action, value):
         if action == "approve":

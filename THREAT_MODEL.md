@@ -50,7 +50,8 @@ The trusted publisher signs a `PolicyGrant` with Ed25519 over the bytes `graft p
 an LF and the canonical grant. The gateway must obtain its publisher key independently of the
 document it verifies. SDK applications may pin the equivalent grant directly from a trusted registry.
 The database pins the first accepted authority, version and digest for a policy name. Changing
-that record requires an explicit migration. An expired or stale worker cannot silently replace it.
+that record requires an explicit migration, and no tool for it ships. An expired or stale worker cannot silently
+replace it.
 
 Provisioning, execution, approval and review credentials are separate. A human cannot approve their
 own proposal. Approval hashes the proposal and requester and stores the approved executor subject
@@ -103,6 +104,14 @@ nonce use, offline isolation and handoffs. They use ephemeral keys and synthetic
 See [transport and failure behavior](docs/interception.md) for mode semantics, API shapes and
 the boundary between local metadata and authenticated operations. Deployment requires separate
 access controls for the local process, its configuration, provider endpoint and database.
+
+### Receipt chains
+
+Signatures and links protect the records inside a chain and their order. They do not show where the chain ends:
+whoever holds the file can cut records off the end, and the rest still verifies. Only a Merkle root or a signed
+checkpoint obtained independently of the file reveals that. Without one, `graft verify-chain` reports
+`completeness: unchecked`, and `--require-anchor` turns that into a failure. An older checkpoint verifies the older,
+shorter chain it was made for, so compare its size and timestamp with the newest one you know of.
 
 ## Residual risk
 

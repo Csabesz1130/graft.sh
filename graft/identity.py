@@ -185,19 +185,22 @@ class Authority:
         with self.ledger.atomic(principal.tenant) as (sql, _):
             self.ledger.put(sql, principal.tenant, "revoked", kid, True)
 
-    def _active(self, sql, now, principal, kid, grant):
+    def _active(self, sql, now, principal, kid, grant, scope):
         tenant = principal.tenant
         if (
             principal.expires <= now or now < grant.valid_from or now >= grant.expires
             or self.ledger.fact(sql, tenant, "revoked", kid)
         ):
             raise PermissionError("expired, inactive or revoked")
-        # A stale worker cannot change the active revision. Activation after bootstrap is operator-only.
+        # A stale worker cannot change the active revision. protect() activates the next one of its own policy. The
+        # retired one may then only settle what was already sent under it.
         binding = [grant.authority, grant.version, grant.policy_sha256]
         active = self.ledger.fact(sql, tenant, "policy", grant.name)
         if active is None:
             self.ledger.put(sql, tenant, "policy", grant.name, binding)
-        elif active != binding:
+        elif active != binding and not (
+            scope == "reconcile" and self.ledger.fact(sql, tenant, "policy-retired", grant.policy_sha256) == binding
+        ):
             raise Conflict("policy changed without migration")
 
     @staticmethod
@@ -248,7 +251,7 @@ class Authority:
             tenant = principal.tenant
             if abs(now - request.timestamp) > 60:
                 raise PermissionError("request outside clock tolerance")
-            self._active(sql, now, principal, request.kid, grant)
+            self._active(sql, now, principal, request.kid, grant, scope)
             key = digest([request.kid, request.nonce])
             if self.ledger.fact(sql, tenant, "nonce", key):
                 raise PermissionError("replay")

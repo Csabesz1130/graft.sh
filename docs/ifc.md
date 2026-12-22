@@ -51,7 +51,10 @@ decision = gateway.call(request, business_key, message)
 ```
 
 This example assumes the operator has already configured the authority,
-provisioned the resource and installed the policy. Supply a separate bound
+provisioned the resource and installed the policy. `authenticate_service_request`
+stands for your own service. It resolves the user and signs the proposal with
+`graft.identity.sign_request`. [`graft/protect.py`](../graft/protect.py) does each of
+these steps in one process, without IFC. Supply a separate bound
 snapshot to each worker handling a session. The gateway's existing
 `resource`, `amount`, `unit` argument schema stays closed. If a resource
 represents an address change, bind its identifier to an immutable record
@@ -84,8 +87,9 @@ provider. The ledger's low-level adapter and SQL interfaces are trusted.
 
 ## What the receipt establishes
 
-`verify_read` verifies an exact `stnr-receipt-v1` envelope and its complete
-sidecar. It rebuilds the [RFC 6962 tree](https://www.rfc-editor.org/rfc/rfc6962#section-2.1)
+`verify_read` verifies an exact `stnr-receipt-v1` or `stnr-receipt-v2` envelope and its complete
+sidecar. In version 2 each range also has a level: only its name was shown, an excerpt, or its text. Every
+level counts as a read. It rebuilds the [RFC 6962 tree](https://www.rfc-editor.org/rfc/rfc6962#section-2.1)
 over sorted, distinct ranges. Each leaf binds the raw artifact SHA-256
 and two big-endian byte offsets with Steiner's domain prefix. The signed
 counts must show that every citation was verified and in scope.

@@ -71,3 +71,12 @@ class Standalone(unittest.TestCase):
             result = json.loads(out)
             self.assertEqual(result["reference_totals"], [5001, 15001, 25001])
             self.assertIs(result["breach_reproduced"], status == 0)
+
+    def test_the_samples_protect_a_tool_and_try_a_policy(self):
+        tool = self.samples / "protect-your-tool"
+        self.assertEqual({path.name for path in tool.iterdir()}, {"app.py", "policy.json", "README.md"})
+        out, _ = self.invoke(0, "policy", "validate", tool / "policy.json")
+        self.assertEqual(json.loads(out)["warnings"], [])
+        out, _ = self.invoke(0, "explain", self.samples / "refund-policy.json", "--tool", "refund",
+                             "--scenario", self.samples / "refund-scenario.json")
+        self.assertEqual(json.loads(out)["hypothetical_outcome"], "confirmed")

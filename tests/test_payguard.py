@@ -10,10 +10,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from graft import evidence, signing
+from graft.gateway import UnknownOutcome
 from graft.guard import digest
 from graft.ifc import Sink, sign_step_up
 from graft.ifc.synthetic import issue
-from graft.ledger import Conflict, Ledger
+from graft.ledger import IN_FLIGHT_SECONDS, Conflict, Ledger
 from graft.payguard import Limits, Mandate, PayGuard, Quote, Subject
 
 
@@ -207,6 +208,38 @@ class EconomicTests(Fixture, unittest.TestCase):
         self.assertEqual(self.execute(guard, "later", quote=replace(self.quote, amount=3001)).reason, "price_spike")
         self.assertEqual(len(self.sent), 2)
 
+    def test_only_a_paid_price_becomes_the_baseline(self):
+        guard = self.open()
+        typo = replace(self.quote, amount=1)
+
+        def failed(tx, quote):
+            return {**self.proof(tx, quote), "outcome": "not_applied", "authoritative": True}
+
+        self.assertEqual(self.execute(guard, "typo", quote=typo, submit=failed).status, "FAILED")
+        self.assertEqual(self.execute(guard, "normal").status, "CONFIRMED")
+        self.assertEqual(self.execute(guard, "high", quote=replace(self.quote, amount=6001)).reason, "price_spike")
+        held = self.execute(guard, "lost", quote=replace(self.quote, amount=1000), submit=lambda *_: None)
+        self.assertEqual(held.status, "RECONCILIATION_REQUIRED")
+        lookup = self.proof(held.tx, replace(self.quote, amount=1000))
+        self.assertEqual(guard.reconcile(held.tx, lambda _: lookup).status, "CONFIRMED")
+        self.assertEqual(self.execute(guard, "after", quote=replace(self.quote, amount=3001)).reason, "price_spike")
+
+    def test_operator_baseline_admits_a_genuine_increase(self):
+        guard = self.open()
+        self.execute(guard, "old")
+        dearer = replace(self.quote, amount=9000)
+        self.assertEqual(self.execute(guard, "early", quote=dearer).reason, "price_spike")
+        self.assertEqual(guard.set_price_baseline(dearer), 2000)
+        event = self.ledger.history("tenant")[-1]
+        self.assertEqual((event["status"], event["tx"], event["reason"]),
+                         ("PRICE_BASELINE", self.quote.endpoint, "from=2000 to=9000"))
+        self.assertEqual(self.execute(self.open(), "new", quote=dearer).status, "CONFIRMED")
+        self.assertEqual(self.execute(guard, "spike", quote=replace(dearer, amount=27_001)).reason, "price_spike")
+        for bad in (9000, replace(dearer, currency="EUR")):
+            with self.assertRaises(ValueError):
+                guard.set_price_baseline(bad)
+        self.verify()
+
     def test_cross_vendor_minute_and_all_time_task(self):
         guard = self.open(replace(self.limits, per_minute=4000, per_task=6000))
         other = replace(self.quote, url="https://other.example/pay", payee="C", protocol="mpp")
@@ -311,11 +344,31 @@ class SettlementTests(Fixture, unittest.TestCase):
             result = self.execute(guard, str(i), submit=bad)
             self.assertEqual(result.status, "RECONCILIATION_REQUIRED")
             self.assertEqual(guard.reconcile(result.tx, lambda tx, fn=bad: fn(tx, self.quote)).status, result.status)
-            final = guard.reconcile(result.tx, lambda tx: {
-                **self.proof(tx, self.quote), "outcome": "not_applied", "authoritative": True,
-            })
-            self.assertEqual(final.status, "FAILED")
+            def absent(tx):
+                return {**self.proof(tx, self.quote), "outcome": "not_applied", "authoritative": True}
+
+            with self.assertRaisesRegex(Conflict, "in flight"):
+                guard.reconcile(result.tx, absent)
+            self.now += IN_FLIGHT_SECONDS
+            self.assertEqual(guard.reconcile(result.tx, absent).status, "FAILED")
         self.assertEqual(self.ledger.exposure("tenant", guard.budget.bucket)["used"], 0)
+        self.verify()
+
+    def test_confirmation_after_failure_is_listed(self):
+        guard = self.open()
+
+        def outlived(tx, quote):
+            self.now += IN_FLIGHT_SECONDS
+            self.ledger.recover("tenant")
+            guard.reconcile(tx, lambda _: {
+                **self.proof(tx, quote), "outcome": "not_applied", "authoritative": True,
+            })
+            return self.proof(tx, quote, reference="late")
+
+        with self.assertRaises(UnknownOutcome) as raised:
+            self.execute(guard, "one", submit=outlived)
+        (row,) = self.ledger.conflicts("tenant")
+        self.assertEqual((row["tx"], row["reference"]), (raised.exception.tx, "late"))
         self.verify()
 
     def test_same_purchase_concurrent_replay(self):
@@ -348,7 +401,7 @@ class SettlementTests(Fixture, unittest.TestCase):
         decision, validity = guard._dispatch(self.subject, self.quote, self.envelope)
         self.assertEqual(decision.status, "DISPATCHED")
         self.assertIsNotNone(validity)
-        self.now += 61
+        self.now += IN_FLIGHT_SECONDS
         restarted = Ledger(self.db, signer=self.signer, clock=lambda: self.now)
         self.assertEqual(restarted.recover("tenant")[0].status, "RECONCILIATION_REQUIRED")
         retry = guard.pay(self.subject, self.quote, self.envelope, self.send)

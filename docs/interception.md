@@ -9,6 +9,26 @@ python3 -m unittest tests.test_interception
 [The service fixture](../tests/transport_support.py) creates an independent publisher,
 a short-lived HTTPS endpoint, new credentials and an isolated ledger.
 
+To protect one Python function in one process, start with
+[protect your own tool](../examples/protect-your-tool/README.md). It creates the principals, the policy grant and the
+resource record for you. [`graft/protect.py`](../graft/protect.py) also shows each `Gateway` call in order: `Principal`,
+`PolicyGrant.pin`, `Authority`, `provision`, `sign_request` and `call`.
+
+## Provider reply
+
+`Gateway(authority, policy, provider)` calls `provider(tenant, tx, tool, arguments)`. A lookup for
+`Gateway.reconcile` is called as `lookup(tenant, tx)` and answers in the same shape.
+
+```python
+{"transaction": tx, "amount": 4000, "outcome": "confirmed", "reference": "re_123", "facts": {}}
+{"transaction": tx, "amount": 4000, "outcome": "not_applied", "reference": "card_expired", "authoritative": True}
+```
+
+The transaction and the integer amount must match the request, `reference` must not be empty, and `facts` must meet
+the rule's `postconditions`. Send `authoritative` only when the provider states that it did not and will not act.
+Any other reply, an exception or a timeout is recorded as unknown and needs `Gateway.reconcile`. A lookup can settle
+an action as not applied only `min_age` seconds after it was sent, 120 by default.
+
 ## Mode contract
 
 | Mode | On a valid proposal | Provider | Persistent data |

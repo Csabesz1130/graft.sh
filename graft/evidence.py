@@ -270,7 +270,10 @@ def verify_statement(item, trust, tenant, *, upstream=None):
 
 def verify_chain(receipts, trust, tenant, *, root=None, upstream=None, complete=True, checkpoint=None,
                  require_confirmed=False, previous_checkpoint_sha256=None):
-    """Verify a tenant stream from genesis, including interleaved transactions and later key epochs."""
+    """Verify a tenant stream from genesis, including interleaved transactions and later key epochs.
+
+    Without `root` or `checkpoint` this cannot tell that records were cut off the end: a prefix whose transactions
+    are all settled is a valid chain too. `complete` is about open transactions, not missing records."""
     from graft.ledger import EDGES
 
     try:

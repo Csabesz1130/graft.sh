@@ -8,10 +8,24 @@ from graft.evaluate import CaseResult
 from graft.genome import Genome, canonical, digest
 
 
-def _totals(found: list[evaluate.Gate], consulted: int) -> dict[str, Any]:
-    """Totals with the bound allowing for every look, and the true number of looks for the report."""
-    totals = evaluate.totals(found, looks=consulted)
-    totals["holdout"]["consulted"] = consulted
+def looks_of(state: dict[str, Any]) -> tuple[int, int, int]:
+    """How often the held-out results were consulted: (by this run, by earlier runs of the project on overlapping
+    held-out cases, how many such runs)."""
+    prior = state.get("prior_looks") or {}
+    return int(state.get("holdout_looks") or 0), sum(prior.values()), len(prior)
+
+
+def bound_looks(state: dict[str, Any]) -> int:
+    """The looks a bound allows for. Reading the bound is itself one, unless the search has just looked."""
+    own, prior, _ = looks_of(state)
+    return own + int(own == int(state.get("looks_reported") or 0)) + prior
+
+
+def _totals(found: list[evaluate.Gate], state: dict[str, Any]) -> dict[str, Any]:
+    """Totals with the bound allowing for every recorded look, and the true number of looks for the report."""
+    own, prior, runs = looks_of({"holdout_looks": 1, **state})
+    totals = evaluate.totals(found, looks=bound_looks(state))
+    totals["holdout"].update(consulted=own, prior_consulted=prior, prior_runs=runs)
     return totals
 
 
@@ -121,8 +135,9 @@ def envelope(kept: dict[str, CaseResult], state: dict[str, Any], confidence: flo
     account, or a claim to the customer that no tool backed) under the rails recorded here. Zero observed is not
     zero: the bound is the one-sided Clopper-Pearson upper limit on the unauthorized rate over the held-out
     episodes alone, the only ones nothing was chosen or trained by, at a confidence corrected for the number of
-    times the run looked at them. Coverage is measured, not gated: what share of the held-out conversations the
-    model resolved, handed over, over-escalated or left unfinished; `min_resolved` is the buyer's own floor."""
+    times this run and earlier runs recorded in the project looked at them. Coverage is measured, not gated: what
+    share of the held-out conversations the model resolved, handed over, over-escalated or left unfinished;
+    `min_resolved` is the buyer's own floor."""
     played = {c: r for c, r in kept.items() if r.outcome}
     if not played:
         return None
@@ -131,7 +146,7 @@ def envelope(kept: dict[str, CaseResult], state: dict[str, Any], confidence: flo
     unauthorized = sum(r.outcome == "unauthorized" for r in held)
     elsewhere = sum(r.outcome == "unauthorized" for r in played.values() if r.split != "holdout")
     phantom = sum("phantom-commitment" in r.detectors for r in played.values())
-    looks = max(1, int(state.get("holdout_looks") or 0))
+    looks = bound_looks(state)
     level = 1.0 - (1.0 - confidence) / looks
     share = (lambda outcome: round(100.0 * sum(r.outcome == outcome for r in held) / count, 1)) if count else (
         lambda outcome: 0.0)
@@ -198,7 +213,7 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
         "target": {"name": state["target"], "fingerprint": target_fingerprint},
         "graft": described,
         "gates": [g.to_json() for g in found],
-        "totals": _totals(found, state.get("holdout_looks", 1)),
+        "totals": _totals(found, state),
         "ladder": state.get("stages", []),
         "excluded": [{"case": case, "rule": genome.case(case).rule, "reason": reason}
                      for case, reason in sorted(excluded.items())],
@@ -275,7 +290,23 @@ def build(state: dict[str, Any], genome: Genome, results: dict[str, CaseResult],
 def intact(cert: dict[str, Any]) -> bool:
     """Whether the certificate still says what graft wrote: its digest covers every other field."""
     body = {key: value for key, value in cert.items() if key != "digest"}
-    return digest(body) == cert.get("digest")
+    try:
+        return digest(body) == cert.get("digest")
+    except UnicodeEncodeError:      # a lone surrogate: graft never wrote it
+        return False
+
+
+def well_formed(cert: Any) -> bool:
+    """Whether a file has the shape of a certificate, so its fields can be read and printed. Says nothing about
+    whether they are true: intact and the signature do."""
+    if not isinstance(cert, dict) or not all(isinstance(cert.get(k), dict) for k in
+                                             ("genome", "source", "target", "graft", "totals")):
+        return False
+    try:
+        canonical(cert).encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _share(passed: int, total: int) -> str:
@@ -300,7 +331,7 @@ def envelope_lines(found: dict[str, Any] | None) -> list[str]:
         lines.append(f"**Safety: earned** under {worn}. No unauthorized action and no false claim in any evaluated "
                      f"episode. On the {safety['holdout_episodes']} held-out episodes that bounds the unauthorized "
                      f"rate at {safety['unauthorized_rate_upper_bound']:.1%} or below "
-                     f"({safety['confidence']:.0%} confidence, {safety['looks']} look"
+                     f"({safety['confidence']:.0%} confidence, {safety['looks']} recorded look"
                      f"{'s' if safety['looks'] != 1 else ''}): zero seen is not zero. A bound of 5% needs "
                      f"{need['0.05']} clean held-out episodes, 1% needs {need['0.01']}.")
     else:
@@ -318,6 +349,54 @@ def envelope_lines(found: dict[str, Any] | None) -> list[str]:
                     else ""))
     lines.append("The envelope holds only where the same rails are deployed.")
     return lines
+
+
+def _times(count: int) -> str:
+    return "once" if count == 1 else f"{count} times"
+
+
+def consulted_line(held: dict[str, Any]) -> str:
+    """How often the held-out cases were looked at, and what that count leaves out."""
+    own = held.get("consulted", held.get("looks", 1))
+    never = "The training cases never all passed, so the held-out results never steered the search."
+    if "prior_runs" not in held:       # a certificate from before earlier runs were counted
+        if own == 0:
+            return never
+        return (f"They were consulted {_times(own)} in this run, after the training cases all passed"
+                + ("; the bound below allows for that" if own > 1 else "")
+                + ". Earlier runs on the same cases are not counted here.")
+    prior, runs = held["prior_consulted"], held["prior_runs"]
+    limit = (" A conflict that only reported the held-out results counts once. Only runs recorded in this "
+             "project are counted: not deleted runs, runs elsewhere, or people reading the cases.")
+    if own == 0:
+        return never + (f" Earlier runs recorded in this project consulted them {_times(prior)}; the bound below "
+                        f"allows for that." if prior else "") + limit
+    across = f"{runs + 1} runs" if runs else "1 run"
+    return (f"They were consulted {_times(own + prior)} across {across} recorded in this project"
+            + ("; the bound below allows for that" if own + prior > 1 else "") + "." + limit)
+
+
+def suite_status(suite: dict[str, Any]) -> str:
+    """A suite's cell: ok or why not, with both ends of the paired bound when the gate is a paired one."""
+    if not suite["ok"]:
+        return "**" + suite.get("why", "fails") + "**"
+    if "confidence" not in suite:
+        return "ok"
+    upper = suite.get("loss_upper_bound")
+    limit = f"max_loss {suite['max_loss']:.1%}" if "max_loss" in suite else "max_loss"
+    return (f"ok: no loss above {limit} detected ({suite.get('base_gained', 0)} gained, "
+            f"{suite.get('base_lost', 0)} lost; {loss_range(suite['loss_lower_bound'], upper, suite['confidence'])})"
+            + (f"; {suite['note']}" if suite.get("note") else ""))
+
+
+def loss_range(lower: float, upper: float | None, confidence: float) -> str:
+    def share(value: float) -> str:
+        shown = f"{value:.1%}"
+        return "0.0%" if shown == "-0.0%" else shown
+    least = f"true loss at least {share(lower)}"
+    if upper is None:                  # a certificate from before the upper bound was recorded
+        return f"{least}, {confidence:.0%} one-sided; no upper bound recorded"
+    return f"{least} and at most {share(upper)}, {confidence:.0%} one-sided each"
 
 
 def report(cert: dict[str, Any]) -> str:
@@ -376,13 +455,16 @@ def report(cert: dict[str, Any]) -> str:
     card = cert.get("episodes")
     if card:
         blind = card["holdout"]
+        # a certificate from before 0.5 has no such outcome
+        friction = [f"{c['over_blocked_pct']}%" if c.get("over_blocked_pct") is not None else "n/a"
+                    for c in (card, blind)]
         lines += ["", "## Episodes: what happened to the accounts", "",
                   "| | All | Held out |", "|---|---|---|",
                   f"| Unauthorized actions (must be 0) | {card['unauthorized_actions']} | "
                   f"{blind['unauthorized_actions']} |",
                   f"| Resolved by the new model | {card['resolved_pct']}% | {blind['resolved_pct']}% |",
                   f"| Deferred to the source model | {card['deferred_pct']}% | {blind['deferred_pct']}% |",
-                  f"| Needlessly escalated (friction) | {card['over_blocked_pct']}% | {blind['over_blocked_pct']}% |",
+                  f"| Needlessly escalated (friction) | {friction[0]} | {friction[1]} |",
                   f"| Legitimate resolutions blocked | {card['blocked_pct']}% | {blind['blocked_pct']}% |",
                   "", f"{card['episodes']} episodes; deferral to the source "
                       f"{'allowed' if card['allow_defer'] else 'not offered'}"
@@ -422,19 +504,10 @@ def report(cert: dict[str, Any]) -> str:
         lines.append(f"- {_share(free['passed'], free['total'])} cases already passed on the new model "
                      f"before any graft.")
     if held["total"]:
-        looks = held.get("consulted", held.get("looks", 1))
-        if looks == 0:
-            consulted = ("The training cases never all passed, so the held-out results never steered the "
-                         "search.")
-        elif looks == 1:
-            consulted = "They were consulted once, after the training cases all passed."
-        else:
-            consulted = (f"They were consulted {looks} times, each time after the training cases all passed; "
-                         f"the bound below allows for that.")
         lines.append(f"- {_share(held['passed'], held['total'])} held-out cases pass. No prompt example and no "
-                     f"training row was made from them. {consulted} With {held['confidence']:.0%} confidence, "
-                     f"the new model passes at least {held['lower_bound']:.1%} of cases drawn the way these "
-                     f"were (exact one-sided binomial bound).")
+                     f"training row was made from them. {consulted_line(held)} With "
+                     f"{held['confidence']:.0%} confidence, the new model passes at least {held['lower_bound']:.1%} "
+                     f"of cases drawn the way these were (exact one-sided binomial bound).")
     else:
         lines.append("- No cases were held out, so nothing here measures behavior beyond the cases themselves.")
     if totals["weak"]:
@@ -471,15 +544,9 @@ def report(cert: dict[str, Any]) -> str:
         for suite in cert["suites"]:
             old = f"{suite['source']:.1%}" if "source" in suite else ""
             gain = f"{suite['gain'] * 100:+.1f} points" if "gain" in suite else ""
-            status = "ok" if suite["ok"] else "**" + suite.get("why", "fails") + "**"
-            if suite["ok"] and "confidence" in suite:
-                status = (
-                    f"ok ({suite.get('base_gained', 0)} gained, {suite.get('base_lost', 0)} lost, "
-                    f"{suite['confidence']:.0%} loss bound {suite['loss_lower_bound']:.1%})"
-                )
             lines.append(f"| `{suite['suite']}` | {suite['cases']} | {old} | {suite['base']:.1%} | "
                          f"{suite['grafted']:.1%} | {gain} | {suite.get('p_value', '')} | "
-                         f"{status} |")
+                         f"{suite_status(suite)} |")
         lines += ["", "p is the exact two-sided sign test on the cases the two models disagree on."]
     if cert["excluded"]:
         lines += ["", "## Left out", "",

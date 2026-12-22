@@ -1,6 +1,6 @@
 # Graft Studio
 
-Studio runs locally using synthetic requests, an in-memory provider and a fresh ledger for each simulation. The installed Graft package includes all three views and their assets. You can use them offline without an account, API key, model or source checkout.
+Studio runs locally using synthetic requests, an in-memory provider and a fresh ledger for each simulation. The installed Graft package includes all four views and their assets. You can use them offline without an account, API key, model or source checkout.
 
 To install from a checkout, run these commands from its root in an activated virtual environment.
 
@@ -34,8 +34,12 @@ that changes its price, and a visiting agent that tries to buy.
 
 1. Approve up to $50, change the price to $79, then run the agent. Graft refuses the order before any charge.
 2. Open the record. It holds the customer's signed approval, the exact terms and the shop's signed refusal.
-3. Edit an amount in the record and check it again. The check fails.
+3. Edit an amount in the record, or add a field, and check it again. The check fails.
 4. Put the price back to $48 and run the agent again. It places one order, which uses up the approval.
+
+Each order's signed terms name the approval behind it, and the shop's ledger charges at most one order per approval.
+The approval itself carries no single-use limit. That rule belongs to the shop. If the payment provider gives no
+clear answer, the record says UNKNOWN instead of STOPPED, because the customer may have been charged.
 
 The page registers `view_product` and `place_order` through [WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api),
 the experimental browser API for page tools. In Chrome started with `--enable-features=WebMCP`, the built-in agent

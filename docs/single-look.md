@@ -1,6 +1,6 @@
 # Registering a new blind evaluation
 
-This workflow is for a **fresh** set of held-out episodes on the v0.10 branch. The published billing
+This workflow is for a **fresh** set of held-out episodes with version 0.10. The published billing
 and ledger sets remain frozen. Never use them for a new blind claim. A reviewer should control access
 to the new split until the predictions have been pushed. Keep private prompts, credentials and
 transcripts out of the public record. Command model fingerprints can include literal arguments.
@@ -35,7 +35,9 @@ Keep secrets in environment variables and review every field before publication.
    committing the result. GitHub compares against the previous main push or the pull request base.
 
 CI checks that the records are append-only and that one certificate matches one invocation, one target stage,
-the forecast's inputs and the episode count. It rejects a prediction and result in the same push.
+the forecast's inputs and the episode count. It rejects a prediction and result in the same push. It also requires
+a single look. An earlier run recorded in the project that looked at any of the same held-out cases counts as another,
+so the check then fails. Use held-out cases no recorded run has looked at.
 This is a check on published evidence. A person with access to the data can still run an unrecorded
 experiment or forge unsigned JSON. Use independent custody, trusted signing keys and execution logs
 for claims about how often a model actually saw private data. Never replay a split to replace an error.

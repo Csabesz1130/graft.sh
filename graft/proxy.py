@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 from graft import bridge, signing
@@ -89,6 +90,8 @@ def configure(sub):
         parser.add_argument("--upstream", help="fixed HTTPS provider matching the service file, never tool input")
         if name in ("wrap", "replay"):
             parser.add_argument("transcript", type=Path)
+            parser.add_argument("--fail-on-violation", action="store_true",
+                                help="with --sandbox: exit 1 when a call broke a rule. default: report it and exit 0")
         else:
             parser.add_argument("--state", type=Path)
             parser.add_argument("--http", action="store_true")
@@ -110,6 +113,9 @@ def receipt_arguments(parser):
     parser.add_argument("--authorization", type=Path, help="prepend a separate authorization to this execution")
     parser.add_argument("--statement", action="store_true", help="one signature only, without an execution claim")
     parser.add_argument("--confirmed", action="store_true", help="require every transaction to be confirmed")
+    parser.add_argument("--require-anchor", action="store_true",
+                        help="exit 1 unless --root or --checkpoint is given: without one, records missing from the "
+                             "end of a chain cannot be noticed")
 
 
 def _verify(args):
@@ -117,7 +123,7 @@ def _verify(args):
 
     raw = args.receipt.read_bytes()
     options = (args.root, args.upstream, args.checkpoint, args.previous_checkpoint_sha256, args.authorization,
-               args.statement, args.confirmed)
+               args.statement, args.confirmed, args.require_anchor)
     if args.public_key and not args.execution_public_key:
         if args.tenant or any(value is not None and value is not False for value in options) or (
             args.command != "verify-receipt"
@@ -136,7 +142,7 @@ def _verify(args):
     if args.statement:
         if (
             args.command != "verify-receipt" or args.authorization or args.confirmed or args.root
-            or args.checkpoint or args.previous_checkpoint_sha256
+            or args.checkpoint or args.previous_checkpoint_sha256 or args.require_anchor
         ):
             raise ValueError("a single statement cannot establish chain properties")
         valid = evidence.verify_statement(data, trust, args.tenant, upstream=args.upstream)
@@ -152,8 +158,25 @@ def _verify(args):
         data, trust, args.tenant, root=args.root, upstream=args.upstream, checkpoint=anchor,
         require_confirmed=args.confirmed, previous_checkpoint_sha256=args.previous_checkpoint_sha256,
     )
-    return {"valid": valid, "scope": "chain", "records": len(data),
-            "root": evidence.merkle(data) if valid else None, "checkpoint_verified": valid and bool(anchor)}
+    result = {"valid": valid, "scope": "chain", "records": len(data),
+              "root": evidence.merkle(data) if valid else None, "checkpoint_verified": valid and bool(anchor)}
+    if not valid:
+        return result
+    # Signatures and links show that nothing inside the chain was changed. Only an anchor shows where it ends.
+    result["completeness"] = "checkpoint" if anchor else "root" if args.root else "unchecked"
+    if anchor:
+        result["checkpoint"] = {k: anchor["body"][k] for k in ("size", "timestamp")}
+    if args.require_anchor and result["completeness"] == "unchecked":
+        result.update(valid=False, reason="completeness not checked: give --root or --checkpoint")
+    return result
+
+
+NOTES = {
+    "unchecked": "warning: completeness was not checked. Records may be missing from the end of this chain. Pin its "
+                 "root (--root) or a checkpoint (--checkpoint) from an independent record.",
+    "checkpoint": "note: complete up to this checkpoint only. An older checkpoint verifies an older chain in the same "
+                  "way: compare its size and timestamp with the newest one you know of.",
+}
 
 
 def verify_command(args):
@@ -162,6 +185,8 @@ def verify_command(args):
     except (OSError, ValueError, KeyError, TypeError, RecursionError, AttributeError, signing.SigningError):
         result = {"valid": False, "reason": "invalid evidence or trust input"}
     print(json.dumps(result, sort_keys=True))
+    if args.command == "verify-chain" and result["valid"] and result["completeness"] in NOTES:
+        print(NOTES[result["completeness"]], file=sys.stderr)
     return int(not result["valid"])
 
 
@@ -212,6 +237,13 @@ def _enterprise(args):
     return 0
 
 
+def _show_failures(guards):
+    """A sandbox that raises on every call looks like a finding. Say what it raised, once per tool and error."""
+    failures = Counter(f"{e['tool']}: {e['failure']}" for guard in guards for e in guard.events if e["failure"])
+    for text, count in failures.most_common(10):
+        print(f"note: the sandbox raised an exception on {count} call(s) to {text}", file=sys.stderr)
+
+
 def command(args):
     try:
         if args.command in ("verify-receipt", "verify-chain"):
@@ -219,6 +251,8 @@ def command(args):
         if args.command == "replay" and (args.mode != "replay" or args.upstream):
             raise ValueError("replay is offline only")
         if args.enterprise:
+            if getattr(args, "fail_on_violation", False):    # a refused request already exits 1 there
+                raise ValueError("incompatible legacy options")
             return _enterprise(args)
         if args.execution_key or args.publisher_key or (args.command in ("wrap", "replay") and args.upstream):
             raise ValueError("incompatible sandbox options")
@@ -235,13 +269,18 @@ def command(args):
 
         def session(name, state):
             if name not in guards:
-                guards[name] = Guard(
-                    factory(state),
-                    session=name,
-                    mode=args.mode,
-                    key=args.key,
-                    upstream_read_receipt_sha256=args.upstream_read_receipt_sha256,
-                )
+                box = factory(state)
+                try:
+                    guards[name] = Guard(
+                        box,
+                        session=name,
+                        mode=args.mode,
+                        key=args.key,
+                        upstream_read_receipt_sha256=args.upstream_read_receipt_sha256,
+                    )
+                except TypeError as exc:    # names the class and the members it lacks, no input
+                    print(f"error: {exc}", file=sys.stderr)
+                    raise SystemExit(2) from None
             return guards[name]
 
         def record(guard, previous):
@@ -257,8 +296,10 @@ def command(args):
                     count = len(guard.receipts)
                     guard.invoke(row["tool"], row["arguments"], request_id=row.get("id"))
                     record(guard, count)
-            print(json.dumps(report(guards.values())))
-            return 0
+            result = report(guards.values())
+            print(json.dumps(result))
+            _show_failures(guards.values())
+            return int(args.fail_on_violation and bool(result["violations"]))
         guard = session("mcp", json.loads(args.state.read_bytes()))
 
         def forward(message):

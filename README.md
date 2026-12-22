@@ -12,16 +12,23 @@
 
 <p align="center"><b>Check an agent’s actions before money moves. Verify the record afterward. Keep those rules when you change models.</b></p>
 
+For teams whose support or billing agents can issue refunds, credits or payments. When a reply is lost or the agent
+asks again, graft does not send the same refund a second time, and it holds every agent to one shared limit.
+[Put your own refund function behind graft](examples/protect-your-tool/README.md) with about ten lines of Python.
+Use inside your company is free. A commercial license is needed only for
+[products that compete with graft](#what-the-license-allows-in-plain-words).
+
 ## Run the standalone product
 
 Graft ships a Python library, the `graft` CLI and a local browser workbench in one package. You can try
 a refund, interrupt the provider’s reply and inspect the signed record on your own machine. The included
 examples use synthetic accounts and a local provider. They need no credentials, hosted service or GPU.
 
-For the **0.10 development build**, run these commands from the root of this checkout using Python 3.11 or newer.
-The [published 0.9.2 release](#install) covers model rebase and verification and predates Studio.
+These commands install **version 0.10** from a checkout. They need Python 3.11 or newer.
+The [0.9.2 release](#install) covers model rebase and verification and predates Studio.
 
 ```bash
+git clone https://github.com/csabesz1130/graft.sh && cd graft.sh
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install '.[product]'
@@ -29,8 +36,9 @@ graft doctor
 graft studio
 ```
 
-Open the loopback address that Graft prints. Try the price-change scenario and watch whether the
-provider receives a call. Then simulate a missing reply. The hold stays open until reconciliation.
+Open the loopback address that Graft prints. Select **Price jump** and watch whether the
+provider receives a call. Then select **Timeout** for a missing reply. The hold stays open until reconciliation.
+`graft studio --view store` opens a test shop where a visiting agent buys within a customer's limit.
 
 ![Graft Studio follows a synthetic refund from verified inputs to one confirmed provider call](docs/assets/graft-studio.png)
 
@@ -51,7 +59,8 @@ independent trusted source. Graft can enforce policy only on calls that pass thr
 
 | Goal | Start here |
 |---|---|
-| Decide whether a proposed refund is allowed | [Check an approved policy](docs/rails.md) and [compare policy changes](docs/policy-audit.md) |
+| Put your own tool behind graft | [Protect a Python function](examples/protect-your-tool/README.md) |
+| Decide whether a proposed refund is allowed | [Check an approved policy](docs/rails.md), [try a policy on one request](POLICY_SPEC.md#try-a-policy-on-one-request) and [compare policy changes](docs/policy-audit.md) |
 | Route actions through a gateway | [Shadow replay](docs/guard.md), [REST and MCP](docs/interception.md), [transaction recovery](TRANSACTION_SEMANTICS.md) |
 | Restrict where a read can be used or how much can be paid | [Information-flow control](docs/ifc.md) and [PayGuard](docs/payguard.md) |
 | Explain a denial and review a tighter policy | [Studio](docs/observatory.md) and [SymGrad](docs/symgrad.md) |
@@ -62,6 +71,9 @@ Modal client. The training stack is large. The core CLI with `python3 -m pip ins
 runtime dependencies. [Installation and feature guide](docs/standalone.md) · [Trust boundaries](THREAT_MODEL.md)
 
 ## Billing results for v0.9.1
+
+These runs measured the v0.9.1 model-evaluation rails. They do not measure the 0.10 gateway or predict the error
+rate of your service.
 
 **0 unauthorized actions in 60 billing conversations per configuration.** A separate agent wrote the
 `blind60` episodes from the same rules and format as the training set. Each configuration ran once at
@@ -99,7 +111,7 @@ A better open-weight base model comes out every few months. Your fine-tune, your
 
 ## Install
 
-**Stable model rebase and verification (0.9.2).** For Studio, payments and policy tools use the [standalone build](#run-the-standalone-product).
+**Stable model rebase and verification (0.9.2).** For Studio, payments, policy tools and `graft.protect` use the [standalone build](#run-the-standalone-product).
 
 graft is not on PyPI. Install the [published v0.9.2 wheel](https://github.com/Csabesz1130/graft.sh/releases/tag/v0.9.2)
 into a virtual environment with Python 3.11 or newer. It needs no Git and no GPU. pip checks the download against the
@@ -156,6 +168,7 @@ The repository ships an example with two scripted stand-ins for models, so the w
 git clone https://github.com/csabesz1130/graft.sh && cd graft.sh/examples/support-desk
 python3 mock_models.py &            # an "old" model and a "new base" at one OpenAI-compatible address
 graft rebase --target new-base
+kill %1                             # stop the stand-in models
 ```
 
 ```text

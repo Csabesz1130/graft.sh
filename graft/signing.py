@@ -29,6 +29,21 @@ class SigningError(Exception):
     pass
 
 
+def load_json(raw: str | bytes) -> Any:
+    """JSON with one reading only. A repeated key is refused: Python keeps the last value and other readers the first,
+    so a signed file could show them different claims. Deep nesting is an error rather than a traceback."""
+    def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        found = dict(pairs)
+        if len(found) != len(pairs):
+            names = [key for key, _ in pairs]
+            raise ValueError(f"the key {next(k for k in names if names.count(k) > 1)!r} appears more than once")
+        return found
+    try:
+        return json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw, object_pairs_hook=once)
+    except RecursionError:
+        raise ValueError("nested too deeply") from None
+
+
 def default_key() -> Path:
     if os.environ.get("GRAFT_SIGNING_KEY"):
         return Path(os.environ["GRAFT_SIGNING_KEY"]).expanduser()
@@ -110,6 +125,14 @@ def sign(cert: dict[str, Any], key: Path) -> dict[str, Any]:
             "signature": base64.b64encode(signature).decode()}
 
 
+def signer(sig: dict[str, Any] | None) -> str:
+    """The id of the key a signature carries, computed from the key: the file's key_id is a label anyone can edit."""
+    try:
+        return key_id(base64.b64decode((sig or {})["public_key"], validate=True))
+    except (ValueError, KeyError, TypeError):
+        return "an unreadable key"
+
+
 def problems(cert: dict[str, Any], sig: dict[str, Any] | None, trusted: list[bytes]) -> list[str]:
     """Why this certificate and signature should not be trusted; empty when they can be."""
     found = []
@@ -130,6 +153,8 @@ def problems(cert: dict[str, Any], sig: dict[str, Any] | None, trusted: list[byt
         found.append("the signature is for another certificate")
     elif public not in trusted:
         found.append(f"signed by {key_id(public)}, which is not a trusted key")
+    elif sig.get("key_id") != key_id(public):
+        found.append(f"the signature file names another key than the one it carries ({key_id(public)})")
     elif not verify(public, DOMAIN + str(cert.get("digest")).encode(), signature):
         found.append("the signature does not verify")
     return found
@@ -139,10 +164,39 @@ def load_signature(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, UnicodeDecodeError):
+        value = load_json(path.read_bytes())
+    except ValueError:
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def folder_check(folder: Path, cert: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """What a run folder holds beside its certificate: (problems, notes). The certificate has the digest of
+    graft.json. REPORT.md is only a rendering, worded differently by each graft version, so a difference is a note."""
+    problems, notes = [], []
+    sealed = cert.get("graft") if isinstance(cert.get("graft"), dict) else {}
+    path = folder / "graft.json"
+    if path.is_file():
+        try:
+            graft = load_json(path.read_bytes())
+            same = genome.digest({k: v for k, v in graft.items() if k != "adapter"}) == sealed.get("sha256")
+        except (ValueError, AttributeError):     # not JSON, a lone surrogate, not an object
+            same = False
+        if not same:
+            problems.append("graft.json is not the graft the certificate describes")
+    path = folder / "REPORT.md"
+    if path.is_file():
+        try:
+            same = path.read_text(encoding="utf-8") == certificate.report(cert)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            same = False
+        if not same:
+            notes.append("REPORT.md is not what this graft writes for certificate.json (it was edited, or another "
+                         "version wrote it): read certificate.json")
+    if sealed.get("kind") == "lora":
+        notes.append("the adapter's files are not checked here: `graft show` checks them in the project, and an "
+                     "export bundle carries them")
+    return problems, notes
 
 
 # ---- export bundles ----
@@ -186,9 +240,9 @@ def read_bundle(path: Path) -> Bundle:
         with zipfile.ZipFile(path) as package:
             infos = package.infolist()
             names = [info.filename for info in infos]
-            cert = json.loads(package.read("certificate.json"))
-            manifest = json.loads(package.read("manifest.json"))
-            sig = json.loads(package.read(NAME)) if NAME in names else None
+            cert = load_json(package.read("certificate.json"))
+            manifest = load_json(package.read("manifest.json"))
+            sig = load_json(package.read(NAME)) if NAME in names else None
             if not isinstance(cert, dict) or not isinstance(manifest, dict):
                 raise ValueError("certificate.json and manifest.json must be JSON objects")
             if sig is not None and not isinstance(sig, dict):

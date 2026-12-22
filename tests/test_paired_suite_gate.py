@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from graft import rebase, stats, verifiers
+from graft import certificate, rebase, stats, verifiers
 from graft.config import load
 from graft.genome import load as load_genome
 from graft.genome import load_suite
@@ -135,12 +135,54 @@ max_loss = 0.02
         # With confidence = 0.95: 0 gained, 1 lost out of 30 is within noise -> PASSED
         code_paired, cert_paired = self._run_suite_rebase(lost_count=1, with_confidence=True)
         self.assertEqual(code_paired, rebase.PASSED)
-        self.assertTrue(cert_paired["suites"][0]["ok"])
+        suite = cert_paired["suites"][0]
+        self.assertTrue(suite["ok"])
+        # both ends are recorded and named: passing the gate does not show that nothing was lost
+        self.assertEqual((suite["max_loss"], suite["loss_lower_bound"]), (0.02, -0.0805))
+        self.assertAlmostEqual(suite["loss_upper_bound"], 0.1601, places=4)
+        row = next(line for line in certificate.report(cert_paired).splitlines() if line.startswith("| `cap30`"))
+        self.assertIn("no loss above max_loss 2.0% detected (0 gained, 1 lost; true loss at least -8.1% and at most "
+                      "16.0%, 95% one-sided each)", row)
 
         # With confidence = 0.95 and 6/30 lost (p = 0.0156, 95% bound > 2%): -> CONFLICT
         code_bad, cert_bad = self._run_suite_rebase(lost_count=6, with_confidence=True)
         self.assertEqual(code_bad, rebase.CONFLICT)
         self.assertFalse(cert_bad["suites"][0]["ok"])
+
+
+class SuiteGateSizeTests(unittest.TestCase):
+    def project(self, root: Path, cases: int, settings: str):
+        (root / "genome" / "suites").mkdir(parents=True, exist_ok=True)
+        (root / "genome" / "suites" / "s.jsonl").write_text("".join(
+            json.dumps({"id": f"s-{i}", "messages": [{"role": "user", "content": f"q{i}"}],
+                        "verify": [{"type": "contains", "value": "a"}]}) + "\n" for i in range(cases)),
+            encoding="utf-8")
+        (root / "graft.toml").write_text(f'[models.m]\nargv = ["never-run"]\n[suites.s]\n'
+                                         f'path = "genome/suites/s.jsonl"\n{settings}\n', encoding="utf-8")
+        return load(root)
+
+    def test_a_suite_too_small_to_ever_fail_is_refused_before_the_run(self) -> None:
+        from graft.genome import Case, Genome, Rule
+        found = Genome(Path("genome"), "g", {"r": Rule("r", "x", cases=[Case("c", "r", [], "train")])})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            small = self.project(root, 4, "max_loss = 0.02\nconfidence = 0.95")
+            with self.assertRaisesRegex(rebase.RebaseError, "4 cases.*even if the graft loses every one.*at least 5"):
+                rebase.Rebase.start(small, found, "m", None, ["zero-shot"], {}, say=lambda _: None)
+            self.assertFalse((root / ".graft").exists(), "nothing started")
+            with self.assertRaisesRegex(rebase.RebaseError, "even if the graft loses every one"):
+                rebase.check_suites(self.project(root, 30, "max_loss = 1.0\nconfidence = 0.95"))
+            with self.assertRaisesRegex(rebase.RebaseError, "between 0 and 1"):
+                rebase.check_suites(self.project(root, 30, "confidence = 95"))
+            rebase.check_suites(self.project(root, 5, "max_loss = 0.02\nconfidence = 0.95"))
+            rebase.check_suites(self.project(root, 2, "max_loss = 0.02"))     # the raw gate can always fail
+
+    def test_a_certificate_with_only_the_lower_bound_still_renders(self) -> None:
+        old = {"suite": "s", "cases": 30, "ok": True, "base_gained": 0, "base_lost": 4, "confidence": 0.95,
+               "loss_lower_bound": -0.0}
+        status = certificate.suite_status(old)
+        self.assertIn("true loss at least 0.0%, 95% one-sided; no upper bound recorded", status)
+        self.assertNotIn("-0.0%", status)
 
 
 class Reasoning100SuiteIntegrityTests(unittest.TestCase):

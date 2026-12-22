@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from graft import evidence, review, signing
+from graft.extras import install_hint
 from graft.guard import canonical, digest
 from graft.ledger import Database
 from graft.policy import compile_policy, read_policy
@@ -100,6 +101,12 @@ def run(args):
     if args.policy and args.experiment != "standard":
         raise ValueError("race and lost-reply use the original scenario policy")
     spec = read_policy(args.policy) if args.policy else None
+    if spec is not None:
+        pack, policy = PACKS[args.scenario], compile_policy(spec)
+        if pack.tool not in policy.rules or pack.unit != policy.unit:
+            raise ValueError(f"the {args.scenario} scenario calls {pack.tool} in {pack.unit}, this policy has "
+                             f"{', '.join(policy.rules)} in {policy.unit}. For other tools use "
+                             "graft explain POLICY --tool TOOL --scenario SCENARIO.json")
     if not args.postgres:
         report = isolated(args.scenario, spec, scenario=args.experiment)
     else:
@@ -279,7 +286,8 @@ def command(args):
                 print(f"Exported    {args.export}  |  chain.json, trust.json, root.txt, report.json")
         return 0
     except ImportError:
-        print("error: install graft-sh[sign] and, for PostgreSQL, graft-sh[postgres]", file=sys.stderr)
+        extras = ("sign", "postgres") if args.postgres else ("sign",)
+        print(f"error: this simulation needs an optional extra: {install_hint(*extras)}", file=sys.stderr)
     except (ValueError, KeyError, TypeError, OSError, sqlite3.Error, signing.SigningError, RecursionError) as err:
         print(f"error: {err}", file=sys.stderr)
     return 2

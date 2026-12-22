@@ -33,6 +33,7 @@ from graft import (
     verifiers,
 )
 from graft.evaluate import CaseResult
+from graft.extras import install_hint
 from graft.symgrad import command as hardening
 
 PROG = "graft"
@@ -250,7 +251,8 @@ def _parser() -> argparse.ArgumentParser:
     rb.add_argument("--abort", action="store_true", help="drop the rebase in progress")
     rb.add_argument("--runner", choices=["local", "modal"], default="local",
                     help="modal: run the rebase on a Modal GPU and bring the results back here "
-                         "(needs graft-sh[modal] and `modal token new`). default: here")
+                         "(needs the modal extra and `modal token new`; without the extra it prints how to add "
+                         "it). default: here")
     rb.add_argument("--fetch", nargs="?", const="", metavar="RUN_ID",
                     help="bring back the result of a --runner modal rebase that finished while this terminal was "
                          "closed. default: the one last started here")
@@ -574,7 +576,10 @@ def _report(args: argparse.Namespace) -> int:
         project = config.load()
         return rebase.run_dir_of(project, rebase.find_run(project, value))
     trusted = [signing.read_public(k) for k in args.key]
-    columns = [report.column(*report.read(value, find_run), trusted) for value in args.runs]
+    columns = []
+    for value in args.runs:
+        cert, where, sig, payload = report.read(value, find_run)
+        columns.append(report.column(cert, where, sig, trusted, payload))
     reviews: list[Any] = []
     for path in args.text_review:
         try:
@@ -776,23 +781,23 @@ def _certified(project: config.Project,
             cert, graft, sig = bundle.cert, bundle.graft, bundle.sig
         elif path.is_file() or path.is_dir():
             cert_path = path / "certificate.json" if path.is_dir() else path
-            cert = json.loads(cert_path.read_text(encoding="utf-8"))
+            cert = signing.load_json(cert_path.read_bytes())
             graft_path = cert_path.with_name("graft.json")
-            graft = json.loads(graft_path.read_text(encoding="utf-8")) if graft_path.is_file() else {}
+            graft = signing.load_json(graft_path.read_bytes()) if graft_path.is_file() else {}
             sig = signing.load_signature(cert_path.with_name(signing.NAME))
         else:
             state = rebase.find_run(project, value, for_graft=True)
             folder = rebase.run_dir_of(project, state)
-            cert = json.loads((folder / "certificate.json").read_text(encoding="utf-8"))
+            cert = signing.load_json((folder / "certificate.json").read_bytes())
             graft = state["graft"]
             sig = signing.load_signature(folder / signing.NAME)
     except (OSError, KeyError, ValueError) as err:
         raise rebase.RebaseError(f"could not read a certificate from {value}: {err}") from None
-    if not isinstance(cert, dict):
-        raise rebase.RebaseError(f"{value} is not a graft certificate")
+    if not certificate.well_formed(cert) or not isinstance(graft, dict):
+        raise rebase.RebaseError(f"{value} is not a well-formed graft certificate")
     if not certificate.intact(cert):
         raise rebase.RebaseError(f"the certificate in {value} was changed after graft wrote it")
-    if graft and genome.digest({k: v for k, v in graft.items() if k != "adapter"}) != cert["graft"]["sha256"]:
+    if graft and genome.digest({k: v for k, v in graft.items() if k != "adapter"}) != cert["graft"].get("sha256"):
         raise rebase.RebaseError(f"the graft in {value} is not the one its certificate describes")
     return cert, graft, sig
 
@@ -1080,6 +1085,16 @@ def _log(args: argparse.Namespace) -> int:
     return 0
 
 
+def _own_certificate(path: Path) -> dict[str, Any]:
+    try:
+        cert = signing.load_json(path.read_bytes())
+    except (OSError, ValueError) as err:
+        raise signing.SigningError(f"could not read a certificate from {path}: {err}") from None
+    if not certificate.well_formed(cert):
+        raise signing.SigningError(f"{path} is not a well-formed graft certificate")
+    return cert
+
+
 def _show(args: argparse.Namespace) -> int:
     project = config.load()
     state = rebase.find_run(project, args.run, for_graft=args.graft)
@@ -1102,7 +1117,7 @@ def _show(args: argparse.Namespace) -> int:
     if not path.is_file():
         print(f"{state['target']}/{state['run']} is {state['status']}; it has no certificate yet")
         return 1
-    cert = json.loads(path.read_text(encoding="utf-8"))
+    cert = _own_certificate(path)
     if args.json:
         print(json.dumps(cert, indent=2, ensure_ascii=False))
     else:
@@ -1117,8 +1132,8 @@ def _show(args: argparse.Namespace) -> int:
     sig = signing.load_signature(path.with_name(signing.NAME))
     if sig is not None and not args.json:
         mark = "" if sig.get("certificate_digest") == cert.get("digest") else " (for another certificate: sign again)"
-        print(f"\nSigned by {sig.get('key_id')}{mark}. Check it with "
-              f"`graft check-certificate {path} --key <public key>`.")
+        print(f"\nSigned by {signing.signer(sig)}{mark}. Check it with "
+              f"`graft check-certificate {folder} --key <public key>`.")
     return 0
 
 
@@ -1182,7 +1197,7 @@ def _sign(args: argparse.Namespace) -> int:
     path = folder / "certificate.json"
     if not path.is_file():
         raise signing.SigningError(f"{state['target']}/{state['run']} is {state['status']}; it has no certificate")
-    cert = json.loads(path.read_text(encoding="utf-8"))
+    cert = _own_certificate(path)
     sig = signing.sign(cert, (args.key or signing.default_key()).expanduser())
     (folder / signing.NAME).write_text(json.dumps(sig, indent=2) + "\n", encoding="utf-8")
     verdict = "passed" if cert.get("passed") else "did NOT pass"
@@ -1201,12 +1216,16 @@ def _check_certificate(args: argparse.Namespace) -> int:
             cert, sig, payload, notes = bundle.cert, bundle.sig, bundle.problems, bundle.notes
         else:
             path = args.path / "certificate.json" if args.path.is_dir() else args.path
-            cert = json.loads(path.read_text(encoding="utf-8"))
+            cert = signing.load_json(path.read_bytes())
             sig = signing.load_signature(path.with_name(signing.NAME))
     except (OSError, KeyError, ValueError) as err:
         raise signing.SigningError(f"could not read a certificate from {args.path}: {err}") from None
-    if not isinstance(cert, dict):
-        raise signing.SigningError(f"{args.path} is not a graft certificate")
+    if not certificate.well_formed(cert):
+        raise signing.SigningError(f"{args.path} is not a well-formed graft certificate")
+    if args.path.is_dir():
+        payload, notes = signing.folder_check(args.path, cert)
+    elif args.path.suffix != ".zip" and (args.path.parent / "graft.json").is_file():
+        notes = [f"the graft.json beside it was not checked: name the folder {args.path.parent} to check both"]
     trusted = [signing.read_public(k) for k in args.key]
     found = signing.problems(cert, sig, trusted) + payload
     if args.require_signature and not trusted:
@@ -1215,12 +1234,12 @@ def _check_certificate(args: argparse.Namespace) -> int:
         found.append("missing or different evaluation harness (expected --harness-sha256)")
     if not cert.get("passed") and not args.allow_conflict:
         found.append(f"the rebase did not pass (outcome: {cert.get('outcome')})")
-    totals = cert.get("totals") or {}
-    print(f"certificate  {(cert.get('source') or {}).get('name')} onto {(cert.get('target') or {}).get('name')}, "
+    totals = cert["totals"]
+    print(f"certificate  {cert['source'].get('name')} onto {cert['target'].get('name')}, "
           f"run {cert.get('run')}, {totals.get('passed')}/{totals.get('total')} cases, "
-          f"genome {str((cert.get('genome') or {}).get('id'))[:12]}")
+          f"genome {str(cert['genome'].get('id'))[:12]}")
     if trusted and sig and not found:
-        print(f"signed by    {sig.get('key_id')} (trusted)")
+        print(f"signed by    {signing.signer(sig)} (trusted)")
     elif not trusted:
         print("signature    not checked: pass --key with a public key you trust" if sig is not None
               else "signature    none")
@@ -1257,7 +1276,7 @@ def _studio(args: argparse.Namespace) -> int:
     from graft.studio import serve
 
     if not find_spec("cryptography"):
-        print("Studio requires signing. Install graft-sh[sign] or graft-sh[studio].", file=sys.stderr)
+        print("Studio needs the studio extra: " + install_hint("studio"), file=sys.stderr)
         return 2
     if args.view == "observatory":
         return serve()

@@ -37,7 +37,7 @@ Exit codes:
 
 ## Transactions and policy
 
-These commands ship in the 0.10 development build. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
+These commands are new in 0.10. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
 
 ### `graft samples`
 
@@ -57,7 +57,7 @@ graft studio [--view {observatory,refunds,pilot,store}]
 
 ### `graft doctor`
 
-Inspect the working filesystem, available memory and optional modules. The exit code reflects the space needed by the selected job.
+Inspect the working filesystem, available memory and optional modules. The exit code reflects the space needed by the selected job. The JSON report goes to stdout. A line on stderr says Ready and names the optional modules that are not installed.
 
 ```text
 graft doctor [--job {inspect,test,build,benchmark}]
@@ -130,8 +130,11 @@ Process a JSONL stream through a trusted [sandbox](guard.md) or an authenticated
 graft wrap (--sandbox SANDBOX | --enterprise ENTERPRISE) [--mode
    {shadow,enforce,enforce+receipt,replay,simulate,approval-required}] [--key KEY] [--execution-key
    EXECUTION_KEY] [--publisher-key PUBLISHER_KEY] [--upstream-read-receipt-sha256
-   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM] transcript
+   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM]
+   [--fail-on-violation] transcript
 ```
+
+With `--sandbox`, the report's `violations` counts the calls that broke a rule, and the command exits 0 either way. `--fail-on-violation` makes it exit 1 when that count is not zero, for a CI gate. It is refused with `--enterprise`, where a refused request already exits 1.
 
 ### `graft replay`
 
@@ -141,8 +144,11 @@ Run an offline transcript against isolated state. No provider request is made.
 graft replay (--sandbox SANDBOX | --enterprise ENTERPRISE) [--mode
    {shadow,enforce,enforce+receipt,replay,simulate,approval-required}] [--key KEY] [--execution-key
    EXECUTION_KEY] [--publisher-key PUBLISHER_KEY] [--upstream-read-receipt-sha256
-   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM] transcript
+   UPSTREAM_READ_RECEIPT_SHA256] [--receipts RECEIPTS] [--upstream UPSTREAM]
+   [--fail-on-violation] transcript
 ```
+
+With `--sandbox`, the report's `violations` counts the calls that broke a rule, and the command exits 0 either way. `--fail-on-violation` makes it exit 1 when that count is not zero, for a CI gate. It is refused with `--enterprise`, where a refused request already exits 1.
 
 ### `graft proxy`
 
@@ -176,7 +182,8 @@ Check signed action evidence using trusted keys. The short form `--upstream` sup
 graft verify-receipt (--public-key PUBLIC_KEY | --trust TRUST) [--execution-public-key
    EXECUTION_PUBLIC_KEY] [--tenant TENANT] [--root ROOT] [--checkpoint CHECKPOINT]
    [--previous-checkpoint-sha256 PREVIOUS_CHECKPOINT_SHA256] [--upstream-read-receipt-sha256
-   UPSTREAM] [--authorization AUTHORIZATION] [--statement] [--confirmed] receipt
+   UPSTREAM] [--authorization AUTHORIZATION] [--statement] [--confirmed]
+   [--require-anchor] receipt
 ```
 
 ### `graft verify-chain`
@@ -187,8 +194,19 @@ Check the order, signatures and root of a receipt chain. The `--upstream` alias 
 graft verify-chain (--public-key PUBLIC_KEY | --trust TRUST) [--execution-public-key
    EXECUTION_PUBLIC_KEY] [--tenant TENANT] [--root ROOT] [--checkpoint CHECKPOINT]
    [--previous-checkpoint-sha256 PREVIOUS_CHECKPOINT_SHA256] [--upstream-read-receipt-sha256
-   UPSTREAM] [--authorization AUTHORIZATION] [--statement] [--confirmed] receipt
+   UPSTREAM] [--authorization AUTHORIZATION] [--statement] [--confirmed]
+   [--require-anchor] receipt
 ```
+
+Signatures and links show that nothing inside the chain was changed. They cannot show that it is whole: a chain with its last records cut off still verifies. The output says what was checked in `completeness`:
+
+| `completeness` | Meaning |
+|---|---|
+| `unchecked` | Neither `--root` nor `--checkpoint` was given. `verify-chain` also warns on stderr, and exits 0 |
+| `root` | The records are the ones under the root you gave |
+| `checkpoint` | The records are the ones a signed checkpoint covers. `checkpoint` gives its size and timestamp. An older checkpoint verifies an older, shorter chain in the same way, so compare both with the newest one you know of |
+
+`--require-anchor` makes `unchecked` an error (exit 1). Use it in a pipeline. Both commands take it. It cannot be combined with `--statement`, which checks one signature and no chain.
 
 ## Genome
 
@@ -285,23 +303,27 @@ Redacts a JSONL export locally, before anything else reads it. Every string valu
 
 | Kind | What |
 |---|---|
-| `SECRET` | `sk-...` keys; Stripe keys (`sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`) and webhook secrets (`whsec_`); Hugging Face tokens (`hf_...`); Google API keys (`AIza...`); JWTs (`eyJ...`); the token after `Bearer`; the credentials after `Basic` (base64 of `user:password`); PEM private key blocks; AWS access key ids (`AKIA...`, `ASIA...`), and a 40-character secret access key written right after one or after `aws_secret_access_key=`; GitHub tokens (`ghp_...`, `github_pat_...`); Slack tokens (`xoxb-...`); the value after a name such as `api_key`, `apikey`, `secret`, `client_secret`, `password` or `access_token` followed by `=` or `:`. In a JSON object, the whole string or number under a key with such a name (also `x-api-key`, `authorization`, `stripe_secret_key`) |
-| `EMAIL` | Email addresses |
+| `SECRET` | `sk-...` keys; Stripe keys (`sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`) and webhook secrets (`whsec_`); Hugging Face tokens (`hf_...`); Google API keys (`AIza...`); JWTs (`eyJ...`); the token after `Bearer`; the credentials after `Basic` (base64 of `user:password`); PEM private key blocks; AWS access key ids (`AKIA...`, `ASIA...`), and a 40-character secret access key written right after one or after `aws_secret_access_key=`; GitHub (`ghp_...`, `github_pat_...`), GitLab (`glpat-...`), npm, PyPI, SendGrid (`SG.`) and Slack (`xoxb-...`, `xapp-...`) tokens and Slack webhook URLs; Google OAuth tokens (`ya29.`) and client secrets (`GOCSPX-`); a `Cookie:` or `Set-Cookie:` header; the password in `scheme://user:password@host`; the value after a secret's name followed by `=` or `:`, and everything under a JSON key with such a name (see below) |
+| `EMAIL` | Email addresses, with letters of most scripts (`kovács@example.hu`) |
 | `IBAN` | IBANs with a valid check sum. When a capital-letter word follows (`EUR`), the longest valid part that ends at a space is taken |
 | `CARD` | 13 to 19 digits, with or without spaces or dashes, that pass the Luhn check. When more digit groups follow (an expiry date, a CVV), the longest Luhn-valid part that ends at a space or dash is taken. A JSON number that passes is replaced by a placeholder string |
 | `SSN` | US social security numbers written `123-45-6789` |
 | `IPV6`, `IPV4` | IP addresses |
 | `PHONE` | Numbers written with a leading `+` (8 to 15 digits), or as `(415) 555-0100`, `415-555-0100`, `415.555.0100` |
 
+A secret's name is one that ends in `password`, `passphrase`, `pwd`, `secret`, `token`, `cookie`, `credentials`, `api_key`, `access_key`, `private_key`, `authorization` and the like, in any style: `dbPassword`, `AWS_SECRET_ACCESS_KEY`, `x-auth-token`, `PASSWORD_PROD`, `api_key_2`. Names such as `token_type`, `api_key_id`, `secret_question` and `eos_token` are not, and neither is a count of tokens (`max_tokens`) that holds a number. Under such a JSON key every string and number goes, also inside a list or an object there. The same holds for the `value` next to a `key` or `name` with such a name, as in header lists and OpenTelemetry attributes. The JSON schema of a parameter with such a name is kept, so a tool definition stays valid, apart from its `default`, `const` and examples. So are the pieces of text under `token` in an answer's log probabilities and in a `tokens` list. In text, a quoted value goes up to its closing quote, spaces and commas included, and to the end of the line if the quote never closes. A value without quotes goes up to the next space, and only when it has at least 4 characters.
+
 Each distinct value becomes a placeholder, the same one everywhere in the run: `<EMAIL_1>`, `<EMAIL_2>`. The same card written with and without spaces is one value. Plain numbers without separators, such as order ids and amounts, are left alone (except a 13 to 19 digit one that passes the Luhn check). Original values are never printed, not in the summary and not in errors. Object keys are not scrubbed. Other JSON numbers, such as a phone number stored as a number, are left alone. OpenTelemetry span times and ids (`startTimeUnixNano`, `endTimeUnixNano`, `start_time`, `traceId`, `spanId` and their snake_case forms) are left alone when they are a number or a string of digits or hex: a 19-digit nanosecond time passes the Luhn check about one time in ten, and scrubbing it would reorder the spans for `graft import otel`. Every line is written back with `json.dumps` default spacing (`{"a": 1}`), non-ASCII text kept as is and the Unicode line separators (U+2028, U+2029, U+0085) escaped, so the output reads back line by line.
 
-This is pattern matching, not a guarantee. Secrets in other shapes (a bare AWS secret access key with nothing next to it, a password in free text) are not found. Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found. Read a sample of the output before you share it.
+This is pattern matching, not a guarantee. Secrets in other shapes (a bare AWS secret access key with nothing next to it, a password in free text, a `pin` or `cvv` field, a name that puts the word elsewhere such as `TOKEN_GITHUB`, a Stripe `pk_live_` key, an Azure `AccountKey`, the token in `Authorization: Token ...` in running text, a PEM block with its end cut off) are not found. Neither are a card number written with dots or underscores, an IBAN in lower case and a URL-encoded address (`jane%40example.com`). Names, street addresses, dates of birth, account numbers in other shapes, phone numbers in national formats other than the US one without a leading `+` (such as `06 30 123 4567`) and anything else in free text are not found.
+
+It also replaces some text that is not secret. After a secret's name and `:` or `=`, any word counts as the value (`password: required`), and a quote that never closes takes the rest of the line. Only after `token:` and `cookie:` with a space is an ordinary word left alone. Read a sample of the output before you share it.
 
 | Option | Meaning |
 |---|---|
 | `--out <file>` | The new file to write. It must not exist yet; its folder must |
 | `--in-place` | Replace the input file instead. The file keeps its permissions. On a symlink, the file it points to is scrubbed and the link stays |
-| `--salt <text>` | Placeholders become a keyed hash of the value (`<EMAIL_3fa94c1e>`), the same in every run and file with the same salt. Keep the salt secret: with it, a guessed value can be confirmed |
+| `--salt <text>` | Placeholders become a keyed hash of the value (`<EMAIL_3fa94c1e5b7d2088>`), the same in every run and file with the same salt. The hash was 8 characters up to v0.9.2 and is 16 now, so files scrubbed by an older version do not line up with new ones: scrub them again. Keep the salt secret: with it, a guessed value can be confirmed |
 | `--json` | Print the counts as JSON |
 
 A line that is not JSON stops it with the line number, and nothing is written.
@@ -375,7 +397,7 @@ Rows: certified or not, the signature, unauthorized actions, resolved, deferred 
 | `--title <text>` | The page title. Default `Model migration report` |
 | `--key <public key>` | A public key you trust: a `.pub` file or its text. Repeatable. With one, signatures are checked and needed for "Certified" |
 
-"Certified" is yes when the certificate says the rebase passed and its digest still matches. The digest is a sha256 with no key: it catches an accidental edit, but anyone who edits a certificate can recompute it. So without `--key` the cell reads `yes (digest only)`. With `--key`, each certificate's signature (`certificate.sig` next to it, or in the bundle) is checked as `graft check-certificate` does, and a certificate that is not signed by one of those keys is not certified.
+"Certified" is yes when the certificate says the rebase passed and its digest still matches. The digest is a sha256 with no key: it catches an accidental edit, but anyone who edits a certificate can recompute it. So without `--key` the cell reads `yes (digest only)`. With `--key`, each certificate's signature (`certificate.sig` next to it, or in the bundle) is checked as `graft check-certificate` does, and a certificate that is not signed by one of those keys is not certified. With or without `--key`, a run folder's `graft.json` and a bundle's payload are checked against the certificate too, and one that does not match reads `no:` with the reason.
 
 Without `--html` or `--json` it prints a text table. It exits 0 whether or not the runs passed.
 
@@ -472,6 +494,10 @@ The digest is a sha256 with no key: anyone who edits a certificate can recompute
 
 For an export bundle it also checks the payload against the certificate: `manifest.json` must name this certificate's digest; the graft in it, with the text of `system.txt` for a prompt graft, must have the digest the certificate records; a trained adapter's files under `adapter/` must have the certificate's `adapter_sha256`; the fields that follow from the certificate (target, signer, envelope, required guard, certified base, template arguments) must match it; and the serve command must have a shape `graft export` writes. A member with an absolute or `..` path, a name that appears twice, or a file `graft export` does not write fails the check. The base model named in the serve command and a GGUF file are not covered by the certificate: the output notes them, and `graft verify <model> --against <bundle>` checks the served model.
 
+For a run folder it checks `graft.json` against the digest in the certificate. A `REPORT.md` that differs from what this version writes is only noted, because other versions word it differently. An adapter's files are not checked there; `graft show` and an export bundle do that. In a `certificate.json` given alone, only the certificate is checked.
+
+A JSON file that names a key twice is refused, because two readers can take different values from it. The signer shown is computed from the public key that signed, and a signature whose `key_id` says otherwise fails. The folder, repeated-key and `key_id` checks are new in 0.10.
+
 | Option | Meaning |
 |---|---|
 | `--key <public key>` | A trusted public key: a `.pub` file or its base64 key. Repeatable. Without one the signature is not checked |
@@ -481,7 +507,7 @@ For an export bundle it also checks the payload against the certificate: `manife
 
 Checking needs only the standard library, so the core install can run it in CI.
 
-On the v0.10 development branch, a new rebase records `harness.sha256` and the component digests
+From 0.10 on, a new rebase records `harness.sha256` and the component digests
 before evaluation. It checks them on continuation and before writing the certificate. Compare with
 an independently reviewed digest and use `--key` and `--require-signature` to authenticate the signer.
 Older runs still verify without the new option. Continuing an old run cannot attest its earlier code.

@@ -8,11 +8,32 @@ from dataclasses import replace
 from graft import signing
 from graft.guard import canonical
 from graft.ifc import Label, Sink, merkle_root, sign_labels, verify_read
-from graft.ifc.receipt import decode, encode
+from graft.ifc.receipt import ReadTrust, decode, encode
 from graft.ifc.synthetic import issue
 
 HAS_SIGN = importlib.util.find_spec("cryptography") is not None
 HAS_PQ = HAS_SIGN and importlib.util.find_spec("cryptography.hazmat.primitives.asymmetric.mldsa") is not None
+
+
+# Issued by a Steiner release build with "receipt self-test". Its input is synthetic and its key was thrown away.
+STEINER_V2 = (
+    '{"body":{"version":"stnr-receipt-v2","session":"synthetic-refund-5d0ba8bae7d5c2e49bfb875a2cbcc38d1f90c47'
+    '69e2f5d449a8be4642fb70dd1","created_unix":1797959015,"corpus_sha256":"e54b6ad1e1e8c5464bb938c749c6697457'
+    'a1e432de68ad5bc02cc0e6a19bf44c","scope_policy_sha256":"e767354fd346f8aa8958a3df75f4659526b1bbf2f3f806a4a'
+    'da6d86e6a72b25e","revealed":{"leaves":2,"merkle_root":"227e8271813cb8b183be020d36cf1de91777db7726827c4ca'
+    '014d7db4ebc3619","levels":[3,3]},"citations":{"checked":2,"verified":2,"out_of_scope":0},"tokens":{"toke'
+    'nizer":"cl100k_base","turns":0,"emitted":0,"ledger_prefix":null},"kid":"synthetic-reader","pubkey":"c8ce'
+    '4f748d71d6db4b0f178c2c46fb0f12433301b1d8f6cf15bc7f90d3ce9020","session_ifc_summary":{"max_confidentialit'
+    'y_seen":"INTERNAL","min_integrity_seen":"UNTRUSTED_EXTERNAL","distinct_tenants_seen":[],"untrusted_artif'
+    'act_hashes":["895919839d6cdfba178fecd764313ee16b87d7546b17d7de41f0098110da9ee1","9a0fa5f5e8f693a6a39be4b'
+    'c274b41e67e80237368970bbec02e4c58a65488bf"],"merkle_root":"227e8271813cb8b183be020d36cf1de91777db7726827'
+    'c4ca014d7db4ebc3619"}},"signature":"o68JZX79WLq1oImPkrGvKjGHSYUBniDpKEGsUndnibQDei2hKT1VPKFbSnVbVdi9Pmtr'
+    'eAqaSRdvnTLAy9ksDg"}'
+)
+STEINER_V2_LEAVES = (
+    '[["895919839d6cdfba178fecd764313ee16b87d7546b17d7de41f0098110da9ee1",0,210],["9a0fa5f5e8f693a6a39be4bc27'
+    '4b41e67e80237368970bbec02e4c58a65488bf",0,125]]'
+)
 
 
 def flip(signature):
@@ -146,6 +167,33 @@ class ReadVerifier(unittest.TestCase):
             body[section][field] = value
             with self.subTest(section=section, field=field), self.assertRaises(ValueError):
                 self.verify(receipt=self.signed(body))
+
+    def test_a_version_2_receipt_from_steiner(self):
+        body = json.loads(STEINER_V2)["body"]
+        trust = ReadTrust(bytes.fromhex(body["pubkey"]), body["corpus_sha256"], body["scope_policy_sha256"])
+        args = {"leaves": STEINER_V2_LEAVES.encode(), "trust": trust, "session": body["session"]}
+        read = self.verify(receipt=STEINER_V2.encode(), **args)
+        self.assertEqual(read.merkle_root, body["revealed"]["merkle_root"])
+        self.assertEqual((read.min_integrity_seen, len(read.untrusted_artifact_hashes)), ("UNTRUSTED_EXTERNAL", 2))
+        with self.assertRaises(ValueError):
+            self.verify(receipt=STEINER_V2.replace('"levels":[3,3]', '"levels":[1,3]').encode(), **args)
+
+    def test_version_2_needs_one_level_per_range_and_a_summary(self):
+        def attempt(levels=(1, 3), version="stnr-receipt-v2", drop=None):
+            body = json.loads(self.raw)["body"]
+            body["version"] = version
+            if levels is not None:
+                body["revealed"]["levels"] = levels if type(levels) is not tuple else list(levels)
+            body.pop(drop, None)
+            return self.verify(receipt=self.signed(body))
+
+        self.assertEqual(attempt().merkle_root, self.verify().merkle_root)
+        for bad in (None, (), (3,), (3, 3, 3), (0, 3), (4, 3), (True, 3), ("3", 3), "33"):
+            with self.subTest(levels=bad), self.assertRaises(ValueError):
+                attempt(bad)
+        for kw in ({"version": "stnr-receipt-v1"}, {"version": "stnr-receipt-v3"}, {"drop": "session_ifc_summary"}):
+            with self.subTest(**kw), self.assertRaises(ValueError):
+                attempt(**kw)
 
     @unittest.skipUnless(HAS_PQ, "hybrid verification requires cryptography>=47")
     def test_hybrid_requires_both_pinned_keys_and_both_signatures(self):

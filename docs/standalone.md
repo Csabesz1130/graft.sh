@@ -6,7 +6,7 @@ the Studio interface and offline examples. An application can use the library di
 
 ## Choose your installation
 
-For the 0.10 development build, run these commands from a checkout using Python 3.11 or newer.
+To install version 0.10 from a checkout, run these commands using Python 3.11 or newer.
 
 ```sh
 python3 -m venv .venv
@@ -83,12 +83,18 @@ For your own data, provision the expected digest through a separate approval cha
 | `graft simulate billing --experiment race` | Check how concurrent requests share a reservation limit |
 | `graft audit-policy examples/billing-policy --count 100` | Compare a trusted Python sandbox with a deterministic test oracle |
 | `graft simulate billing --experiment lost-reply --export proof` | Follow a provider timeout through reconciliation, then [verify the chain](observatory.md) |
-| `graft policy validate examples/refund-policy.yaml` | Check a policy before [proposing a tighter one](symgrad.md) |
+| `python3 examples/protect-your-tool/app.py` | Lose a provider's reply, repeat the refund, restart and reconcile. Then [use your own function](../examples/protect-your-tool/README.md) |
+| `graft studio --view store` | Let a visiting agent [shop within a customer's limit](observatory.md) |
+| `graft policy validate examples/refund-policy.yaml` | Check a policy, [try it on one request](../POLICY_SPEC.md#try-a-policy-on-one-request), then [propose a tighter one](symgrad.md) |
 | `python3 -m graft.nullspace --export ./toy-adapter` | Export a [synthetic adapter](nullspace.md) with the CPU matrix solver |
 
 ## Connect your application
 
-1. Start with [offline replay](guard.md). Use data-only policies for external inputs. A sandbox is
+**[Protect your own tool](../examples/protect-your-tool/README.md)** first. It puts one Python function behind a policy,
+a ledger and a business key in one process, and shows a lost reply, a repeat, a restart and a reconcile offline.
+The steps below cover larger setups, where the policy owner, the callers and the provider are separate services.
+
+1. Rehearse with [offline replay](guard.md). Use data-only policies for external inputs. A sandbox is
    executable Python and requires trusted, reviewed code. Live shadow mode forwards calls.
 2. Set up [service identity](../THREAT_MODEL.md), the [gateway](interception.md) and a durable
    [reservation ledger](../TRANSACTION_SEMANTICS.md). Restrict direct access to downstream providers.

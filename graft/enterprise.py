@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from graft import policy, review
+from graft.extras import install_hint
 from graft.preflight import THRESHOLDS, preflight
 
 COMMANDS = ("doctor", "policy", "explain")
@@ -63,7 +64,7 @@ def _policy(args):
             return {"tool": args.tool, "hypothetical_outcome": decision, "dispatched": False}, 0
         return "\n".join(compiled.explain()), 0
     if args.action == "validate":
-        return {"sha256": compiled.sha256, "valid": True}, 0
+        return {"sha256": compiled.sha256, "valid": True, "warnings": policy.warnings(compiled)}, 0
     if args.action == "diff":
         candidate = _reference(args.other)
         return policy.difference(compiled, candidate), 0
@@ -100,6 +101,9 @@ def command(args):
         if args.command == "doctor":
             result = preflight(args.job)
             print(json.dumps(result))
+            absent = [name for name, present in result["modules"].items() if not present]
+            print(("Ready" if result["allowed"] else "Not enough free disk space for this job")
+                  + f". Optional modules not installed: {', '.join(absent) or 'none'}", file=sys.stderr)
             return 0 if result["allowed"] else 1
         if args.command == "audit-policy":
             data = policy.read_policy(args.policy)
@@ -127,7 +131,7 @@ def command(args):
         print(result if isinstance(result, str) else json.dumps(result, sort_keys=True))
         return status
     except ImportError:
-        print("error: install the optional graft-sh[policy,smt] dependencies", file=sys.stderr)
+        print(f"error: this needs PyYAML or Z3: {install_hint('policy', 'smt')}", file=sys.stderr)
         return 2
     except (ValueError, KeyError, OSError, TypeError, ArithmeticError, RecursionError) as error:
         print(f"error: {error}", file=sys.stderr)

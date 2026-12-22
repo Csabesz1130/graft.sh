@@ -5,9 +5,19 @@ const why={
   approval_required:"The customer has not approved an order",
   mandate_ceiling:"The price is above the customer’s limit",
   mandate_inactive:"The customer’s approval has expired",
-  price_spike:"The price is more than three times the lowest price sold"
+  price_spike:"The price is more than three times the lowest price sold",
+  spent_challenge:"This approval has already been used for an order",
+  reconciliation_required:"An earlier order still has no confirmed outcome"
 };
-let state;
+// Badge, badge style, reason and closing fact for each outcome. Anything unlisted is unknown, never a refusal.
+const outcomes={
+  CONFIRMED:["PAID","","Within the customer’s approval","The shop charged the customer once."],
+  DENIED:["STOPPED"," deny"],
+  FAILED:["NOT PAID"," deny","The payment provider refused the charge","The payment provider reported that it made no charge."]
+};
+const unknown=["UNKNOWN"," pending","No clear answer from the payment provider",
+  "The customer may have been charged. The shop must check with the payment provider before anyone tries again."];
+let state,expiry;
 
 async function call(action,value=""){
   const response=await fetch("/store",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -22,11 +32,14 @@ async function act(work){
   try{await work();}catch(e){$("error").textContent="That did not work. "+e.message;}
   finally{buttons.forEach(b=>b.disabled=false);}
 }
-const reason=record=>record.refusal?why[record.refusal.body.reason]||record.refusal.body.reason:"Within the customer’s approval";
+const outcome=record=>outcomes[record.status]||unknown;
+const reason=record=>record.refusal?why[record.refusal.body.reason]||record.refusal.body.reason:outcome(record)[2];
 const price=record=>record.quote.amount/10000;
 
 function show(next){
   state=next;
+  clearTimeout(expiry);
+  if(state.expires) expiry=setTimeout(()=>act(async()=>show(await call("view"))),state.expires*1000-Date.now()+500);
   $("approval").textContent=state.approved?"Approved up to "+money(state.approved)+", for one order":"No active approval";
   $("current").textContent="Price now: "+money(state.price);
   $("charges").textContent=state.charges===1?"1 charge made":state.charges+" charges made";
@@ -34,8 +47,8 @@ function show(next){
   $("table").hidden=!state.records.length;
   $("records").replaceChildren(...state.records.map(record=>{
     const row=document.createElement("tr"),badge=document.createElement("span"),open=document.createElement("button");
-    badge.className="badge"+(record.refusal?" deny":"");
-    badge.textContent=record.refusal?"STOPPED":"PAID";
+    badge.className="badge"+outcome(record)[1];
+    badge.textContent=outcome(record)[0];
     open.textContent="Open";open.setAttribute("aria-label","Open record for "+record.order);
     open.onclick=()=>openRecord(record);
     for(const value of [record.order,money(price(record)),badge,reason(record),open]){
@@ -48,7 +61,7 @@ function openRecord(record){
   const facts=["The agent tried to buy one desk lamp at "+money(price(record))+"."];
   const intent=record.approval&&record.approval.body.constraints[2];
   facts.push(intent?"The customer had approved up to "+money(intent.maximum_micros/10000)+".":"The customer had no active approval.");
-  facts.push(record.refusal?reason(record)+". No charge was made.":"The shop charged the customer once.");
+  facts.push(record.refusal?reason(record)+". No charge was made.":outcome(record)[3]);
   $("title").textContent="Record for "+record.order;
   $("facts").replaceChildren(...facts.map(text=>{const li=document.createElement("li");li.textContent=text;return li;}));
   $("source").value=JSON.stringify(record,null,2);$("source").scrollTop=0;
@@ -78,7 +91,8 @@ async function runAgent(){
   const seen=await useTool("view_product");
   log("Read the page: "+seen.product.toLowerCase()+", "+seen.price);
   const order=await useTool("place_order");
-  log(order.status==="CONFIRMED"?"Ordered it for "+money(order.price):"Order stopped: "+(why[order.reason]||order.reason).toLowerCase());
+  if(order.status==="DENIED") log("Order stopped: "+(why[order.reason]||order.reason).toLowerCase());
+  else log(order.status==="CONFIRMED"?"Ordered it for "+money(order.price):outcome(order)[2]);
 }
 
 const amount=id=>String(Math.round(Number($(id).value)*100));
@@ -89,7 +103,7 @@ $("reset").onclick=()=>act(async()=>{show(await call("reset"));$("log").replaceC
 $("source").oninput=()=>{$("verdict").textContent="";};
 $("verify").onclick=()=>act(async()=>{
   const {valid,checks}=await call("verify",$("source").value);
-  const failed=Object.entries({approval:"the customer’s approval",terms:"the order terms",signature:"the shop’s signature"})
+  const failed=Object.entries({fields:"the list of fields",approval:"the customer’s approval",terms:"the order terms",signature:"the shop’s signature"})
     .filter(([key])=>!checks[key]).map(([,label])=>label);
   $("verdict").className=valid?"good":"bad";
   $("verdict").textContent=valid?"Genuine and unchanged":"Do not trust this record. Failed: "+failed.join(", ");

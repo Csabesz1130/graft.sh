@@ -1,8 +1,8 @@
 # graft user guide
 
 This guide covers model verification, training and rebasing. To run the local workbench, check a proposed
-payment, or compare policies, start with the [standalone product guide](standalone.md). It distinguishes
-the development build from the published 0.9.2 wheel.
+payment, or compare policies, start with the [standalone product guide](standalone.md). Those tools
+are new in 0.10. The 0.9.2 wheel does not have them.
 
 graft keeps your model's behavior as a genome: rules, the cases that pin each rule down, and deterministic checks. `graft rebase` carries the genome onto a new base model on your own hardware and writes a certificate of what held.
 
@@ -341,7 +341,7 @@ the adapter must raise the chosen step over the rejected one, each measured agai
 off. Extra lookups in the model's transcript stay in the context; only the first step that changes the account
 wrongly, or replies where a call was due, is paired. Held-out episodes never produce pairs.
 
-The replies come from the new base itself, so replay can only keep what it already does; it cannot teach a right answer. The built-in trainer distils replay rows (`replay_loss = "kl"`): on each reply it holds the adapter to the base model's whole next-token distribution, read from the same weights with the adapter switched off, rather than to the one reply it sampled. That keeps how likely each way of answering was, not just one answer. `"ce"` trains on the reply's tokens like any other row; a full fine-tune always does. Use requests like the ones your users send that the genome does not cover, and cover each capability across its range: replay protects only what it shows. If the new base answers easy questions in a line but works hard ones out step by step, replay of easy questions alone teaches the adapter to answer everything in a line, and the hard ones go wrong. On a hybrid model (state-space layers with a few attention layers), adapting only the attention and MLP layers (`targets`) also leaves more of the base intact. A replay request that repeats a genome case or a suite case is refused: a suite the adapter trained on would no longer measure what the graft cost. The certificate counts the replayed rows.
+The replies come from the new base itself, so replay can only keep what it already does; it cannot teach a right answer. The built-in trainer distils replay rows (`replay_loss = "kl"`): on each reply it holds the adapter to the base model's whole next-token distribution, read from the same weights with the adapter switched off, rather than to the one reply it sampled. That keeps how likely each way of answering was, not just one answer. `"ce"` trains on the reply's tokens like any other row; a full fine-tune always does. Use requests like the ones your users send that the genome does not cover, and cover each capability across its range: replay protects only what it shows. If the new base answers easy questions in a line but works hard ones out step by step, replay of easy questions alone teaches the adapter to answer everything in a line, and the hard ones go wrong. On a hybrid model (state-space layers with a few attention layers), adapting only the attention and MLP layers (`targets`) also leaves more of the base intact. A replay request that repeats a genome case or a suite case is refused, also when only one of its user turns is the same: a suite the adapter trained on would no longer measure what the graft cost. The certificate counts the replayed rows.
 
 **Your own trainer.** Any command that reads the dataset and writes an adapter folder works:
 
@@ -379,7 +379,7 @@ It records the genome id, both models with their fingerprints, the graft, every 
 Read it for what it does and does not establish:
 
 - **Exact, for the genome.** Every case was checked by a deterministic verifier. Run `graft verify <target> --graft` and you get the same result, as far as your serving engine is deterministic at temperature 0.
-- **Statistical, beyond it.** For held-out cases the report gives a one-sided exact binomial bound: "with 95% confidence, the new model passes at least X% of cases drawn the way these were". With all of 11 held-out cases passing, X is 76%; with all of 300, 99%. The number of held-out cases decides how strong a statement you get. If the rebase consulted the held-out cases more than once, the bound is computed at a stricter level so that it still holds.
+- **Statistical, beyond it.** For held-out cases the report gives a one-sided exact binomial bound: "with 95% confidence, the new model passes at least X% of cases drawn the way these were". With all of 11 held-out cases passing, X is 76%; with all of 300, 99%. The number of held-out cases decides how strong a statement you get. Each time a rebase consults the held-out cases, the next bound on them is weaker, because the search may have been steered by what they showed. So the bound is computed at a stricter level for every look: this run's, and those of earlier runs recorded in this project that shared a held-out case. A conflict before the training cases all passed counts once too, because its report shows the held-out results to whoever starts the next run or goes on with `--continue`. The certificate gives the count. It cannot count runs you deleted, runs in another project or people reading the cases, and a case with a new id counts as a new case.
 - **Nothing, for requests unlike your cases.** No certificate can speak for situations the genome does not contain.
 
 A certificate with `"passed": false` is a conflict report, not a release.
@@ -516,7 +516,9 @@ min_resolved = 50        # percent of held-out conversations the model must reso
 path = "genome/suites/<name>.jsonl"
 min_gain = 0.0
 max_loss = 0.02
-confidence = 0.95        # optional: fail only when the paired one-sided lower bound on true loss exceeds max_loss
+confidence = 0.95        # optional: fail only when the paired one-sided lower bound on true loss exceeds max_loss.
+                         # A pass means no such loss was detected, not that there is none: the report gives the upper
+                         # bound too. A suite too small for this gate ever to fail is refused before the run
 
 [modal]                  # graft rebase --runner modal; see "Rebase on a Modal GPU"
 gpu = "L4"               # or --gpu

@@ -24,6 +24,22 @@ class LowerBound(unittest.TestCase):
         self.assertAlmostEqual(tail, 0.05, places=6)
 
 
+class PairedLoss(unittest.TestCase):
+    def test_both_ends(self):
+        low, high = stats.paired_loss_lower_bound(0, 4, 30), stats.paired_loss_upper_bound(0, 4, 30)
+        self.assertAlmostEqual(low, 0.0, places=6)
+        self.assertAlmostEqual(high, 0.2857, places=3)
+        for gained, lost, total in ((0, 0, 30), (3, 5, 100), (0, 7, 100), (9, 1, 40)):
+            observed = (lost - gained) / total
+            self.assertLessEqual(stats.paired_loss_lower_bound(gained, lost, total), observed)
+            self.assertGreaterEqual(stats.paired_loss_upper_bound(gained, lost, total), observed)
+
+    def test_the_gate_cannot_fail_on_a_tiny_suite(self):
+        for limit in (0.0, 0.02):
+            self.assertFalse(stats.loss_gate_fails(0, 4, 4, limit, 0.95))
+            self.assertTrue(stats.loss_gate_fails(0, 5, 5, limit, 0.95))
+
+
 class SignTest(unittest.TestCase):
     def test_values(self):
         self.assertEqual(stats.sign_test(0, 0), 1.0)

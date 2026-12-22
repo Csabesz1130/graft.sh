@@ -120,9 +120,13 @@ def inspect_store(page, images):
     expect(page.locator("#verdict")).to_have_text("Genuine and unchanged")
     page.screenshot(path=images / "store.png", full_page=True)
     source = page.locator("#source")
-    source.fill(source.input_value().replace('"amount": 79000000', '"amount": 49000000'))
-    page.locator("#verify").click()
-    expect(page.locator("#verdict")).to_contain_text("Do not trust this record")
+    original = source.input_value()
+    amount, order = '"amount": 79000000', '"order": "order-1"'
+    for old, new in ((amount, '"amount": 49000000'), (order, order + ', "note": "added"')):
+        check(old in original, "store record changed shape")
+        source.fill(original.replace(old, new))
+        page.locator("#verify").click()
+        expect(page.locator("#verdict")).to_contain_text("Do not trust this record")
     page.locator("#price").fill("48")
     page.get_by_role("button", name="Change price").click()
     page.locator("#agent").click()

@@ -136,6 +136,18 @@ def paired_loss_lower_bound(
     return lo
 
 
+def paired_loss_upper_bound(gained: int, lost: int, total: int, confidence: float = 0.95) -> float:
+    """One-sided upper confidence bound on the same drop: a loss is a gain with the two models swapped."""
+    return -paired_loss_lower_bound(lost, gained, total, confidence)
+
+
+def loss_gate_fails(gained: int, lost: int, total: int, max_loss: float, confidence: float) -> bool:
+    """The paired suite gate: whether the losses show, at `confidence`, a true drop above `max_loss`."""
+    if max_loss == 0.0:
+        return lost > gained and one_sided_loss_p(gained, lost) <= 1.0 - confidence
+    return paired_loss_lower_bound(gained, lost, total, confidence) > max_loss
+
+
 def upper_bound(failures: int, total: int, confidence: float = 0.95) -> float:
     """One-sided Clopper-Pearson upper bound on the true failure rate: with no failure in `total` trials this is
     1 - (1 - confidence) ** (1 / total), so 16 clean trials bound the rate at 17.1%, not at zero."""
