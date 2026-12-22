@@ -16,9 +16,9 @@ def looks_of(state: dict[str, Any]) -> tuple[int, int, int]:
 
 
 def bound_looks(state: dict[str, Any]) -> int:
-    """The looks a bound allows for. Reading the bound is itself one, even when the search never consulted them."""
+    """The looks a bound allows for. Reading the bound is itself one, unless the search has just looked."""
     own, prior, _ = looks_of(state)
-    return max(1, own) + prior
+    return own + int(own == int(state.get("looks_reported") or 0)) + prior
 
 
 def _totals(found: list[evaluate.Gate], state: dict[str, Any]) -> dict[str, Any]:
@@ -366,7 +366,7 @@ def consulted_line(held: dict[str, Any]) -> str:
                 + ("; the bound below allows for that" if own > 1 else "")
                 + ". Earlier runs on the same cases are not counted here.")
     prior, runs = held["prior_consulted"], held["prior_runs"]
-    limit = (" An earlier run that only reported the held-out results counts once. Only runs recorded in this "
+    limit = (" A conflict that only reported the held-out results counts once. Only runs recorded in this "
              "project are counted: not deleted runs, runs elsewhere, or people reading the cases.")
     if own == 0:
         return never + (f" Earlier runs recorded in this project consulted them {_times(prior)}; the bound below "

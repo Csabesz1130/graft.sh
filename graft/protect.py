@@ -51,6 +51,7 @@ TENANT, OWNER, SERVICE = "protected-tool", "policy-owner", "graft-protect"
 IDEMPOTENCY = "idempotency_key"
 OPEN = "reconcile_before_retry"
 LATE = "confirmed_after_failed"
+SEND_SECONDS = 30      # a process stopped for longer between its record and the send no longer sends
 log = logging.getLogger(__name__)
 
 
@@ -394,13 +395,13 @@ class _Protected:
         if found.get("state") == "closed":
             return self._answer(key, "DENIED", "resource_unavailable")
 
-        confirmed = []
+        confirmed, stopped = [], []
 
         def send():
-            with self.ledger.atomic(TENANT) as (sql, _):
-                if self._late(sql, key):
-                    # Recorded between the check above and this moment. Nothing has been sent yet.
-                    return {"outcome": "declined", "reference": "not_sent"}
+            if not self._may_send(key, slot, repeats=0):
+                # Nothing has been sent by this process, and the ledger refuses this answer if a repeat was.
+                stopped.append(True)
+                return {"outcome": "declined", "reference": "not_sent"}
             reply = self._send(bound, slot)
             if type(reply) is dict and reply.get("outcome") == "confirmed":
                 confirmed.append(reply)
@@ -422,7 +423,9 @@ class _Protected:
             decision = gateway.call(request, slot, message)
         except UnknownOutcome as exc:
             log.warning("%s: the outcome could not be recorded", slot, exc_info=True)
-            return self._settled(key, slot, intent, *confirmed) or self._answer(key, "UNKNOWN", OPEN, exc.tx)
+            return (self._settled(key, slot, intent, *confirmed)
+                    or stopped and self._recorded(key, slot, intent, replay=False)
+                    or self._answer(key, "UNKNOWN", OPEN, exc.tx))
         except Conflict:
             # Another worker took this business key between our read and the reservation.
             if known := self._recorded(key, slot, intent):
@@ -430,13 +433,25 @@ class _Protected:
             if outdated := self._outdated():
                 raise outdated from None
             raise
-        return self._recorded(key, slot, intent, replay=decision["replay"])
+        done = self._recorded(key, slot, intent, replay=decision["replay"])
+        if confirmed and done["status"] != "CONFIRMED":
+            return self._settled(key, slot, intent, *confirmed) or done
+        return done
 
     def _outdated(self):
         with self.ledger.atomic(TENANT) as (sql, _):
             active = self.ledger.fact(sql, TENANT, "policy", self.policy.name)
         if active[2] != self.policy.sha256:
             return Conflict(f"version {active[1]} of policy {self.policy.name} is active, restart this worker with it")
+
+    def _may_send(self, key, slot, repeats):
+        """Asked right before the send. The process may have been suspended since it recorded the request, and the
+        owner may have settled the action, or another worker may have repeated it, in the meantime."""
+        with self.ledger.atomic(TENANT) as (sql, now):
+            row = self._row(sql, slot)
+            _, last, times = self.ledger._sent(sql, TENANT, row["tx"])
+            return (row["status"] in HELD and times == repeats and now - last < SEND_SECONDS
+                    and not self._late(sql, key))
 
     def _send(self, bound, slot):
         for values in (bound.arguments, bound.arguments.get(self.extra, {})):
@@ -464,12 +479,21 @@ class _Protected:
             item = self._item(sql, row)
         log.warning("%s: sending it again under the same idempotency key", slot)
 
-        def again(_):
-            reply = self._send(bound, slot)
-            # The provider may be refusing the repeat, not the action. Only the owner's lookup can settle a decline.
-            return reply if type(reply) is not dict or reply.get("outcome") == "confirmed" else None
+        confirmed = []
 
-        return self._reconcile(item, again, IN_FLIGHT_SECONDS)
+        def again(_):
+            if not self._may_send(known["key"], slot, repeats=times + 1):
+                return None
+            reply = self._send(bound, slot)
+            if type(reply) is dict and reply.get("outcome") == "confirmed":
+                confirmed.append(reply)
+            # The provider may be refusing the repeat, not the action. Only the owner's lookup can settle a decline.
+            return reply if type(reply) is not dict or confirmed else None
+
+        done = self._reconcile(item, again, IN_FLIGHT_SECONDS)
+        if confirmed and done["status"] != "CONFIRMED":
+            return self._settled(known["key"], slot, digest(named), *confirmed) or done
+        return done
 
     def _still_allowed(self, found, amount, now):
         """The first request may never have arrived, so the repeat needs the trusted facts to hold today as well."""
@@ -484,21 +508,41 @@ class _Protected:
         """What was recorded while the call was running. FAILED is left out: this reply may contradict it.
 
         A lookup or a repeat without an answer moves the row, and the gateway then takes a good reply for a stale one.
+        So a confirmation is offered once more for each status the row turns out to have.
         """
+        tried = set()
         try:
-            known = self._recorded(key, slot, intent, replay=False)
-            if known and known["reason"] == OPEN and confirmed:
+            while confirmed:
                 with self.ledger.atomic(TENANT) as (sql, _):
-                    item = self._item(sql, self._row(sql, slot))
-                known = self._reconcile(item, lambda _: confirmed, IN_FLIGHT_SECONDS)
+                    row = self._row(sql, slot)
+                    item = self._item(sql, row)
+                if row["status"] not in (*HELD, "FAILED") or row["status"] in tried:
+                    break
+                tried.add(row["status"])
+                if row["status"] == "FAILED":
+                    self._contradict(item, slot, confirmed)
+                else:
+                    self._reconcile(item, lambda _: confirmed, IN_FLIGHT_SECONDS)
+            known = self._recorded(key, slot, intent, replay=False)
         except Exception:
             return None     # the ledger is unavailable, which is why the outcome could not be recorded
         return known if known and (known["status"] == "CONFIRMED" or known["reason"] == LATE) else None
+
+    def _contradict(self, item, slot, confirmed):
+        """Store a confirmation for an action already recorded as FAILED, see conflicts()."""
+        tx = item["transaction"]
+        proof = self._reply(tx, item["amount"], slot, lambda: confirmed, self.rule)
+        try:
+            self.ledger.transition(TENANT, tx, "CONFIRMED", expected=0, proof=proof)
+        except Conflict:
+            pass            # raised after it is stored
 
     def _reply(self, tx, amount, slot, ask, rule):
         """Turn the owner's reply into the gateway's evidence shape. The gateway still decides what it proves."""
         try:
             reply = ask()
+            if type(reply) is dict and reply.get("outcome") == "confirmed":
+                digest(reply.get("facts"))      # raises for a value the record cannot hold, such as a date
         except Exception:
             log.warning("%s: no usable reply, the outcome is unknown", slot, exc_info=True)
             raise
@@ -522,7 +566,8 @@ class _Protected:
                         "number, amount %s%s", slot, amount, "".join(f", {k}" for k, _ in rule.postconditions))
         else:
             with self.ledger.atomic(TENANT) as (sql, _):
-                self.ledger.put(sql, TENANT, "protect-reference", f"{tx}/{status}", ack["reference"])
+                if self.ledger._get(sql, TENANT, tx)["status"] in HELD:
+                    self.ledger.put(sql, TENANT, "protect-reference", f"{tx}/{status}", ack["reference"])
         return ack
 
     def unresolved(self):

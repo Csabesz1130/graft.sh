@@ -349,11 +349,12 @@ class Secrets(unittest.TestCase):
 
 
 class Emails(unittest.TestCase):
-    def test_letters_of_any_script(self):
+    def test_letters_of_many_scripts(self):
         for address in ("kov\u00e1cs.\u00e1gnes@example.hu", "kova\u0301cs@example.hu", "j\u00f6rg@example.com",
                         "a@ex\u00e4mple.com", "x@y.\u0440\u0444", "\u5f20\u4f1f@\u4f8b\u5b50.\u5e7f\u544a",
                         "\u0930\u093e\u092e@\u0909\u0926\u093e\u0939\u0930\u0923.\u092d\u093e\u0930\u0924",
                         "\u0e2a\u0e21\u0e0a\u0e31\u0e22@\u0e15\u0e31\u0e27\u0e2d\u0e22\u0e48\u0e32\u0e07.\u0e44\u0e17\u0e22",
+                        "\u0789\u07aa\u0780\u07a6\u0787\u07b0\u0789\u07a6\u078b\u07aa@example.com",
                         "u@xn--exmple-cua.xn--p1ai"):
             with self.subTest(address):
                 s = Scrubber()

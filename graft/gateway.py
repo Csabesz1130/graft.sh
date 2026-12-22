@@ -383,11 +383,12 @@ class Gateway:
             stats["reasons"][reason] = stats["reasons"].get(reason, 0) + 1
         self.ledger.put(sql, tenant, "shadow", key, stats)
 
-    def _settle(self, tenant, tx, version, status, reply, *, min_age=None):
+    def _settle(self, tenant, tx, version, status, reply, *, repeats=0):
+        """`repeats` is how often the request had been repeated when the question behind `reply` was asked."""
         def finish(sql, now, context):
-            # Raising here undoes the transition. The request may have been repeated while the lookup ran.
-            if status == "FAILED" and min_age and self.ledger._in_flight(sql, tenant, tx, now, min_age):
-                raise Conflict("request may still be in flight")
+            # Raising here undoes the transition. A refusal says nothing about a repeat that was sent after it.
+            if status == "FAILED" and self.ledger._sent(sql, tenant, tx)[2] != repeats:
+                raise Conflict("the request was sent again in the meantime")
             record = self._read(sql, tenant, context["resource"])
             lifecycle.outcome(record, context["effect"], tx, status, now, reply)
             self.ledger.put(sql, tenant, "resource", context["resource"], record)
@@ -419,7 +420,8 @@ class Gateway:
                 raise Conflict("not reconcilable")
             record = self._read(sql, tenant, json.loads(row["context"])["resource"])
             principal.require_account(record["account"])
-            in_flight = self.ledger._in_flight(sql, tenant, tx, now, min_age)
+            _, last, repeats = self.ledger._sent(sql, tenant, tx)
+            in_flight = now - last < min_age
         try:
             reply = lookup(tenant, tx)
         except Exception:
@@ -432,7 +434,7 @@ class Gateway:
             if row["status"] == "DISPATCHED":
                 self._settle(tenant, tx, row["version"], "UNKNOWN", None)
             raise Conflict("no authoritative result")
-        return asdict(self._settle(tenant, tx, row["version"], state, reply, min_age=min_age))
+        return asdict(self._settle(tenant, tx, row["version"], state, reply, repeats=repeats))
 
     def review(self, request, resource, action="inspect", obligation=None, reason=""):
         payload = {"resource": resource, "action": action, "obligation": obligation, "reason": reason}

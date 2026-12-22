@@ -6,8 +6,10 @@ import importlib.util
 import inspect
 import io
 import json
+import logging
 import multiprocessing
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -16,12 +18,13 @@ import time
 import typing
 import unittest
 from contextlib import redirect_stdout
+from datetime import date
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from graft import cli
 from graft.ledger import IN_FLIGHT_SECONDS, Conflict, Ledger
-from graft.protect import TENANT, protect
+from graft.protect import TENANT, _Protected, protect
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "protect-your-tool"
@@ -715,6 +718,170 @@ class Protect(unittest.TestCase):
         done = tool("A", 100)
         self.check(done, "CONFIRMED")
         self.assertEqual((done["reference"], len(self.sent)), ("re_1", 1))
+
+    def test_a_refusal_older_than_a_repeat_settles_nothing(self):
+        # The repeat overtakes a slow first request and is paid, its reply is lost, and the first one is refused.
+        self.remember(3600)
+        provider, tool = self.answer, self.start(resend_within=3600)
+
+        def slow(amount):
+            self.lost, self.answer = 1, provider
+            self.skipped = IN_FLIGHT_SECONDS + 1
+            tool("A", 100)
+            return {"outcome": "declined", "reference": "key_already_used"}
+
+        self.answer = slow
+        self.check(tool("A", 100), "UNKNOWN", "reconcile_before_retry")
+        with self.assertRaises(Conflict):
+            tool.allow_retry("A")
+        self.assertEqual(self.paid, ["A"])
+
+    def test_an_answer_from_before_a_repeat_settles_nothing(self):
+        # The lookup reads "no record" and takes minutes to say so. A repeat is paid in the meantime.
+        self.remember(3600)
+        provider, tool = self.answer, self.start(resend_within=3600)
+        self.answer = self.lose
+        tool("A", 100)
+        self.skipped, self.answer, self.lost = 600, provider, 1
+
+        def slow_lookup(item):
+            tool("A", 100)
+            self.skipped += IN_FLIGHT_SECONDS + 1
+            return {"outcome": "declined", "reference": "no_record"}
+
+        self.check(tool.reconcile(slow_lookup)[0], "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.assertEqual(self.paid, ["A"])
+        self.check(tool.reconcile(lambda item: {"outcome": "declined", "reference": "no_record"})[0], "FAILED")
+
+    def test_a_process_that_was_suspended_before_the_send_does_not_send(self):
+        for repeat in (False, True):
+            with self.subTest(repeat=repeat):
+                key, tool = f"A{repeat}", self.start(resend_within=3600)
+                if repeat:
+                    answer, self.answer = self.answer, self.lose
+                    tool(key, 100)
+                    self.skipped, self.answer = self.skipped + 600, answer
+                sent, may_send = len(self.sent), _Protected._may_send
+
+                def wake_up_late(self_, *args, **kwargs):
+                    with patch.object(_Protected, "_may_send", may_send):
+                        self.skipped += IN_FLIGHT_SECONDS + 1
+                        self.check(tool.reconcile(lambda item: {"outcome": "declined", "reference": "none"})[0],
+                                   "FAILED")
+                        tool.allow_retry(key)
+                        self.check(tool(key, 100), "CONFIRMED")
+                        return may_send(self_, *args, **kwargs)
+
+                with patch.object(_Protected, "_may_send", wake_up_late):
+                    late = tool(key, 100)
+                self.check(late, "FAILED")
+                self.assertEqual(late["reference"], "none", "the owner's answer is not replaced")
+                self.assertEqual((len(self.sent), tool.conflicts()), (sent + 1, []))
+
+    def test_a_suspended_process_with_nothing_settled_reports_that_it_did_not_send(self):
+        tool = self.start()
+        may_send = _Protected._may_send
+
+        def wake_up_late(self_, *args, **kwargs):
+            self.skipped += 60
+            return may_send(self_, *args, **kwargs)
+
+        with patch.object(_Protected, "_may_send", wake_up_late):
+            done = tool("A", 100)
+        self.check(done, "FAILED")
+        self.assertEqual((done["reference"], self.sent), ("not_sent", []))
+
+    def test_a_confirmation_is_kept_when_failed_was_recorded_just_before(self):
+        tool, window = self.start(), []
+
+        def slow(amount):
+            self.skipped = IN_FLIGHT_SECONDS + 1
+            tool.reconcile(lambda item: None)       # moves the row, so the reply below is stale for the gateway
+            return {"outcome": "confirmed", "reference": "re_1", "amount": amount}
+
+        class Window(logging.Handler):
+            def emit(self, record):
+                if "could not be recorded" in record.getMessage():
+                    window.extend(tool.reconcile(lambda item: {"outcome": "declined", "reference": "no_record"}))
+
+        handler, self.answer = Window(), slow
+        logging.getLogger("graft.protect").addHandler(handler)
+        self.addCleanup(logging.getLogger("graft.protect").removeHandler, handler)
+        self.check(tool("A", 100), "UNKNOWN", "confirmed_after_failed")
+        self.assertEqual([item["status"] for item in window], ["FAILED"])
+        self.assertEqual([item["reference"] for item in tool.conflicts()], ["re_1"])
+        with self.assertRaises(Conflict):
+            tool.allow_retry("A")
+
+    def test_a_paid_second_attempt_is_settled_although_the_first_was_paid_too(self):
+        for overtaken in (False, True):
+            with self.subTest(overtaken=overtaken):
+                tool, key = self.start(), f"A{overtaken}"
+                self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+                first = tool(key, 100)["transaction"]
+                tool.allow_retry(key)
+
+                def slow(amount):
+                    with self.assertRaises(Conflict):
+                        Ledger(self.root / "ledger.sqlite").transition(TENANT, first, "CONFIRMED", expected=1, proof={
+                            "transaction": first, "amount": 100, "outcome": "confirmed", "reference": "late"})
+                    self.skipped += IN_FLIGHT_SECONDS + 1
+                    declined = {"outcome": "declined", "reference": "no_record"}
+                    tool.reconcile(lambda item: declined if overtaken else None)
+                    return {"outcome": "confirmed", "reference": "re_2", "amount": amount}
+
+                self.answer = slow
+                self.check(tool(key, 100), "UNKNOWN", "confirmed_after_failed")
+                self.assertEqual(tool.unresolved(), [])
+                self.assertEqual([item["reference"] for item in tool.conflicts() if item["key"] == key],
+                                 ["late", "re_2"] if overtaken else ["late"])
+
+    def test_a_confirmation_survives_a_ledger_that_was_locked_for_a_moment(self):
+        put, tool = Ledger.put, self.start()
+
+        def locked_once(sql, tenant, namespace, *rest):
+            if namespace == "protect-reference":
+                blocked.stop()
+                raise sqlite3.OperationalError("database is locked")
+            return put(sql, tenant, namespace, *rest)
+
+        blocked = patch.object(Ledger, "put", staticmethod(locked_once))
+        blocked.start()
+        self.check(tool("A", 100), "CONFIRMED")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_confirmed_repeat_counts_although_a_lookup_moved_the_row(self):
+        self.remember(3600)
+        provider, tool = self.answer, self.start(resend_within=3600)
+
+        def crash(amount):
+            raise KeyboardInterrupt
+
+        self.answer, self.lost = crash, 0
+        with self.assertRaises(KeyboardInterrupt):
+            tool("A", 100)
+        self.skipped = 600
+
+        def answered(amount):
+            with patch.object(Ledger, "_sent", staticmethod(lambda *args: (0, 0, 1))):
+                tool.reconcile(lambda item: None)       # a lookup that began before the repeat ends without an answer
+            return provider(amount)
+
+        self.answer = answered
+        self.check(tool("A", 100), "CONFIRMED")
+        self.assertEqual(self.paid, ["A"])
+
+    def test_one_unusable_lookup_reply_does_not_stop_the_others(self):
+        tool, self.answer = self.start(), self.lose
+        tool("A", 100)
+        tool("B", 100)
+
+        def lookup(item):
+            found = {"outcome": "confirmed", "reference": "re_" + item["key"], "amount": 100}
+            return {**found, "facts": {"on": date(2026, 1, 1)}} if item["key"] == "A" else found
+
+        self.assertEqual({item["key"]: item["status"] for item in tool.reconcile(lookup)},
+                         {"A": "RECONCILIATION_REQUIRED", "B": "CONFIRMED"})
 
     def test_a_function_is_named_in_one_policy_only(self):
         self.start()("A", 100)

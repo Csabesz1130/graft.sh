@@ -23,8 +23,9 @@ New commands and modules
   MPP and ACP. It is neither a wallet nor a payment processor.
 - `graft harden` proposes a tighter policy from labelled failures for a person to review.
 - The experimental `nullspace` rung fits a small adapter on CPU without gradient steps.
-- A rebase records digests of Graft's sources, the sandbox and the evaluation settings, and refuses to continue if they
-  change. `graft check-certificate --harness-sha256` compares them with a digest you reviewed. They do not show what ran
+- A rebase records digests of Graft's sources, the sandbox, the suite data and the commands it runs, and refuses to
+  continue if they change. Other edits to `graft.toml`, such as a suite threshold or the target model, are recorded in
+  the certificate and not refused. `graft check-certificate --harness-sha256` compares them with a digest you reviewed. They do not show what ran
   on a remote server.
 
 Calls that move money
@@ -54,14 +55,18 @@ Evidence
 
 - `graft.ifc.verify_read` also accepts `stnr-receipt-v2` from newer Steiner builds.
 - Held-out looks are counted across the runs recorded in a project. A second rebase on the same held-out cases gets a
-  weaker bound, and so does one after a conflict whose report showed the held-out results.
+  weaker bound, and so does one after a conflict whose report showed the held-out results, also with `--continue`.
+- A new run no longer takes the folder of an earlier one after another run was deleted.
+- `[trainer] replay` refuses a row when any one of its user turns repeats a genome or suite request. 0.9.2 compared whole
+  conversations, so a file it accepted can stop a rebase now.
+- With `--closure`, an answer with more than one tool call counts as no closure decision.
 - A suite with `confidence` shows both one-sided bounds on the loss. A suite too small for the gate ever to fail is
   refused before the run.
 - `graft report` and `graft check-certificate` check the files in a bundle or run folder, refuse repeated JSON keys and
   show the signer computed from the key. `graft show` prints the check command for the folder.
 - `graft verify-chain` and `graft verify-receipt` report whether completeness was checked and take `--require-anchor`.
 - `graft scrub` finds more names and shapes of secrets, names and values in separate fields, and email addresses in
-  any script. It keeps the JSON schemas of tool definitions. Salted placeholders have 16 hexadecimal characters and do
+  most scripts. It keeps the JSON schemas of tool definitions. Salted placeholders have 16 hexadecimal characters and do
   not line up with files scrubbed by older versions.
 
 ## 0.9.2

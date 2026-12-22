@@ -175,13 +175,13 @@ def _prose(name: str, sign: str, value: str, quoted: bool) -> bool:
     return len(word) < 8 or _PLAIN_WORDS.fullmatch(word) is not None
 
 
-# Letters of any script, and the accents and vowel signs that \w leaves out: jörg@, kovács.ágnes@, a@exämple.com.
+# Letters of most scripts, and the accents and vowel signs that \w leaves out: jörg@, kovács.ágnes@, a@exämple.com.
 # Chinese, Japanese, Korean, Thai and Lao put no space between a sentence and an address, so an address without their
 # letters is looked for first.
 _UNSPACED = r"[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]"
 _MARKS = (r"\u0300-\u036f\u0591-\u05bd\u05bf-\u05c2\u05c4-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed"
           r"\u0900-\u0963\u0966-\u0df3\u0e01-\u0e3a\u0e40-\u0e4e\u0e80-\u0ece\u0f71-\u0f84\u1000-\u1049\u1050-\u109d"
-          r"\u1780-\u17d3\u200c\u200d")
+          r"\u0711-\u07f3\u1780-\u17d3\u200c\u200d")
 
 
 def _email(skip: str = "") -> re.Pattern[str]:

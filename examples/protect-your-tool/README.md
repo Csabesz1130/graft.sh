@@ -3,9 +3,8 @@
 [`app.py`](app.py) wraps one Python function so that a repeated, reworded or restarted request pays once. It uses a
 fake provider, so it needs no account, no network and no extra packages.
 
-It needs version 0.10, because the 0.9.2 release has no `graft.protect` and no `graft samples`. In an
-activated virtual environment, install it from a [checkout](https://github.com/Csabesz1130/graft.sh) with
-`python3 -m pip install .` first. `graft samples` copies the examples to a new directory, so run it outside the checkout.
+It needs graft 0.10 or newer in an activated virtual environment. If `graft --version` shows an older one, see
+[Install](https://github.com/Csabesz1130/graft.sh#install). `graft samples` copies the examples to a new directory.
 
 ```sh
 work=$(mktemp -d)
@@ -92,7 +91,7 @@ returns graft's answer, a dict, so annotate it `-> dict`. From async code, call
 |---|---|---|
 | `CONFIRMED` | The provider confirmed this amount | Nothing. A repeat returns the same record |
 | `DENIED` | The policy refused it, or the key belongs to another action. Nothing was sent | Tell the agent the `reason` |
-| `FAILED` | The provider declined | As above |
+| `FAILED` | The provider declined. With reference `not_sent`, this process was suspended before it could send, and nothing was sent | As above |
 | `RECONCILIATION_REQUIRED`, `DISPATCHED`, `UNKNOWN` | It may have happened. The amount stays on hold | `refund_order.reconcile(lookup)` |
 | `UNKNOWN` with reason `confirmed_after_failed` | An attempt recorded as `FAILED` was paid after all. Nothing more is sent for this key | `refund_order.conflicts()` lists it. Check for a second payment |
 

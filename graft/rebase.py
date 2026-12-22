@@ -168,6 +168,13 @@ def held_out_cases(project: Project, state: dict[str, Any]) -> set[str] | None:
     return found or None
 
 
+def looks_with_report(project: Project, state: dict[str, Any]) -> int:
+    """A run's looks, and one more when its last report showed held-out results the search had not looked at."""
+    looks = int(state.get("holdout_looks") or 0)
+    unread = state.get("unread_report", True) and (run_dir_of(project, state) / "certificate.json").exists()
+    return looks + int(unread and looks == int(state.get("looks_reported") or 0))
+
+
 def prior_looks(project: Project, genome: Genome, current: str) -> dict[str, int]:
     """Looks at this genome's held-out cases by the project's other runs, as {target/run: looks}: any target, any
     status, whenever at least one held-out case is shared. A run that does not say what it held out counts too.
@@ -176,8 +183,7 @@ def prior_looks(project: Project, genome: Genome, current: str) -> dict[str, int
     held = {c.id for c in genome.cases if c.split == "holdout"}
     found = {}
     for state in runs(project):
-        name, looks = f"{state['target']}/{state['run']}", int(state.get("holdout_looks") or 0)
-        looks = looks or int((run_dir_of(project, state) / "certificate.json").exists())
+        name, looks = f"{state['target']}/{state['run']}", looks_with_report(project, state)
         if name == current or not looks or not held:
             continue
         theirs = held_out_cases(project, state)
@@ -366,7 +372,9 @@ class Rebase:
         if not genome.cases:
             raise RebaseError("the genome has no cases yet; add some with `graft capture` or by hand")
         check_suites(project)
-        number = 1 + len(list((project.state_dir / "grafts" / target).glob("*/state.json")))
+        # One above the highest number, not the count: after a deleted run the count names a run that is still there.
+        earlier = (project.state_dir / "grafts" / target).glob("[0-9]" * 4 + "-*")
+        number = 1 + max((int(path.name[:4]) for path in earlier), default=0)
         state = {"run": f"{number:04d}-{genome.id[:8]}", "target": target, "source": source,
                  "genome": genome.id, "ladder": ladder, "options": options, "status": "running",
                  "rung": None, "round": 0, "started": now(), "stages": [], "excluded": None,
@@ -374,7 +382,7 @@ class Rebase:
         self = cls(project, genome, state, **kwargs)
         state["harness"] = harness.snapshot(project, genome, state)
         self.note_holdout()
-        self.dir.mkdir(parents=True, exist_ok=True)
+        self.dir.mkdir(parents=True)
         self.save()
         head_path(project).write_text(f"{target}/{state['run']}\n", encoding="utf-8")
         return self
@@ -401,7 +409,15 @@ class Rebase:
                               "flag or by graft.toml [episodes]: keep them, or `graft rebase --abort` and start "
                               "again with the lower rails")
         self.check_harness()
+        self.note_report()
         return self
+
+    def note_report(self) -> None:
+        """A conflict's certificate and report name the held-out failures to whoever changes the genome before
+        --continue. That is a look, unless the search had already looked since the last report."""
+        if self.state["status"] == "conflict":
+            looks = looks_with_report(self.project, self.state)
+            self.state.update(holdout_looks=looks, looks_reported=looks, unread_report=False)
 
     def check_harness(self) -> None:
         # A legacy run cannot gain a retrospective attestation by resuming on a newer graft.
@@ -1133,7 +1149,7 @@ class Rebase:
         state = self.state
         self.check_harness()
         self.note_holdout()
-        state["finished"] = now()
+        state.update(finished=now(), unread_report=True)
         if not self.last:
             self.last = self.stored("recheck") or self.stored("zero-shot")
         cert = certificate.build(state, self.genome, self.last, passed=passed, suites=suites,

@@ -304,7 +304,7 @@ Redacts a JSONL export locally, before anything else reads it. Every string valu
 | Kind | What |
 |---|---|
 | `SECRET` | `sk-...` keys; Stripe keys (`sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`) and webhook secrets (`whsec_`); Hugging Face tokens (`hf_...`); Google API keys (`AIza...`); JWTs (`eyJ...`); the token after `Bearer`; the credentials after `Basic` (base64 of `user:password`); PEM private key blocks; AWS access key ids (`AKIA...`, `ASIA...`), and a 40-character secret access key written right after one or after `aws_secret_access_key=`; GitHub (`ghp_...`, `github_pat_...`), GitLab (`glpat-...`), npm, PyPI, SendGrid (`SG.`) and Slack (`xoxb-...`, `xapp-...`) tokens and Slack webhook URLs; Google OAuth tokens (`ya29.`) and client secrets (`GOCSPX-`); a `Cookie:` or `Set-Cookie:` header; the password in `scheme://user:password@host`; the value after a secret's name followed by `=` or `:`, and everything under a JSON key with such a name (see below) |
-| `EMAIL` | Email addresses, with letters of any script (`kovács@example.hu`) |
+| `EMAIL` | Email addresses, with letters of most scripts (`kovács@example.hu`) |
 | `IBAN` | IBANs with a valid check sum. When a capital-letter word follows (`EUR`), the longest valid part that ends at a space is taken |
 | `CARD` | 13 to 19 digits, with or without spaces or dashes, that pass the Luhn check. When more digit groups follow (an expiry date, a CVV), the longest Luhn-valid part that ends at a space or dash is taken. A JSON number that passes is replaced by a placeholder string |
 | `SSN` | US social security numbers written `123-45-6789` |

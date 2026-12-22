@@ -27,7 +27,9 @@ The durable dispatch record is an authorization to try once. A crash immediately
 leave a record for which no request reached the provider. The gateway commits dispatch intent, the
 obligation claim and the signed authorization before calling the adapter. A duplicate receives the stored
 decision. The caller never resends a mutation automatically on replay. `graft.protect` does
-so only if its owner passes `resend_within`, under the first request's idempotency key.
+so only if its owner passes `resend_within`, under the first request's idempotency key. A refusal or lookup from
+before such a repeat settles nothing. A process that was suspended for 30 seconds between its record and the send no
+longer sends.
 
 For each tenant, policy ID and trusted account, the charged amount sums held reservations, dispatched
 requests, uncertain requests and confirmed transactions in the active window. A zero window retains
