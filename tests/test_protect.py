@@ -756,27 +756,30 @@ class Protect(unittest.TestCase):
     def test_a_process_that_was_suspended_before_the_send_does_not_send(self):
         for repeat in (False, True):
             with self.subTest(repeat=repeat):
-                key, tool = f"A{repeat}", self.start(resend_within=3600)
-                if repeat:
-                    answer, self.answer = self.answer, self.lose
-                    tool(key, 100)
-                    self.skipped, self.answer = self.skipped + 600, answer
-                sent, may_send = len(self.sent), _Protected._may_send
+                self.suspend_before_the_send(repeat)
 
-                def wake_up_late(self_, *args, **kwargs):
-                    with patch.object(_Protected, "_may_send", may_send):
-                        self.skipped += IN_FLIGHT_SECONDS + 1
-                        self.check(tool.reconcile(lambda item: {"outcome": "declined", "reference": "none"})[0],
-                                   "FAILED")
-                        tool.allow_retry(key)
-                        self.check(tool(key, 100), "CONFIRMED")
-                        return may_send(self_, *args, **kwargs)
+    def suspend_before_the_send(self, repeat):
+        key, tool = f"A{repeat}", self.start(resend_within=3600)
+        if repeat:
+            answer, self.answer = self.answer, self.lose
+            tool(key, 100)
+            self.skipped, self.answer = self.skipped + 600, answer
+        sent, may_send = len(self.sent), _Protected._may_send
 
-                with patch.object(_Protected, "_may_send", wake_up_late):
-                    late = tool(key, 100)
-                self.check(late, "FAILED")
-                self.assertEqual(late["reference"], "none", "the owner's answer is not replaced")
-                self.assertEqual((len(self.sent), tool.conflicts()), (sent + 1, []))
+        def wake_up_late(self_, *args, **kwargs):
+            with patch.object(_Protected, "_may_send", may_send):
+                self.skipped += IN_FLIGHT_SECONDS + 1
+                self.check(tool.reconcile(lambda item: {"outcome": "declined", "reference": "none"})[0],
+                           "FAILED")
+                tool.allow_retry(key)
+                self.check(tool(key, 100), "CONFIRMED")
+                return may_send(self_, *args, **kwargs)
+
+        with patch.object(_Protected, "_may_send", wake_up_late):
+            late = tool(key, 100)
+        self.check(late, "FAILED")
+        self.assertEqual(late["reference"], "none", "the owner's answer is not replaced")
+        self.assertEqual((len(self.sent), tool.conflicts()), (sent + 1, []))
 
     def test_a_suspended_process_with_nothing_settled_reports_that_it_did_not_send(self):
         tool = self.start()
@@ -816,25 +819,28 @@ class Protect(unittest.TestCase):
     def test_a_paid_second_attempt_is_settled_although_the_first_was_paid_too(self):
         for overtaken in (False, True):
             with self.subTest(overtaken=overtaken):
-                tool, key = self.start(), f"A{overtaken}"
-                self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
-                first = tool(key, 100)["transaction"]
-                tool.allow_retry(key)
+                self.pay_both_attempts(overtaken)
 
-                def slow(amount):
-                    with self.assertRaises(Conflict):
-                        Ledger(self.root / "ledger.sqlite").transition(TENANT, first, "CONFIRMED", expected=1, proof={
-                            "transaction": first, "amount": 100, "outcome": "confirmed", "reference": "late"})
-                    self.skipped += IN_FLIGHT_SECONDS + 1
-                    declined = {"outcome": "declined", "reference": "no_record"}
-                    tool.reconcile(lambda item: declined if overtaken else None)
-                    return {"outcome": "confirmed", "reference": "re_2", "amount": amount}
+    def pay_both_attempts(self, overtaken):
+        tool, key = self.start(), f"A{overtaken}"
+        self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+        first = tool(key, 100)["transaction"]
+        tool.allow_retry(key)
 
-                self.answer = slow
-                self.check(tool(key, 100), "UNKNOWN", "confirmed_after_failed")
-                self.assertEqual(tool.unresolved(), [])
-                self.assertEqual([item["reference"] for item in tool.conflicts() if item["key"] == key],
-                                 ["late", "re_2"] if overtaken else ["late"])
+        def slow(amount):
+            with self.assertRaises(Conflict):
+                Ledger(self.root / "ledger.sqlite").transition(TENANT, first, "CONFIRMED", expected=1, proof={
+                    "transaction": first, "amount": 100, "outcome": "confirmed", "reference": "late"})
+            self.skipped += IN_FLIGHT_SECONDS + 1
+            declined = {"outcome": "declined", "reference": "no_record"}
+            tool.reconcile(lambda item: declined if overtaken else None)
+            return {"outcome": "confirmed", "reference": "re_2", "amount": amount}
+
+        self.answer = slow
+        self.check(tool(key, 100), "UNKNOWN", "confirmed_after_failed")
+        self.assertEqual(tool.unresolved(), [])
+        self.assertEqual([item["reference"] for item in tool.conflicts() if item["key"] == key],
+                         ["late", "re_2"] if overtaken else ["late"])
 
     def test_a_confirmation_survives_a_ledger_that_was_locked_for_a_moment(self):
         put, tool = Ledger.put, self.start()
