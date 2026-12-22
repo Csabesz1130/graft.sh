@@ -42,9 +42,9 @@ the experimental browser API for page tools. In Chrome started with `--enable-fe
 finds and calls them through that API. Elsewhere it calls the same functions directly. The agent is a fixed script
 with no model behind it.
 
-`place_order` takes no price or limit. The server reads its own price and checks the approval, so page scripts
-cannot change the terms. This demo has no sign-in and keeps the customer's test key on the server. A browser agent
-that can click could therefore press **Approve** itself. In a real shop, put approval on a separate
+`place_order` takes no price or limit. The server reads its own price and checks the approval, so an agent
+that uses the tool cannot change the terms. This demo has no sign-in and keeps the customer's test key on the
+server. A page script or a browser agent that can click could therefore approve an order itself. In a real shop, put approval on a separate
 authenticated device that the agent cannot operate.
 
 ## Try competing refunds
