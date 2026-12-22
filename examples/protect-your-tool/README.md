@@ -99,7 +99,7 @@ returns graft's answer, a dict, so annotate it `-> dict`. From async code, call
 Some mistakes raise an exception instead, and nothing was sent. An amount that is not a positive whole number or a
 key with other characters is a `ValueError`, and a missing or unknown argument is a `TypeError`. An error in `case`
 or `account` passes through, such as the `KeyError` of `app.py` for an order it does not know. Keys and accounts are
-1 to 160 letters, digits or `. _ : / -`. For an order number like `#1001` pass
+1 to 160 letters, digits or `. _ : / -`, and the function's name counts towards a key. For an order number like `#1001` pass
 `key=lambda args: args["order_id"].lstrip("#")`. `Conflict` from `graft.ledger` means that this worker has an old policy
 version. It is a `ValueError` too, so catch it first.
 
@@ -110,18 +110,21 @@ when the provider has confirmed an earlier attempt since.
 Run `refund_order.unresolved()`, `refund_order.reconcile(lookup)` and `refund_order.conflicts()` from a job of yours,
 never as agent tools. The lookup gets the idempotency key, the business key and the amount. The idempotency key helps
 only if your function passed it on. If the provider has no record, return `None` unless you know that the request can
-no longer arrive. An action sent in the last two minutes can only be confirmed, also when the call timed out. Raise
+no longer arrive. An action sent, or sent again, in the last two minutes can only be confirmed, also when the call
+timed out. Raise
 `min_age` if a request to your provider can take longer to arrive.
 
 ## If your provider remembers idempotency keys
 
-Some providers answer a repeated idempotency key with their first result and do not act again, for a documented time.
+Some providers answer a repeated idempotency key with their first result and do not act again, for a documented time,
+also while the first request is still running.
 Pass that time as `resend_within`, in seconds, for example `resend_within=86400`. When an unresolved action is asked for
 again, graft then sends it again under the same key, and a lost reply settles without you. It does so only until two
 minutes before that time is over, under the same policy version, and while `case` still allows the action. Only a
 confirmation settles it. A refusal could be about the repeat, so the action then waits for your lookup.
 
-Check the provider's documentation first. Some accept the field and ignore it, and then the repeat pays again. Leave
+Keep the clocks of your hosts synchronized, because graft measures the time with them. Check the provider's
+documentation first. Some accept the field and ignore it, and then the repeat pays again. Leave
 `resend_within` out in that case. graft then never sends an unresolved action again.
 
 ## Change the policy later
@@ -134,7 +137,9 @@ and the same or a lower version is refused at start.
 
 An action that the old limit denied stays denied until you call `allow_retry` for it. The rule of a function that has
 been called must stay in the file. Several functions that share an account's limit belong in one file. A function with a
-limit of its own gets a file with another `id`, also on the same ledger.
+limit of its own gets a file with another `id`, also on the same ledger. Name each function in one file only. With
+several functions in a file, the first to start puts the version in force, also when another one then fails to start. Try
+a new version on an empty ledger before you deploy it.
 
 ## Keep a signed record
 

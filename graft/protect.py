@@ -73,7 +73,8 @@ def protect(fn=None, /, *, policy, ledger, key, account, amount=None, case=None,
              `export()` writes them for `graft verify-chain`. Needs the `sign` extra
     resend_within  seconds for which the provider answers a repeated idempotency key with its first result and does
              not act again. An unresolved action is then sent again under the same key when it is asked for again,
-             and only a confirmation settles it. Leave it out unless the provider documents this
+             and only a confirmation settles it. Leave it out unless the provider documents this. The clocks of your
+             hosts must be synchronized
 
     `key`, `amount` and `account` are the name of an argument, or a function of the arguments as a dict.
 
@@ -218,9 +219,11 @@ class _Protected:
         # Limits count per policy ID, so a renamed policy would start every account again from zero.
         for row in sql.run("SELECT name,payload FROM graft_fact WHERE tenant=? AND namespace='policy-documents'",
                            TENANT).fetchall():
-            if row["name"] != new.name and self.tool in json.loads(row["payload"])[-1]["rules"]:
-                raise ValueError(f"{self.tool} belongs to policy {row['name']} on this ledger. Restore that ID, or "
-                                 "use another ledger if these are different tools")
+            shared = new.rules.keys() & json.loads(row["payload"])[-1]["rules"].keys()
+            if row["name"] != new.name and shared:
+                raise ValueError(f"{', '.join(sorted(shared))} belongs to policy {row['name']} on this ledger, and "
+                                 f"this file is policy {new.name}. Restore that ID, or name each function in one "
+                                 "file only")
         if pinned == binding and versions:
             return
         if versions:
@@ -375,11 +378,11 @@ class _Protected:
         key, amount = self._pick("key", named), self._pick("amount", named)
         with self.ledger.atomic(TENANT) as (sql, _):
             slot = self._slot(sql, key)
-            active = self.ledger.fact(sql, TENANT, "policy", self.policy.name)
-        identifier(slot)
+        if len(slot) > 160:
+            raise ValueError(f"key is too long, {self.tool} takes at most {160 - len(slot) + len(key)} characters")
         intent = digest(named)
         if known := self._recorded(key, slot, intent):
-            if self.resend_within and known["reason"] == OPEN and active[2] == self.policy.sha256:
+            if self.resend_within and known["reason"] == OPEN:
                 try:
                     return self._resend(bound, named, known, slot)
                 except Exception:
@@ -391,12 +394,17 @@ class _Protected:
         if found.get("state") == "closed":
             return self._answer(key, "DENIED", "resource_unavailable")
 
+        confirmed = []
+
         def send():
             with self.ledger.atomic(TENANT) as (sql, _):
                 if self._late(sql, key):
                     # Recorded between the check above and this moment. Nothing has been sent yet.
                     return {"outcome": "declined", "reference": "not_sent"}
-            return self._send(bound, slot)
+            reply = self._send(bound, slot)
+            if type(reply) is dict and reply.get("outcome") == "confirmed":
+                confirmed.append(reply)
+            return reply
 
         def provider(tenant, tx, tool, _):
             return self._reply(tx, amount, slot, send, self.rule)
@@ -414,7 +422,7 @@ class _Protected:
             decision = gateway.call(request, slot, message)
         except UnknownOutcome as exc:
             log.warning("%s: the outcome could not be recorded", slot, exc_info=True)
-            return self._settled(key, slot, intent) or self._answer(key, "UNKNOWN", OPEN, exc.tx)
+            return self._settled(key, slot, intent, *confirmed) or self._answer(key, "UNKNOWN", OPEN, exc.tx)
         except Conflict:
             # Another worker took this business key between our read and the reservation.
             if known := self._recorded(key, slot, intent):
@@ -441,17 +449,19 @@ class _Protected:
         found, tx = self._look_up(named), known["transaction"]
         with self.ledger.atomic(TENANT) as (sql, now):
             row = self.ledger._get(sql, TENANT, tx)
+            first, last, times = self.ledger._sent(sql, TENANT, tx)
             sent_under = json.loads(row["context"])["policy_sha256"]
+            active = self.ledger.fact(sql, TENANT, "policy", self.policy.name)[2]
             # The repeat can be on its way for as long as the first request, and must arrive before the key expires.
-            expired = not self.ledger._in_flight(sql, TENANT, tx, now + IN_FLIGHT_SECONDS, self.resend_within)
-            running = row["status"] == "DISPATCHED" and self.ledger._in_flight(sql, TENANT, tx, now, IN_FLIGHT_SECONDS)
-            item = self._item(sql, row)
+            expired = now + IN_FLIGHT_SECONDS - first >= self.resend_within
+            running = row["status"] == "DISPATCHED" and now - last < IN_FLIGHT_SECONDS
             if (
-                row["status"] not in HELD or expired or running or sent_under != self.policy.sha256
-                or not self._still_allowed(found, row["amount"], now)
+                row["status"] not in HELD or expired or running or not sent_under == active == self.policy.sha256
+                or self._late(sql, known["key"]) or not self._still_allowed(found, row["amount"], now)
             ):
                 return known
-            self.ledger.put(sql, TENANT, "protect-resent", tx, item["resent"] + 1)
+            self.ledger.put(sql, TENANT, "resent", tx, {"last": now, "times": times + 1})
+            item = self._item(sql, row)
         log.warning("%s: sending it again under the same idempotency key", slot)
 
         def again(_):
@@ -470,10 +480,17 @@ class _Protected:
             self.rule.evaluate(amount=amount, identity=who, record=record, now=now, fulfilled=(), used=0,
                                minute_used=0, lifetime_used=0))
 
-    def _settled(self, key, slot, intent):
-        """What the operator recorded while the call was running. FAILED is left out: this reply may contradict it."""
+    def _settled(self, key, slot, intent, confirmed=None):
+        """What was recorded while the call was running. FAILED is left out: this reply may contradict it.
+
+        A lookup or a repeat without an answer moves the row, and the gateway then takes a good reply for a stale one.
+        """
         try:
             known = self._recorded(key, slot, intent, replay=False)
+            if known and known["reason"] == OPEN and confirmed:
+                with self.ledger.atomic(TENANT) as (sql, _):
+                    item = self._item(sql, self._row(sql, slot))
+                known = self._reconcile(item, lambda _: confirmed, IN_FLIGHT_SECONDS)
         except Exception:
             return None     # the ledger is unavailable, which is why the outcome could not be recorded
         return known if known and (known["status"] == "CONFIRMED" or known["reason"] == LATE) else None
@@ -534,9 +551,10 @@ class _Protected:
         context = json.loads(row["context"])
         if context["tool"] != self.tool:
             return None
+        _, last, times = self.ledger._sent(sql, TENANT, row["tx"])
         return {
             "key": row["idem"].removeprefix(self.tool + "/").rpartition("/")[0],
-            "transaction": row["tx"], "resent": self.ledger.fact(sql, TENANT, "protect-resent", row["tx"], 0),
+            "transaction": row["tx"], "last_sent": last, "resent": times,
             "idempotency_key": self._idempotency(row["idem"]),
             "amount": row["amount"], "unit": self.policy.unit,
             "account": self.ledger.fact(sql, TENANT, "resource", context["resource"])["account"],
@@ -547,7 +565,7 @@ class _Protected:
 
         `lookup` gets one item of `unresolved()` and answers like the function: confirmed, or declined when the
         provider says it did not and will not act. "Not found" is not that answer while the request may still be
-        on its way, so return None. An action sent less than min_age seconds ago can only be confirmed.
+        on its way, so return None. An action last sent less than min_age seconds ago can only be confirmed.
         """
         results, key = [], None if key is None else self._name(key)
         for item in self.unresolved():

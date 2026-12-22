@@ -547,7 +547,7 @@ class Protect(unittest.TestCase):
             self.accept(payout)
         # Under another ID the account would get its whole limit again, also through a function without calls.
         write(1, "refund", "payout", id="money")
-        with self.assertRaisesRegex(ValueError, "payout belongs to policy refunds"):
+        with self.assertRaisesRegex(ValueError, "payout, refund belongs to policy refunds"):
             self.accept(payout)
         write(2, "refund")      # payout has no calls, so its rule may go
         self.assertEqual([item["key"] for item in self.start().unresolved()], ["A"])
@@ -630,6 +630,109 @@ class Protect(unittest.TestCase):
         self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
         with self.assertRaises(Conflict):
             tool.allow_retry("A")
+
+    def test_a_resend_starts_the_two_minutes_again(self):
+        # The first request never arrived. The repeat is still on its way when the owner's job finds no record.
+        tool, self.answer = self.start(resend_within=3600), self.lose
+        tool("A", 100)
+        self.skipped = 600
+        tool("A", 100)
+        [item] = tool.unresolved()
+        self.assertEqual((item["resent"], item["last_sent"] - item["since"] >= 599), (1, True))
+        nothing = {"outcome": "declined", "reference": "no_record"}
+        self.skipped += IN_FLIGHT_SECONDS - 2
+        self.check(tool.reconcile(lambda item: nothing)[0], "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        with self.assertRaises(Conflict):
+            tool.allow_retry("A")
+
+        def lookup(item):
+            tool("A", 100)      # a repeat that starts while the owner's lookup is running
+            return nothing
+
+        self.skipped += 2
+        self.check(tool.reconcile(lookup)[0], "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.skipped += IN_FLIGHT_SECONDS
+        self.check(tool.reconcile(lambda item: nothing)[0], "FAILED")
+
+    def test_nothing_is_resent_after_a_change_during_the_checks(self):
+        self.remember(3600)
+
+        def upgrade():
+            self.write(RULE, version=2)
+            self.start()
+
+        change = []
+        tool = self.start(resend_within=3600, case=lambda args: change and change.pop()() or {})
+        tool("A", 100)
+        change.append(upgrade)
+        self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_nothing_is_resent_once_an_earlier_attempt_was_paid(self):
+        change = []
+        tool = self.start(resend_within=3600, case=lambda args: change and change.pop()() or {})
+        self.answer = lambda amount: {"outcome": "declined", "reference": "no"}
+        first = tool("A", 100)["transaction"]
+        tool.allow_retry("A")
+        self.answer = self.lose
+        tool("A", 100)
+
+        def late():
+            with self.assertRaises(Conflict):
+                Ledger(self.root / "ledger.sqlite").transition(TENANT, first, "CONFIRMED", expected=1, proof={
+                    "transaction": first, "amount": 100, "outcome": "confirmed", "reference": "late"})
+
+        change.append(late)
+        tool("A", 100)
+        self.assertEqual(len(self.sent), 2)
+        self.check(tool("A", 100), "UNKNOWN", "confirmed_after_failed")
+
+    def test_a_slow_reply_counts_although_a_repeat_got_none(self):
+        self.remember(3600)
+        provider, tool, inside = self.answer, self.start(resend_within=3600), []
+
+        def slow(amount):
+            self.lost, self.answer = 0, provider
+            reply = provider(amount)
+            self.skipped, self.lost = IN_FLIGHT_SECONDS + 1, 1
+            inside.append(tool("A", 100))
+            inside.extend(tool.reconcile(lambda item: None))
+            return reply
+
+        self.answer = slow
+        done = tool("A", 100)
+        self.check(done, "CONFIRMED")
+        self.assertEqual((done["reference"], self.paid), ("re_1", ["A"]))
+        self.assertEqual({item["reason"] for item in inside}, {"reconcile_before_retry"})
+
+    def test_an_owner_who_asks_too_early_does_not_void_a_slow_reply(self):
+        def slow(amount):
+            self.skipped = IN_FLIGHT_SECONDS + 1
+            tool.reconcile(lambda item: None)
+            return {"outcome": "confirmed", "reference": "re_1", "amount": amount}
+
+        tool, self.answer = self.start(), slow
+        done = tool("A", 100)
+        self.check(done, "CONFIRMED")
+        self.assertEqual((done["reference"], len(self.sent)), ("re_1", 1))
+
+    def test_a_function_is_named_in_one_policy_only(self):
+        self.start()("A", 100)
+
+        def payout(order, amount):
+            return self.answer(amount)
+
+        # A copied file with its own ID that still names the first function would lock both functions out.
+        (self.root / "copy.json").write_text(json.dumps({**POLICY, "id": "copy", "rules": {"payout": RULE,
+                                                                                         "refund": RULE}}))
+        with self.assertRaisesRegex(ValueError, "refund belongs to policy refunds .* one file only"):
+            self.accept(payout, policy=self.root / "copy.json")
+        self.check(self.start()("B", 100), "CONFIRMED")
+
+    def test_a_long_key_is_named_in_the_error(self):
+        self.check(self.start()("k" * 151, 100), "CONFIRMED")
+        with self.assertRaisesRegex(ValueError, "key is too long, refund takes at most 151 characters"):
+            self.start()("k" * 152, 100)
 
     def test_a_running_request_is_not_resent_but_a_crashed_one_is(self):
         self.remember(3600)

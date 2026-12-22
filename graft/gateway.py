@@ -383,8 +383,11 @@ class Gateway:
             stats["reasons"][reason] = stats["reasons"].get(reason, 0) + 1
         self.ledger.put(sql, tenant, "shadow", key, stats)
 
-    def _settle(self, tenant, tx, version, status, reply):
+    def _settle(self, tenant, tx, version, status, reply, *, min_age=None):
         def finish(sql, now, context):
+            # Raising here undoes the transition. The request may have been repeated while the lookup ran.
+            if status == "FAILED" and min_age and self.ledger._in_flight(sql, tenant, tx, now, min_age):
+                raise Conflict("request may still be in flight")
             record = self._read(sql, tenant, context["resource"])
             lifecycle.outcome(record, context["effect"], tx, status, now, reply)
             self.ledger.put(sql, tenant, "resource", context["resource"], record)
@@ -429,7 +432,7 @@ class Gateway:
             if row["status"] == "DISPATCHED":
                 self._settle(tenant, tx, row["version"], "UNKNOWN", None)
             raise Conflict("no authoritative result")
-        return asdict(self._settle(tenant, tx, row["version"], state, reply))
+        return asdict(self._settle(tenant, tx, row["version"], state, reply, min_age=min_age))
 
     def review(self, request, resource, action="inspect", obligation=None, reason=""):
         payload = {"resource": resource, "action": action, "obligation": obligation, "reason": reason}

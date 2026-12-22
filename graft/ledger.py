@@ -497,11 +497,17 @@ class Ledger:
         return sorted((json.loads(row["payload"]) for row in rows), key=lambda row: row["recorded"])
 
     @staticmethod
+    def _sent(sql, tenant, tx):
+        """When the request was first sent, when it was last sent, and how often it was repeated."""
+        row = sql.one("SELECT stamp FROM graft_event WHERE tenant=? AND tx=? AND status='DISPATCHED'", tenant, tx)
+        again = Ledger.fact(sql, tenant, "resent", tx, {"last": row["stamp"], "times": 0})
+        return row["stamp"], max(row["stamp"], again["last"]), again["times"]
+
+    @staticmethod
     def _in_flight(sql, tenant, tx, now, min_age):
-        """Whether the request may still reach the provider. Counted from the send, not from the last status:
+        """Whether the request may still reach the provider. Counted from the last send, not from the last status:
         a timeout marks the row for lookup within a second, while the request is still on its way."""
-        sent = sql.one("SELECT stamp FROM graft_event WHERE tenant=? AND tx=? AND status='DISPATCHED'", tenant, tx)
-        return now - sent["stamp"] < integer(min_age)
+        return now - Ledger._sent(sql, tenant, tx)[1] < integer(min_age)
 
     def _require_lookup(self, sql, tenant, now, row):
         if row["status"] == "DISPATCHED":
