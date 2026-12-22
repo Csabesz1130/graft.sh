@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -20,6 +21,26 @@ def suite_ids(suite: unittest.TestSuite) -> Iterator[str]:
 def run_tests(train: bool) -> bool:
     suite = unittest.defaultTestLoader.discover("tests", top_level_dir=".")
     ids = set(suite_ids(suite))
+    if os.environ.pop("GRAFT_PUBLIC_ONLY", None) == "1":
+        if Path("examples/saas-billing-ops-blind60").exists():
+            raise RuntimeError("public-only acceptance needs an isolated source tree")
+        excluded = {
+            "tests.test_saas_billing.Preconditions.test_no_reference_is_ever_refused",
+            "tests.test_saas_billing.Preconditions.test_blind60_shares_the_sandbox_and_rules",
+        }
+        if not excluded <= ids:
+            raise RuntimeError("review the sealed test boundary before running")
+        print("PUBLIC-ONLY excluded tests", sorted(excluded), flush=True)
+
+        def public_tests(group):
+            for item in group:
+                if isinstance(item, unittest.TestSuite):
+                    yield from public_tests(item)
+                elif item.id() not in excluded:
+                    yield item
+
+        suite = unittest.TestSuite(public_tests(suite))
+        ids = set(suite_ids(suite))
     if not ids:
         print("No tests discovered", file=sys.stderr)
         return False
