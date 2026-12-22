@@ -512,13 +512,161 @@ class Protect(unittest.TestCase):
             self.start()
         # A new ID would give every account its whole limit again and leave pending payments unsettled.
         self.write(RULE, id="refunds-2")
-        with self.assertRaisesRegex(ValueError, "Restore the ID"):
+        with self.assertRaisesRegex(ValueError, "Restore that ID"):
             self.start()
         self.write(RULE, version=2, unit="EUR.cent")
         with self.assertRaisesRegex(ValueError, "cannot change the unit"):
             self.start()
         self.write(RULE)
         self.check(self.start()("A", 100), "CONFIRMED")
+
+    def test_a_new_version_cannot_forget_the_calls_of_a_function(self):
+        def refund_order(order, amount):
+            self.sent.append((order, amount))
+            return self.answer(amount)
+
+        def payout(order, amount):
+            self.sent.append((order, amount))
+            return self.answer(amount)
+
+        def write(version, *tools, **changes):
+            path.write_text(json.dumps({**POLICY, "version": version, "rules": dict.fromkeys(tools, RULE), **changes}))
+
+        path = self.root / "policy.json"
+        write(1, "refund", "payout")
+        tool, self.answer = self.start(), self.lose
+        with self.assertLogs("graft.protect", "WARNING"):
+            tool("A", 100)
+        self.accept(payout)
+        for tools in (["refund_order"], ["refund_order", "payout"]):
+            write(2, *tools)
+            with self.assertRaisesRegex(ValueError, "no usable rule for refund, which has calls"):
+                self.accept(refund_order if tools == ["refund_order"] else payout)
+        write(2, "refund", "payout", rules={"payout": RULE, "refund": {**RULE, "review": True}})
+        with self.assertRaisesRegex(ValueError, "no usable rule for refund"):
+            self.accept(payout)
+        # Under another ID the account would get its whole limit again, also through a function without calls.
+        write(1, "refund", "payout", id="money")
+        with self.assertRaisesRegex(ValueError, "payout belongs to policy refunds"):
+            self.accept(payout)
+        write(2, "refund")      # payout has no calls, so its rule may go
+        self.assertEqual([item["key"] for item in self.start().unresolved()], ["A"])
+        write(2, "payout")
+        with self.assertRaisesRegex(ValueError, "without a rule for payout"):
+            self.accept(payout)
+        self.assertEqual(self.sent, [("A", 100, self.sent[0][2])])
+
+    def remember(self, seconds):
+        """A provider that returns its first result for a repeated key until it forgets the key."""
+        self.paid, memory = [], {}
+
+        def provider(amount):
+            order, _, key = self.sent[-1]
+            when, reference = memory.get(key, (0, None))
+            if reference is None or time.time() - when > seconds:
+                self.paid.append(order)
+                memory[key] = time.time(), f"re_{len(self.paid)}"
+            lost, self.lost = self.lost, max(0, self.lost - 1)
+            if lost:
+                raise TimeoutError
+            return {"outcome": "confirmed", "reference": memory[key][1], "amount": amount}
+
+        self.lost, self.answer = 1, provider
+
+    def test_a_lost_reply_is_fetched_with_the_same_key_while_the_provider_remembers_it(self):
+        self.remember(3600)
+        tool = self.start(resend_within=3600)
+        self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.check(tool("A", 200), "DENIED", "key_already_bound")
+        self.assertEqual(len(self.sent), 1)
+        done = self.start(resend_within=3600)("A", 100, request_id="again")
+        self.check(done, "CONFIRMED")
+        self.assertEqual((done["reference"], self.paid), ("re_1", ["A"]))
+        self.assertEqual(len({key for *_, key in self.sent}), 1)
+        self.check(tool("A", 100), "CONFIRMED")
+        self.assertEqual(len(self.sent), 2)
+
+    def test_nothing_is_resent_once_the_provider_may_have_forgotten_the_key(self):
+        self.remember(3600)
+        tool = self.start(resend_within=3600)
+        tool("A", 100)
+        self.lost = 1
+        tool("A", 100)
+        self.assertEqual(tool.unresolved()[0]["resent"], 1)
+        # A repeat may travel for two minutes and still has to arrive in time.
+        self.skipped = 3600 - IN_FLIGHT_SECONDS + 1
+        self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.assertEqual((len(self.sent), self.paid), (2, ["A"]))
+
+    def test_a_resend_needs_the_facts_and_the_policy_it_was_sent_under(self):
+        self.remember(3600)
+        facts, state = {"delivered": True}, {"state": "open"}
+        self.write({**RULE, "facts": facts, "prohibited": ["cancelled"], "fulfills": "refund"})
+        options = {"resend_within": 3600, "case": lambda args: {"facts": dict(facts), "owed": owed[0], **state}}
+        owed = [100]
+        tool = self.start(**options)
+        tool("A", 100)
+        for change, undo in (
+            (lambda: facts.update(delivered=False), lambda: facts.update(delivered=True)),
+            (lambda: state.update(state="cancelled"), lambda: state.update(state="open")),
+            (lambda: state.update(state="closed"), lambda: state.update(state="open")),
+            (lambda: owed.__setitem__(0, 50), lambda: owed.__setitem__(0, 100)),
+            (lambda: owed.clear(), lambda: owed.append(100)),       # the lookup itself fails
+        ):
+            change()
+            self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+            undo()
+        self.write({**RULE, "facts": facts, "prohibited": ["cancelled"], "fulfills": "refund"}, version=2)
+        self.check(self.start(**options)("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_refused_resend_does_not_settle_the_action(self):
+        # A provider can refuse the repeat because its text differs, although it paid the first request.
+        self.remember(3600)
+        tool = self.start(resend_within=3600)
+        tool("A", 100)
+        self.answer, self.skipped = (lambda amount: {"outcome": "declined", "reference": "key_reused"}), 600
+        self.check(tool("A", 100), "RECONCILIATION_REQUIRED", "reconcile_before_retry")
+        with self.assertRaises(Conflict):
+            tool.allow_retry("A")
+
+    def test_a_running_request_is_not_resent_but_a_crashed_one_is(self):
+        self.remember(3600)
+        self.lost, provider, during = 0, self.answer, []
+
+        def crash(amount):
+            provider(amount)
+            self.answer = provider
+            during.append(self.start(resend_within=3600)("A", 100))
+            raise KeyboardInterrupt
+
+        tool, self.answer = self.start(resend_within=3600), crash
+        with self.assertRaises(KeyboardInterrupt):
+            tool("A", 100)
+        self.check(during[0], "DISPATCHED", "reconcile_before_retry")
+        self.check(tool("A", 100), "DISPATCHED", "reconcile_before_retry")
+        self.assertEqual(len(self.sent), 1)
+        self.skipped = IN_FLIGHT_SECONDS
+        self.check(tool("A", 100), "CONFIRMED")
+        self.assertEqual(self.paid, ["A"])
+
+    def test_resending_needs_a_key_the_provider_can_see(self):
+        for seconds in (0, IN_FLIGHT_SECONDS, True, "3600"):
+            with self.assertRaisesRegex(ValueError, "resend_within"):
+                self.start(resend_within=seconds)
+
+        def refund(order, amount):
+            return self.answer(amount)
+
+        with self.assertRaisesRegex(ValueError, "argument named idempotency_key"):
+            self.accept(refund, resend_within=3600)
+
+    def test_a_whole_number_is_a_reference(self):
+        self.answer = lambda amount: {"outcome": "confirmed", "reference": 8801, "amount": amount}
+        done = self.start()("A", 100)
+        self.check(done, "CONFIRMED")
+        self.assertEqual(done["reference"], "8801")
 
     def test_a_new_version_keeps_what_was_used_and_decided(self):
         first = self.start()

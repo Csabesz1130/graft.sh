@@ -26,7 +26,8 @@ can expire automatically. Cancellation uses a version check and is legal only be
 The durable dispatch record is an authorization to try once. A crash immediately after commit may
 leave a record for which no request reached the provider. The gateway commits dispatch intent, the
 obligation claim and the signed authorization before calling the adapter. A duplicate receives the stored
-decision. The caller never resends a mutation automatically on replay.
+decision. The caller never resends a mutation automatically on replay. `graft.protect` does
+so only if its owner passes `resend_within`, under the first request's idempotency key.
 
 For each tenant, policy ID and trusted account, the charged amount sums held reservations, dispatched
 requests, uncertain requests and confirmed transactions in the active window. A zero window retains

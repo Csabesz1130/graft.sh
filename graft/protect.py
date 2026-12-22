@@ -43,7 +43,7 @@ from pathlib import Path
 from graft import signing
 from graft.gateway import Gateway, UnknownOutcome, validate_ack
 from graft.guard import canonical, digest
-from graft.identity import Authority, PolicyGrant, Principal, sign_request
+from graft.identity import Authority, Authorization, PolicyGrant, Principal, sign_request
 from graft.ledger import HELD, IN_FLIGHT_SECONDS, Conflict, Ledger, identifier, integer
 from graft.policy import compile_policy, read_policy
 
@@ -54,8 +54,9 @@ LATE = "confirmed_after_failed"
 log = logging.getLogger(__name__)
 
 
-def protect(fn=None, /, *, policy, ledger, key, account, amount=None, case=None, ignore=(), keys=None):
-    """Return `fn` with every call checked, recorded and never sent twice for one business key.
+def protect(fn=None, /, *, policy, ledger, key, account, amount=None, case=None, ignore=(), keys=None,
+            resend_within=None):
+    """Return `fn` with every call checked, recorded and never sent again while its outcome is unknown.
 
     policy   path of a graft-policy/1 file with a rule named after the function. To change it later, raise its
              version and restart the workers. What an account already used still counts
@@ -70,6 +71,9 @@ def protect(fn=None, /, *, policy, ledger, key, account, amount=None, case=None,
     ignore   arguments that do not change the action, such as a request ID or a free-text reason
     keys     directory for two Ed25519 keys, created with owner-only permissions. Outcomes are then signed and
              `export()` writes them for `graft verify-chain`. Needs the `sign` extra
+    resend_within  seconds for which the provider answers a repeated idempotency key with its first result and does
+             not act again. An unresolved action is then sent again under the same key when it is asked for again,
+             and only a confirmation settles it. Leave it out unless the provider documents this
 
     `key`, `amount` and `account` are the name of an argument, or a function of the arguments as a dict.
 
@@ -85,8 +89,9 @@ def protect(fn=None, /, *, policy, ledger, key, account, amount=None, case=None,
     """
     if fn is None:
         return functools.partial(protect, policy=policy, ledger=ledger, key=key, amount=amount, account=account,
-                                 case=case, ignore=ignore, keys=keys)
-    tool = _Protected(fn, policy, ledger, {"key": key, "amount": amount, "account": account}, case, ignore, keys)
+                                 case=case, ignore=ignore, keys=keys, resend_within=resend_within)
+    tool = _Protected(fn, policy, ledger, {"key": key, "amount": amount, "account": account}, case, ignore, keys,
+                      resend_within)
 
     @functools.wraps(fn)
     def protected(*args, **kwargs):
@@ -134,6 +139,10 @@ def _not_ordinary(fn):
     return any(check(layer) for check in checks for layer in layers)
 
 
+def _gateway_only(rule):
+    return bool(rule.review or rule.requires or rule.taint_step_up)
+
+
 def _load(path):
     try:
         return read_policy(Path(path))
@@ -144,7 +153,7 @@ def _load(path):
 
 
 class _Protected:
-    def __init__(self, fn, policy, ledger, sources, case, ignore, keys):
+    def __init__(self, fn, policy, ledger, sources, case, ignore, keys, resend_within):
         if _not_ordinary(fn):
             raise TypeError("protect() takes an ordinary function, not an async function or a generator. Write a "
                             "synchronous one, and call it from async code with asyncio.to_thread")
@@ -160,7 +169,7 @@ class _Protected:
         self.rule = self.policy.rules.get(self.tool)
         if self.rule is None:
             raise ValueError(f"the policy has no rule named {self.tool}, it has {', '.join(self.policy.rules)}")
-        if self.rule.review or self.rule.requires or self.rule.taint_step_up:
+        if _gateway_only(self.rule):
             raise ValueError("review, requires and taint_step_up need graft.gateway, protect() cannot satisfy them")
         self.needs = {name for name, used in (
             ("facts", self.rule.facts), ("state", self.rule.prohibited),
@@ -169,6 +178,12 @@ class _Protected:
         if self.needs and case is None:
             raise ValueError(f"the rule for {self.tool} checks {', '.join(sorted(self.needs))}, pass case=")
         params = self.signature.parameters
+        if resend_within is not None and (
+            type(resend_within) is not int or resend_within <= IN_FLIGHT_SECONDS or IDEMPOTENCY not in params
+        ):
+            raise ValueError(f"resend_within is a whole number of seconds above {IN_FLIGHT_SECONDS}, and {self.tool} "
+                             f"needs an argument named {IDEMPOTENCY} that it passes to the provider")
+        self.resend_within = resend_within
         self.extra = next((name for name, p in params.items() if p.kind is p.VAR_KEYWORD), None)
         named = {source for source in sources.values() if isinstance(source, str)}
         if missing := (named | self.ignore) - params.keys():
@@ -200,36 +215,49 @@ class _Protected:
         new, versions = self.policy, self._versions(sql)
         binding = [OWNER, new.version, new.sha256]
         pinned = self.ledger.fact(sql, TENANT, "policy", new.name)
-        known = [policy.sha256 for policy in versions] or [new.sha256]
         # Limits count per policy ID, so a renamed policy would start every account again from zero.
-        prefix = self.tool + "/"
-        if sql.one(
-            "SELECT tx FROM graft_tx WHERE tenant=? AND substr(idem,1,?)=?" + " AND context NOT LIKE ?" * len(known)
-            + " LIMIT 1", TENANT, len(prefix), prefix, *(f'%"policy_sha256":"{sha}"%' for sha in known),
-        ):
-            raise ValueError(f"this ledger has calls of {self.tool} under another policy ID. Restore the ID")
+        for row in sql.run("SELECT name,payload FROM graft_fact WHERE tenant=? AND namespace='policy-documents'",
+                           TENANT).fetchall():
+            if row["name"] != new.name and self.tool in json.loads(row["payload"])[-1]["rules"]:
+                raise ValueError(f"{self.tool} belongs to policy {row['name']} on this ledger. Restore that ID, or "
+                                 "use another ledger if these are different tools")
         if pinned == binding and versions:
             return
         if versions:
-            old = versions[-1]
-            if new.version <= old.version:
-                raise ValueError(f"version {old.version} of policy {new.name} is active on this ledger and this file "
-                                 "differs from it. Restore that file, or raise the version to put this one in force")
-            if new.unit != old.unit:
-                raise ValueError(f"the amounts in this ledger are in {old.unit}, a new version cannot change the unit")
-            self.ledger.put(sql, TENANT, "policy-retired", old.sha256, pinned)
-            sql.run(
-                "UPDATE graft_budget SET ceiling=?, seconds=? WHERE tenant=? AND bucket IN (SELECT bucket FROM "
-                "graft_tx WHERE tenant=? AND (" + " OR ".join(["context LIKE ?"] * len(known)) + "))",
-                new.limit, new.window, TENANT, TENANT, *(f'%"policy_sha256":"{sha}"%' for sha in known),
-            )
-            log.warning("policy %s: version %d replaces version %d", new.name, new.version, old.version)
+            self._replace(sql, versions[-1], pinned)
         elif pinned and pinned != binding:
             raise ValueError(f"this ledger was created with another version of policy {new.name} and has no copy of "
                              "it. Restore that file")
         documents = self.ledger.fact(sql, TENANT, "policy-documents", new.name, [])
         self.ledger.put(sql, TENANT, "policy-documents", new.name, [*documents, document])
         self.ledger.put(sql, TENANT, "policy", new.name, binding)
+
+    def _replace(self, sql, old, pinned):
+        new = self.policy
+        if self.tool not in old.rules and new.version <= old.version:
+            raise ValueError(f"policy {new.name} is active on this ledger without a rule for {self.tool}. Put both "
+                             "rules in one file with a higher version, or give this tool a policy with its own ID")
+        if new.version <= old.version:
+            raise ValueError(f"version {old.version} of policy {new.name} is active on this ledger and this file "
+                             "differs from it. Restore that file, or raise the version to put this one in force")
+        if new.unit != old.unit:
+            raise ValueError(f"the amounts in this ledger are in {old.unit}, a new version cannot change the unit")
+        for tool in old.rules:
+            calls = (TENANT, len(tool) + 1, tool + "/")
+            if not sql.one("SELECT tx FROM graft_tx WHERE tenant=? AND substr(idem,1,?)=? LIMIT 1", *calls):
+                continue
+            # Business keys belong to the function name. Under a new name every past action could be sent again, and
+            # nobody could settle an unresolved one.
+            if tool not in new.rules or _gateway_only(new.rules[tool]):
+                raise ValueError(f"version {new.version} of policy {new.name} has no usable rule for {tool}, which "
+                                 "has calls on this ledger. Keep its rule and the function's name")
+            sql.run(
+                "UPDATE graft_budget SET ceiling=?, seconds=? WHERE tenant=? AND bucket IN "
+                "(SELECT bucket FROM graft_tx WHERE tenant=? AND substr(idem,1,?)=?)",
+                new.limit, new.window, TENANT, *calls,
+            )
+        self.ledger.put(sql, TENANT, "policy-retired", old.sha256, pinned)
+        log.warning("policy %s: version %d replaces version %d", new.name, new.version, old.version)
 
     def _bind(self, args, kwargs):
         try:
@@ -351,9 +379,14 @@ class _Protected:
         identifier(slot)
         intent = digest(named)
         if known := self._recorded(key, slot, intent):
+            if self.resend_within and known["reason"] == OPEN and active[2] == self.policy.sha256:
+                try:
+                    return self._resend(bound, named, known, slot)
+                except Exception:
+                    log.warning("%s: not sent again", slot, exc_info=True)
             return known
-        if active[2] != self.policy.sha256:
-            raise Conflict(f"version {active[1]} of policy {self.policy.name} is active, restart this worker with it")
+        if outdated := self._outdated():
+            raise outdated
         account, found = self._pick("account", named), self._look_up(named)
         if found.get("state") == "closed":
             return self._answer(key, "DENIED", "resource_unavailable")
@@ -363,10 +396,7 @@ class _Protected:
                 if self._late(sql, key):
                     # Recorded between the check above and this moment. Nothing has been sent yet.
                     return {"outcome": "declined", "reference": "not_sent"}
-            for values in (bound.arguments, bound.arguments.get(self.extra, {})):
-                if IDEMPOTENCY in values:
-                    values[IDEMPOTENCY] = self._idempotency(slot)
-            return self.fn(*bound.args, **bound.kwargs)
+            return self._send(bound, slot)
 
         def provider(tenant, tx, tool, _):
             return self._reply(tx, amount, slot, send, self.rule)
@@ -374,7 +404,10 @@ class _Protected:
         gateway = self._gateway(account, provider)
         # A new record per attempt, so facts from an interrupted one are never reused.
         resource = f"{intent}/{uuid.uuid4().hex}"
-        self._provision(gateway, resource, account, found)
+        try:
+            self._provision(gateway, resource, account, found)
+        except Conflict as exc:
+            raise self._outdated() or exc from None
         message = {"tool": self.tool, "arguments": {"resource": resource, "amount": amount, "unit": self.policy.unit}}
         request = self._sign("caller", "execute/" + self.tool, gateway.intent(slot, message))
         try:
@@ -386,8 +419,56 @@ class _Protected:
             # Another worker took this business key between our read and the reservation.
             if known := self._recorded(key, slot, intent):
                 return known
+            if outdated := self._outdated():
+                raise outdated from None
             raise
         return self._recorded(key, slot, intent, replay=decision["replay"])
+
+    def _outdated(self):
+        with self.ledger.atomic(TENANT) as (sql, _):
+            active = self.ledger.fact(sql, TENANT, "policy", self.policy.name)
+        if active[2] != self.policy.sha256:
+            return Conflict(f"version {active[1]} of policy {self.policy.name} is active, restart this worker with it")
+
+    def _send(self, bound, slot):
+        for values in (bound.arguments, bound.arguments.get(self.extra, {})):
+            if IDEMPOTENCY in values:
+                values[IDEMPOTENCY] = self._idempotency(slot)
+        return self.fn(*bound.args, **bound.kwargs)
+
+    def _resend(self, bound, named, known, slot):
+        """Repeat an unresolved request under its own idempotency key, while the provider still remembers it."""
+        found, tx = self._look_up(named), known["transaction"]
+        with self.ledger.atomic(TENANT) as (sql, now):
+            row = self.ledger._get(sql, TENANT, tx)
+            sent_under = json.loads(row["context"])["policy_sha256"]
+            # The repeat can be on its way for as long as the first request, and must arrive before the key expires.
+            expired = not self.ledger._in_flight(sql, TENANT, tx, now + IN_FLIGHT_SECONDS, self.resend_within)
+            running = row["status"] == "DISPATCHED" and self.ledger._in_flight(sql, TENANT, tx, now, IN_FLIGHT_SECONDS)
+            item = self._item(sql, row)
+            if (
+                row["status"] not in HELD or expired or running or sent_under != self.policy.sha256
+                or not self._still_allowed(found, row["amount"], now)
+            ):
+                return known
+            self.ledger.put(sql, TENANT, "protect-resent", tx, item["resent"] + 1)
+        log.warning("%s: sending it again under the same idempotency key", slot)
+
+        def again(_):
+            reply = self._send(bound, slot)
+            # The provider may be refusing the repeat, not the action. Only the owner's lookup can settle a decline.
+            return reply if type(reply) is not dict or reply.get("outcome") == "confirmed" else None
+
+        return self._reconcile(item, again, IN_FLIGHT_SECONDS)
+
+    def _still_allowed(self, found, amount, now):
+        """The first request may never have arrived, so the repeat needs the trusted facts to hold today as well."""
+        record = {"state": found.get("state", "open"), "created": found.get("created", 0),
+                  "facts": found.get("facts", {})}
+        who = Authorization("caller", "caller-agent", SERVICE, self.rule.role, self.policy.sha256, TENANT, None)
+        return record["state"] != "closed" and (not self.rule.fulfills or found["owed"] == amount) and not (
+            self.rule.evaluate(amount=amount, identity=who, record=record, now=now, fulfilled=(), used=0,
+                               minute_used=0, lifetime_used=0))
 
     def _settled(self, key, slot, intent):
         """What the operator recorded while the call was running. FAILED is left out: this reply may contradict it."""
@@ -410,16 +491,18 @@ class _Protected:
                 reply.close()
             log.warning("%s: the function returned a coroutine that never ran. It must be synchronous", slot)
         if type(reply) is dict and reply.get("outcome") == "confirmed":
+            reference = reply.get("reference")
             ack = {"transaction": tx, "outcome": "confirmed",
                    "amount": reply.get("amount", amount if self.counted else None),
-                   "reference": reply.get("reference"), "facts": reply.get("facts", {})}
+                   "reference": str(reference) if type(reference) is int else reference,
+                   "facts": reply.get("facts", {})}
         elif type(reply) is dict and reply.get("outcome") == "declined" and reply.get("authoritative", True) is True:
             ack = {"transaction": tx, "outcome": "not_applied", "authoritative": True, "amount": amount,
                    "reference": reply.get("reference", "declined")}
         status = validate_ack(ack, tx, amount, rule.postconditions)
         if status == "UNKNOWN":
-            log.warning("%s: expected outcome, reference and amount %s in the reply, the outcome is unknown",
-                        slot, amount)
+            log.warning("%s: the outcome is unknown. A confirmation needs outcome, a reference as text or a whole "
+                        "number, amount %s%s", slot, amount, "".join(f", {k}" for k, _ in rule.postconditions))
         else:
             with self.ledger.atomic(TENANT) as (sql, _):
                 self.ledger.put(sql, TENANT, "protect-reference", f"{tx}/{status}", ack["reference"])
@@ -453,7 +536,8 @@ class _Protected:
             return None
         return {
             "key": row["idem"].removeprefix(self.tool + "/").rpartition("/")[0],
-            "transaction": row["tx"], "idempotency_key": self._idempotency(row["idem"]),
+            "transaction": row["tx"], "resent": self.ledger.fact(sql, TENANT, "protect-resent", row["tx"], 0),
+            "idempotency_key": self._idempotency(row["idem"]),
             "amount": row["amount"], "unit": self.policy.unit,
             "account": self.ledger.fact(sql, TENANT, "resource", context["resource"])["account"],
         }
@@ -477,7 +561,7 @@ class _Protected:
             row, versions = self.ledger._get(sql, TENANT, tx), self._versions(sql)
         # Settled under the version that allowed it, which may have asked for other facts in the confirmation.
         slot, sent_under = row["idem"], json.loads(row["context"])["policy_sha256"]
-        policy = next(policy for policy in versions if policy.sha256 == sent_under)
+        policy = next((policy for policy in versions if policy.sha256 == sent_under), self.policy)
         try:
             self._gateway(item["account"], policy=policy).reconcile(
                 self._sign("operator", "reconcile", {"tx": tx}), tx,

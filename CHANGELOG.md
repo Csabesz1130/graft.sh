@@ -8,7 +8,8 @@ Payments and tools
 
 - `graft.protect` puts one Python function behind the policy, ledger and reconciliation of the gateway. See
   [examples/protect-your-tool](examples/protect-your-tool/README.md). A file with a higher `version` replaces its policy
-  on a ledger with history.
+  on a ledger with history. With `resend_within`, an unresolved action is sent again under its own idempotency key while
+  the provider still remembers it.
 - `Gateway.reconcile` and `PayGuard.reconcile` refuse to settle a request as FAILED until `min_age` seconds after it
   was sent, 120 by default. A timeout does not shorten that. Tests that settle a decline at once need to move the
   clock or pass a smaller `min_age`. `Ledger.recover` now waits 120 seconds by default instead of 60.

@@ -209,12 +209,20 @@ def warnings(policy):
     ]
 
 
+def _whole(name, value, minimum=1):
+    try:
+        return integer(value, minimum)
+    except ValueError as exc:
+        raise ValueError(f"invalid integer: {name} must be a whole number of at least {minimum}") from exc
+
+
 def compile_policy(data):
     _keys(data, ("format", "id", "version", "unit", "limit", "window_seconds", "rules"))
     if data["format"] != FORMAT or data["unit"] not in UNITS:
         raise ValueError(f"unsupported format or unit, use {FORMAT} and one of {', '.join(UNITS)}")
     name = identifier(data["id"])
-    version, limit, window = integer(data["version"]), integer(data["limit"]), integer(data["window_seconds"], 0)
+    version, limit = _whole("version", data["version"]), _whole("limit", data["limit"])
+    window = _whole("window_seconds", data["window_seconds"], 0)
     if type(data["rules"]) is not dict or not 1 <= len(data["rules"]) <= 128:
         raise ValueError("expected 1–128 rules")
     rules = {}
@@ -241,9 +249,10 @@ def compile_policy(data):
                 "postconditions",
             ),
         )
-        low, high = integer(spec.get("minimum", 1)), integer(spec["maximum"])
+        low, high = _whole(f"minimum of {tool}", spec.get("minimum", 1)), _whole(f"maximum of {tool}", spec["maximum"])
         if low > high or high > limit:
-            raise ValueError("contradictory or unreachable bounds")
+            raise ValueError(f"contradictory or unreachable bounds for {tool}: minimum {low}, maximum {high}, "
+                             f"limit {limit}")
         threshold = integer(spec.get("approval_above", high), 0)
         aggregate = integer(spec.get("cumulative_approval_above", limit), 0)
         if threshold > high or aggregate > limit:

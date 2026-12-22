@@ -51,11 +51,13 @@ def refund_order(order_id: str, amount_cents: int, reason: str = "", idempotency
 1. **Policy.** Name the rule in [`policy.json`](policy.json) after your function. `graft policy validate policy.json`
    checks it. The [field list](https://github.com/Csabesz1130/graft.sh/blob/main/POLICY_SPEC.md) covers limits, required facts and owed amounts.
 2. **Business key.** Choose what may happen once, such as the order. A request ID, ticket or timestamp changes when
-   the agent asks again, and the second refund would go through.
+   the agent asks again, and the second refund would go through. Two spellings are two keys: bring times and IDs to one
+   form before the call, or `09:00` and `09:00:00` are booked separately. Later, keep the function's name and what
+   `key` returns. With a new key, every past action could be sent again.
 3. **Trusted facts.** `case` reads your own system of record. Here it supplies `delivered` and the amount owed. A
    refund of any other amount is denied, because the rule has `fulfills`. `customer_of` reads the same system. If the
    agent named the customer, it could choose one whose limit is not used up.
-4. **Reply.** Return the provider's own reference and amount. Return
+4. **Reply.** Return the provider's own reference, as text or a whole number, and the amount. Return
    `{"outcome": "declined", "reference": "<code>"}` only when the provider says that it did not and will not act.
    For everything else raise, or let the exception through. Give the call a network timeout.
 5. **Arguments that do not matter.** List free text and request IDs in `ignore`. Everything else is part of the
@@ -64,6 +66,20 @@ def refund_order(order_id: str, amount_cents: int, reason: str = "", idempotency
 A booking or an order without a payment works the same way. Give the policy the unit `count` and leave `amount` out.
 Each action then counts as one, `limit` is how many an account may have in the window, and the reply needs no amount.
 If the other system keeps no ID of yours, let `lookup` search it by what the key is made of, such as patient and time.
+A booking that is cancelled later stays `CONFIRMED` here and keeps its place in the limit. If the same slot may be
+booked again, put a number from your own system in the key that goes up with each cancellation.
+
+```json
+{"format": "graft-policy/1", "id": "bookings", "version": 1, "unit": "count", "limit": 3, "window_seconds": 86400,
+ "rules": {"book_appointment": {"role": "desk", "maximum": 1}}}
+```
+
+```python
+@protect(policy=HERE / "bookings.json", ledger=HERE / "bookings.sqlite", account="patient",
+         key=lambda args: f"{args['patient']}/{args['slot']}")
+def book_appointment(patient: str, slot: str) -> dict:
+    return {"outcome": "confirmed", "reference": clinic.book(patient, slot, timeout=20).id}
+```
 
 Give the ledger an absolute path, as `HERE` does. The ledger is the only memory of what was paid. With a relative path,
 starting from another directory opens a new, empty one, and the same order can be paid again.
@@ -84,7 +100,8 @@ Some mistakes raise an exception instead, and nothing was sent. An amount that i
 key with other characters is a `ValueError`, and a missing or unknown argument is a `TypeError`. An error in `case`
 or `account` passes through, such as the `KeyError` of `app.py` for an order it does not know. Keys and accounts are
 1 to 160 letters, digits or `. _ : / -`. For an order number like `#1001` pass
-`key=lambda args: args["order_id"].lstrip("#")`.
+`key=lambda args: args["order_id"].lstrip("#")`. `Conflict` from `graft.ledger` means that this worker has an old policy
+version. It is a `ValueError` too, so catch it first.
 
 An answer is final for its key, also a denial. When the customer has a new card or the agent asked for the wrong
 amount, your own code can call `refund_order.allow_retry("A-17")`. It works only after `DENIED` or `FAILED`, and not
@@ -96,6 +113,17 @@ only if your function passed it on. If the provider has no record, return `None`
 no longer arrive. An action sent in the last two minutes can only be confirmed, also when the call timed out. Raise
 `min_age` if a request to your provider can take longer to arrive.
 
+## If your provider remembers idempotency keys
+
+Some providers answer a repeated idempotency key with their first result and do not act again, for a documented time.
+Pass that time as `resend_within`, in seconds, for example `resend_within=86400`. When an unresolved action is asked for
+again, graft then sends it again under the same key, and a lost reply settles without you. It does so only until two
+minutes before that time is over, under the same policy version, and while `case` still allows the action. Only a
+confirmation settles it. A refusal could be about the repeat, so the action then waits for your lookup.
+
+Check the provider's documentation first. Some accept the field and ignore it, and then the repeat pays again. Leave
+`resend_within` out in that case. graft then never sends an unresolved action again.
+
 ## Change the policy later
 
 Edit `policy.json`, raise its `version` and restart your workers. The first one to start puts the new version in force
@@ -103,6 +131,10 @@ and logs it. What each account has used still counts, recorded answers stay, and
 settled under the version that allowed it. A worker that still runs the old version raises `Conflict` for a new action
 and sends nothing, so restart all of them. To go back, give the old rules a higher version. A file with other contents
 and the same or a lower version is refused at start.
+
+An action that the old limit denied stays denied until you call `allow_retry` for it. The rule of a function that has
+been called must stay in the file. Several functions that share an account's limit belong in one file. A function with a
+limit of its own gets a file with another `id`, also on the same ledger.
 
 ## Keep a signed record
 
