@@ -1,8 +1,8 @@
 # graft user guide
 
 This guide covers model verification, training and rebasing. To run the local workbench, check a proposed
-payment, or compare policies, start with the [standalone product guide](standalone.md). It distinguishes
-the development build from the published 0.9.2 wheel.
+payment, or compare policies, start with the [standalone product guide](standalone.md). Those tools
+are new in 0.10. The 0.9.2 wheel does not have them.
 
 graft keeps your model's behavior as a genome: rules, the cases that pin each rule down, and deterministic checks. `graft rebase` carries the genome onto a new base model on your own hardware and writes a certificate of what held.
 

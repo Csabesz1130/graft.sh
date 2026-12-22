@@ -37,7 +37,7 @@ Exit codes:
 
 ## Transactions and policy
 
-These commands ship in the 0.10 development build. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
+These commands are new in 0.10. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
 
 ### `graft samples`
 
@@ -496,7 +496,7 @@ For an export bundle it also checks the payload against the certificate: `manife
 
 For a run folder it checks `graft.json` against the digest in the certificate. A `REPORT.md` that differs from what this version writes is only noted, because other versions word it differently. An adapter's files are not checked there; `graft show` and an export bundle do that. In a `certificate.json` given alone, only the certificate is checked.
 
-A JSON file that names a key twice is refused, because two readers can take different values from it. The signer shown is computed from the public key that signed, and a signature whose `key_id` says otherwise fails. The folder, repeated-key and `key_id` checks are on the v0.10 development branch.
+A JSON file that names a key twice is refused, because two readers can take different values from it. The signer shown is computed from the public key that signed, and a signature whose `key_id` says otherwise fails. The folder, repeated-key and `key_id` checks are new in 0.10.
 
 | Option | Meaning |
 |---|---|
@@ -507,7 +507,7 @@ A JSON file that names a key twice is refused, because two readers can take diff
 
 Checking needs only the standard library, so the core install can run it in CI.
 
-On the v0.10 development branch, a new rebase records `harness.sha256` and the component digests
+From 0.10 on, a new rebase records `harness.sha256` and the component digests
 before evaluation. It checks them on continuation and before writing the certificate. Compare with
 an independently reviewed digest and use `--key` and `--require-signature` to authenticate the signer.
 Older runs still verify without the new option. Continuing an old run cannot attest its earlier code.

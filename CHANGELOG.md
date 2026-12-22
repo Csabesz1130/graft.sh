@@ -1,10 +1,33 @@
 # Changelog
 
-## 0.10.0 (unreleased)
+## 0.10.0
 
-Only changes since the test store was added are listed here so far.
+This release adds tools that check and record an agent's actions. The examples and tests use synthetic keys, accounts
+and providers.
 
-Payments and tools
+New commands and modules
+
+- `graft.gateway.Gateway` checks a proposed call against a compiled policy, reserves the amount in a durable ledger
+  (`graft.ledger`, SQLite or PostgreSQL) and only then calls the provider. It can sign the authorization and the
+  outcome. `graft proxy`, `graft mcp-guard` and `graft wrap --enterprise` expose it over REST, MCP and JSONL.
+- `graft policy` validates, compares and migrates policy files, and searches for a sequence of calls that breaks a
+  rule. `graft explain` shows the decision for one request. `graft audit-policy` compares a proposal with a reference
+  or with reviewed decisions. The searches are bounded, so read the bound and the solver status.
+- `graft studio` opens a local workbench with four views, one of them a test store where a visiting agent shops within
+  a customer's limit. It assumes one trusted local user.
+- `graft simulate`, `graft samples` and `graft doctor` run a synthetic provider, copy the offline examples and check
+  the machine.
+- `graft.ifc` ties a write to a signed Steiner read receipt and asks for a fresh approval after untrusted input. The
+  reader is trusted to label what it read.
+- `graft.payguard` compares a customer's signed limit with the charge about to be sent, with adapters for x402, Stripe
+  MPP and ACP. It is neither a wallet nor a payment processor.
+- `graft harden` proposes a tighter policy from labelled failures for a person to review.
+- The experimental `nullspace` rung fits a small adapter on CPU without gradient steps.
+- A rebase records digests of Graft's sources, the sandbox and the evaluation settings, and refuses to continue if they
+  change. `graft check-certificate --harness-sha256` compares them with a digest you reviewed. They do not show what ran
+  on a remote server.
+
+Calls that move money
 
 - `graft.protect` puts one Python function behind the policy, ledger and reconciliation of the gateway. See
   [examples/protect-your-tool](examples/protect-your-tool/README.md). A file with a higher `version` replaces its policy

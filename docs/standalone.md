@@ -6,7 +6,7 @@ the Studio interface and offline examples. An application can use the library di
 
 ## Choose your installation
 
-For the 0.10 development build, run these commands from a checkout using Python 3.11 or newer.
+To install version 0.10 from a checkout, run these commands using Python 3.11 or newer.
 
 ```sh
 python3 -m venv .venv

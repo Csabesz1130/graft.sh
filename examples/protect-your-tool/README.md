@@ -3,7 +3,7 @@
 [`app.py`](app.py) wraps one Python function so that a repeated, reworded or restarted request pays once. It uses a
 fake provider, so it needs no account, no network and no extra packages.
 
-It needs the 0.10 development build, because the 0.9.2 release has no `graft.protect` and no `graft samples`. In an
+It needs version 0.10, because the 0.9.2 release has no `graft.protect` and no `graft samples`. In an
 activated virtual environment, install it from a [checkout](https://github.com/Csabesz1130/graft.sh) with
 `python3 -m pip install .` first. `graft samples` copies the examples to a new directory, so run it outside the checkout.
 

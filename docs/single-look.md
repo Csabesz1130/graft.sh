@@ -1,6 +1,6 @@
 # Registering a new blind evaluation
 
-This workflow is for a **fresh** set of held-out episodes on the v0.10 branch. The published billing
+This workflow is for a **fresh** set of held-out episodes with version 0.10. The published billing
 and ledger sets remain frozen. Never use them for a new blind claim. A reviewer should control access
 to the new split until the predictions have been pushed. Keep private prompts, credentials and
 transcripts out of the public record. Command model fingerprints can include literal arguments.

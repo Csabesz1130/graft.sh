@@ -17,7 +17,7 @@ project you did not write is untrusted until you have read it.
 
 ## What a certificate check covers
 
-This section describes 0.9.2. The v0.9.1 release does not have `--require-signature`, the `OK (digest only ...)`
+This section describes 0.9.2 and later. The v0.9.1 release does not have `--require-signature`, the `OK (digest only ...)`
 label, the export bundle payload checks or `graft verify --against --key`.
 
 - A certificate's `digest` is a sha256 with no key. It shows that the certificate is consistent with itself, and it
@@ -33,7 +33,7 @@ label, the export bundle payload checks or `graft verify --against --key`.
   checked, the name is not), and a GGUF file, which is made after the certificate. Check the served model with
   `graft verify <model> --against <bundle>`.
 - `graft verify --against` checks a signature only with `--key`.
-- On the v0.10 development branch, `graft check-certificate` and `graft report` also check a run folder's
+- From 0.10 on, `graft check-certificate` and `graft report` also check a run folder's
   `graft.json` against its certificate, refuse JSON that names a key twice, and show the signer computed from the
   public key instead of the name written in `certificate.sig`. They do not check an adapter's files in a run
   folder: `graft show` and an export bundle do.
