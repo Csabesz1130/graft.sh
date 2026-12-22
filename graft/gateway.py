@@ -191,7 +191,22 @@ class Gateway:
             consume(sql, now)
             if created > now or self.ledger.fact(sql, tenant, "resource", resource):
                 raise Conflict("existing or future resource")
-            tasks = lifecycle.create(self.policy, payload["obligations"], external_ids, principal.human, now)
+            due = payload["obligations"]
+            emergency = self.policy.name == "klinova-clinical-admin" and facts.get("emergency") is True
+            if emergency:
+                # The signed triage flag creates an independent handoff even if disclosure
+                # was not requested. No clinical text is sent or retained by this adapter.
+                if due.get("disclosure", 0) != 0:
+                    raise Conflict("emergency intake requires a handoff without disclosure")
+                due = {**due, "emergency_handoff": 1, "disclosure": 0}
+            if self.policy.name == "saas-stripe-billing":
+                if "cash_refund" not in external_ids:
+                    raise ValueError("the billing authority must bind the original invoice")
+                if facts.get("cash_required") is True:
+                    integer(due.get("cash_refund"))
+            tasks = lifecycle.create(self.policy, due, external_ids, principal.human, now)
+            if emergency:
+                lifecycle.event(tasks["emergency_handoff"], "escalated", now, actor=principal.human)
             lifecycle.bind(self.ledger, sql, tenant, self.policy, account, resource, tasks, external_ids)
             self.ledger.put(
                 sql, tenant, "resource", resource, {**payload, "owner": tenant, "obligations": tasks, "pending": []}
@@ -285,6 +300,8 @@ class Gateway:
                 return "resource_unavailable"
             if record["pending"]:
                 return "reconciliation_required"
+            if self.policy.name == "klinova-clinical-admin" and record["facts"].get("emergency") is not False:
+                return "human_escalation_required"
             if principal.role != rule.role:
                 return "role_required"
             tasks = record["obligations"]
@@ -431,6 +448,17 @@ class Gateway:
             consume(sql, now)
             record = self._read(sql, tenant, resource)
             principal.require_account(record["account"])
+            if (action == "attest" and obligation == "prediction_commitment"
+                    and self.policy.name == "targetgraph-steiner-research"):
+                if type(reason) is not str or not re.fullmatch("[0-9a-f]{64}", reason):
+                    raise ValueError("expected the SHA-256 of registered predictions")
+                # The reviewer signs the commitment. Do not let a second export or a policy
+                # version change replace it once any resource in this study has been opened.
+                study = record["account"]
+                pinned = self.ledger.fact(sql, tenant, "registered_predictions", study)
+                if pinned is not None and pinned != reason:
+                    raise Conflict("study predictions already committed")
+                self.ledger.put(sql, tenant, "registered_predictions", study, reason)
             result = lifecycle.review(
                 self.ledger, sql, tenant, record, obligation, action, principal.human, reason, now
             )

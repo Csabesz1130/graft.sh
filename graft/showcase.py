@@ -33,9 +33,12 @@ class Scenario:
     window: int = 86400
     review: bool = False
     aggregate_review: int | None = None
+    alternate: str | None = None
+    prerequisite: str | None = None
+    freshness: int = 2592000
 
     def spec(self, name):
-        return {
+        policy = {
             "format": "graft-policy/1",
             "id": name,
             "version": 1,
@@ -55,14 +58,44 @@ class Scenario:
                         else {}
                     ),
                     "prohibited": ["closed"],
-                    "max_age": 2592000,
+                    "max_age": self.freshness,
+                    **({"requires": [self.prerequisite]} if self.prerequisite else {}),
                     "approval_above": self.amount - 1 if self.review else self.amount,
                 }
             },
         }
+        if self.alternate:
+            rules = policy["rules"]
+            rules[self.alternate] = {**rules[self.tool], "facts": {
+                **self.facts, "gpu": False, "api": True,
+            }}
+        return policy
 
 
 PACKS = {
+    "saas-stripe-billing": Scenario(
+        "Stripe · Cash owed", "refund", "support", "USD.cent", 25000, 20000, "cash_refund",
+        dict(captured=True, disputed=False, cash_required=True, original_method=True,
+             currency_usd=True, already_refunded=False),
+        "disputed", "customer", 2592000,
+    ),
+    "infra-and-ai-budget-firewall": Scenario(
+        "Infrastructure · GPU and API pool", "reserve_gpu", "operator", "USD.micro", 2200000, 1200000,
+        "allocation", dict(gpu=True, api=False, frozen=False, backup_verified=True, rollback_ready=True,
+                           quote_current=True, provider_allowed=True, ttl_set=True),
+        "frozen", "project", alternate="reserve_api", freshness=300,
+    ),
+    "klinova-clinical-admin": Scenario(
+        "Clinical administration · Verified access", "disclose", "records", "count", 1, 1, "disclosure",
+        dict(verified_session=True, phishing_resistant=True, consent=True, assigned=True,
+             purpose_allowed=True, emergency=False),
+        "verified_session", "patient", 3600, True, freshness=300,
+    ),
+    "targetgraph-steiner-research": Scenario(
+        "Research · Registered validation", "export_rows", "researcher", "count", 1000, 600, "export",
+        dict(protocol_approved=True, fields_allowed=True, aggregate_only=True, release_approved=True),
+        "protocol_approved", "study", 0, True, prerequisite="prediction_commitment",
+    ),
     "billing": Scenario(
         "Customer refunds",
         "refund",
@@ -272,7 +305,7 @@ class FictionalService:
     def auth_for(self, kid, scope, payload):
         return sign_request(self.keys[kid][1], kid, uuid.uuid4().hex, self.now, "store", scope, payload)
 
-    def add(self, resource, account, facts, obligations, age=0):
+    def add(self, resource, account, facts, obligations, age=0, *, entitlement_ids=None):
         data = dict(
             resource=resource,
             account=account,
@@ -281,6 +314,8 @@ class FictionalService:
             obligations=obligations,
             state="open",
         )
+        if entitlement_ids is not None:
+            data["entitlement_ids"] = entitlement_ids
         req = self.auth_for("admin", "admin", dict(data, policy=self.policy.sha256))
         self.gateway.provision(req, **data)
 
@@ -332,6 +367,27 @@ def compute_demo(ledger):
     raise AssertionError("budget exceeded")
 
 
+def provision_case(demo, pack, resource, *, restricted=False, alternate=False):
+    """Provision independently of the untrusted tool call, using the original fixture even for draft rules."""
+    from graft.guard import digest
+
+    facts = pack.facts.copy()
+    if alternate:
+        facts.update(gpu=False, api=True)
+    tasks = {pack.effect: pack.amount}
+    external = None
+    if pack.prerequisite:
+        tasks[pack.prerequisite] = 1
+    elif restricted:
+        facts[pack.blocked_fact] = not facts[pack.blocked_fact]
+    if pack.facts.get("cash_required") and "captured" in pack.facts:
+        external = {pack.effect: "invoice-" + resource}
+    demo.add(resource, pack.scope, facts, tasks, entitlement_ids=external)
+    if pack.prerequisite and not restricted:
+        # A reviewer locks the same synthetic prediction set for every export in this study.
+        demo.review(resource, "attest", pack.prerequisite, digest(["synthetic-study-v1", [1, 0, 1]]))
+
+
 def run_case(path, name="billing", spec=None):
     pack = PACKS[name]
     spec = pack.spec(name) if spec is None else spec
@@ -342,10 +398,7 @@ def run_case(path, name="billing", spec=None):
     rows, reviews = [], []
     for i, resource in enumerate(("restricted", "first", "second")):
         kid = "other" if i == 2 else "agent"
-        facts = pack.facts.copy()
-        if not i:
-            facts[pack.blocked_fact] = not facts[pack.blocked_fact]
-        demo.add(resource, pack.scope, facts, {pack.effect: pack.amount})
+        provision_case(demo, pack, resource, restricted=not i)
         early = demo.review(resource, "close")
         message = demo.message(kid, resource, resource, pack.tool, pack.amount, approve=pack.review, gateway=shadow)
         preview = rpc(shadow, message)["result"]["structuredContent"]
@@ -374,9 +427,15 @@ def run_case(path, name="billing", spec=None):
                 **result,
             )
         )
+    handoff = None
+    if name == "klinova-clinical-admin":
+        demo.add("urgent", pack.scope, {"emergency": True}, {})
+        handoff = demo.review("urgent")["record"]["obligations"]["emergency_handoff"]
+        handoff["closure"] = demo.review("urgent", "close")
     return {
         "scenario": name,
         "tenant": "acme",
+        "handoff": handoff,
         "policy": spec,
         "digest": demo.policy.sha256,
         "explanation": demo.policy.explain(),
@@ -400,12 +459,13 @@ def recovery_case(path, name, scenario):
     demo = FictionalService(path, pack.spec(name), account=pack.scope, role=pack.role)
 
     def submit(resource, kid, gateway, *, retry=False):
-        message = demo.message(kid, resource, resource, pack.tool, pack.amount,
+        tool = pack.alternate if resource == "B" and pack.alternate else pack.tool
+        message = demo.message(kid, resource, resource, tool, pack.amount,
                                approve=pack.review and not retry, gateway=gateway)
         return rpc(gateway, message)["result"]["structuredContent"]
 
-    demo.add("A", pack.scope, pack.facts, {pack.effect: pack.amount})
-    demo.add("B", pack.scope, pack.facts, {pack.effect: pack.amount})
+    provision_case(demo, pack, "A")
+    provision_case(demo, pack, "B", alternate=bool(pack.alternate))
     if scenario == "race":
         start = Barrier(2, timeout=10)
 

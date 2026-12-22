@@ -189,9 +189,11 @@ def check(report):
         return False
     expected = {row["tx"]: digest({"resource": resource, "unit": pack.unit, "amount": pack.amount})
                 for resource, row in rows if row["status"] == "CONFIRMED"}
+    tools = {row["tx"]: digest(pack.alternate if resource == "B" and pack.alternate else pack.tool)
+             for resource, row in rows if row["status"] == "CONFIRMED"}
     if len(expected) != n or any(
         expected.get(body["tx"]) != body["arguments_sha256"]
-        or body["policy_sha256"] != report["digest"] or body["tool_sha256"] != digest(pack.tool)
+        or body["policy_sha256"] != report["digest"] or body["tool_sha256"] != tools.get(body["tx"])
         for body in dispatched
     ):
         return False
@@ -238,6 +240,9 @@ def summary(report):
     yield f"{pack.title}  |  {report['backend']}  |  synthetic provider"
     yield f"Shared cap  {fmt(limit)} per {pack.scope}"
     if mode == "standard":
+        if report.get("handoff"):
+            task = report["handoff"]
+            yield f"Emergency handoff  {task['state']}  |  closure {task['closure']['status']}"
         for row in report["transactions"]:
             yield f"{row['resource']:<11} {fmt(row['amount'])}  {row['status']:<10} {row['reason']}".rstrip()
         used = report["transactions"][-1]["used"]

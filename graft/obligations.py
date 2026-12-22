@@ -136,7 +136,9 @@ def review(ledger, sql, tenant, record, name, action, actor, reason, now):
         return {"status": "closed"}
 
     task = tasks.get(identifier(name))
-    if action == "attest" and task and task["external"] and task["state"] == "eligible":
+    if action == "attest" and task and task["external"] and (
+        task["state"] == "eligible" or (name == "emergency_handoff" and task["state"] == "escalated")
+    ):
         if task["assessor_sha256"] == digest(actor):
             raise PermissionError("independent external attestation required")
         event(task, "verified", now, actor=actor, evidence=reason_hash(reason))
