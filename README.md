@@ -18,7 +18,7 @@ Graft ships a Python library, the `graft` CLI and a local browser workbench in o
 a refund, interrupt the provider’s reply and inspect the signed record on your own machine. The included
 examples use synthetic accounts and a local provider. They need no credentials, hosted service or GPU.
 
-For the **0.10 development build**, run these commands from the root of this checkout using Python 3.11 or newer.
+For the **1.0 development build**, run these commands from the root of this checkout using Python 3.11 or newer.
 The [published 0.9.2 release](#install) covers model rebase and verification and predates Studio.
 
 ```bash

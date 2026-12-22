@@ -37,7 +37,7 @@ Exit codes:
 
 ## Transactions and policy
 
-These commands ship in the 0.10 development build. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
+These commands ship in the 1.0 development build. Install `.[product]` from the repository root in a virtual environment. The 0.9.2 release predates these commands.
 
 ### `graft samples`
 
